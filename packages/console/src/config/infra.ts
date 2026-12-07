@@ -201,3 +201,48 @@ export function pickedPlan(report: InfraReport, kind: 'images' | 'volumes', pick
   if (!list.length) return null
   return looseVolumesPlan({ ...report, looseVolumes: list })
 }
+
+// The pieces a session variable can use, in the order the editor offers them
+export const VAR_PIECES: Array<{ key: string; hint: string }> = [
+  { key: 'db', hint: "the session's own database" },
+  { key: 'pg.user', hint: 'Postgres user' },
+  { key: 'pg.password', hint: 'Postgres password, read from the container' },
+  { key: 'pg.port', hint: 'Postgres port on this machine' },
+  { key: 'redis.index', hint: "the session's own Redis index" },
+  { key: 'redis.port', hint: 'Redis port on this machine' },
+]
+
+const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+
+// The database a sample session gets, named as the server names it (session-envs.ts dbName)
+export function sampleDb(project: string, sessionDir = 'task-abc-123'): string {
+  const rest = sessionDir.replace(/^task-|^review-/, (m) => (m === 'review-' ? 'r_' : ''))
+  return `${slugOf(project)}_${slugOf(rest)}`.slice(0, 58).replace(/_+$/, '')
+}
+
+// What a variable becomes for a sample session; the password stays hidden, an unknown piece is shown as missing
+export function previewVar(template: string, values: Record<string, string | number | null | undefined>): { text: string; missing: string[] } {
+  const missing: string[] = []
+  const text = template.replace(/\{([a-z.]+)\}/g, (_, key: string) => {
+    if (key === 'pg.password') return values[key] === null || values[key] === undefined ? (missing.push(key), '') : '••••'
+    const v = values[key]
+    if (v === null || v === undefined || v === '') { missing.push(key); return '' }
+    return String(v)
+  })
+  return { text, missing }
+}
+
+export interface VarRow { name: string; value: string }
+export const varRows = (vars: Record<string, string>): VarRow[] => Object.entries(vars).map(([name, value]) => ({ name, value }))
+export const VAR_NAME_RE = /^[A-Z_][A-Z0-9_]{0,63}$/
+export function rowsToVars(rows: VarRow[]): { vars: Record<string, string>; error?: string } {
+  const vars: Record<string, string> = {}
+  for (const r of rows) {
+    const name = r.name.trim()
+    if (!name && !r.value.trim()) continue
+    if (!VAR_NAME_RE.test(name)) return { vars, error: `${name || 'A variable'} needs a name in capitals, like DATABASE_URL` }
+    if (vars[name] !== undefined) return { vars, error: `${name} is there twice` }
+    vars[name] = r.value.trim()
+  }
+  return { vars }
+}

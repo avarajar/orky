@@ -116,9 +116,9 @@ describe('SessionEnvs', () => {
     expect(await envs.provision('app', 'task-s1')).toBeNull()
   })
 
-  it('asks for the template before the first session', async () => {
+  it('asks for the base copy before the first session', async () => {
     envs.saveConfig('app', CONFIG)
-    await expect(envs.provision('app', 'task-s1')).rejects.toThrow(/template/)
+    await expect(envs.provision('app', 'task-s1')).rejects.toThrow(/base copy/)
   })
 
   it('gives each session its database and Redis index, and keeps the file private', async () => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Infra's Session environments speak plainer: the database copy sessions clone from is the base copy (Make base copy, Refresh copy) instead of a template, Edit is Settings, and the variables are rows of a name and a value with buttons that insert `{db}`, `{pg.user}`, `{redis.index}` and the rest at the cursor. Under each variable you see what a session would get, password hidden, or which piece is not set up. Step titles say "1 unused image" and "1 loose volume".
+
 ## 0.1.53 (2026-12-07)
 
 ### Added

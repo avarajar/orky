@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { InfraReport, InfraStack, InfraStatus } from '@forge-dev/core'
-import { byProject, cleanupSteps, diskSegments, formatBytes, headline, imagesPlan, infraBadge, looseVolumesPlan, meterCells, orphansPlan, pickedPlan, stackPlan } from './infra.js'
+import { byProject, cleanupSteps, diskSegments, formatBytes, headline, imagesPlan, infraBadge, looseVolumesPlan, meterCells, orphansPlan, pickedPlan, previewVar, rowsToVars, sampleDb, stackPlan } from './infra.js'
 
 const GB = 1024 ** 3
 
@@ -114,5 +114,24 @@ describe('the cleanup brief', () => {
     expect(pickedPlan(report(), 'images', new Set(['sha256:2']))!.images).toEqual(['sha256:2'])
     expect(pickedPlan(report(), 'volumes', new Set(['keep']))).toBeNull()
     expect(pickedPlan(report(), 'volumes', new Set(['anon', 'keep']))!.volumes).toEqual(['anon'])
+  })
+})
+
+describe('session variables', () => {
+  it('names the sample database like the server does', () => {
+    expect(sampleDb('triton')).toBe('triton_abc_123')
+    expect(sampleDb('My App', 'review-pr-45')).toBe('my_app_r_pr_45')
+  })
+
+  it('previews a variable with the password hidden and says what is missing', () => {
+    const values = { 'pg.user': 'dev', 'pg.password': 'secret', 'pg.port': 5432, db: 'triton_abc_123', 'redis.port': null, 'redis.index': 1 }
+    expect(previewVar('postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}', values)).toEqual({ text: 'postgres://dev:••••@localhost:5432/triton_abc_123', missing: [] })
+    expect(previewVar('redis://localhost:{redis.port}/{redis.index}', values)).toEqual({ text: 'redis://localhost:/1', missing: ['redis.port'] })
+  })
+
+  it('turns rows into variables, refusing bad or repeated names', () => {
+    expect(rowsToVars([{ name: 'DATABASE_URL', value: ' x ' }, { name: '', value: '' }])).toEqual({ vars: { DATABASE_URL: 'x' } })
+    expect(rowsToVars([{ name: 'database_url', value: 'x' }]).error).toMatch(/capitals/)
+    expect(rowsToVars([{ name: 'A', value: '1' }, { name: 'A', value: '2' }]).error).toMatch(/twice/)
   })
 })

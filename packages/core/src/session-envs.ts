@@ -246,7 +246,7 @@ export class SessionEnvs {
       const there = await this.psql(pg, `select 1 from pg_database where datname = '${db}'`)
       if (!there) {
         const hasTpl = await this.psql(pg, `select 1 from pg_database where datname = '${tpl}'`)
-        if (!hasTpl) throw new SessionEnvError(`No template yet: create ${tpl} on the Infra page first`, 409)
+        if (!hasTpl) throw new SessionEnvError('No base copy yet: press Make base copy on the Infra page first', 409)
         await this.psql(pg, `create database ${sql(db)} template ${sql(tpl)}`)
       }
       Object.assign(values, { 'pg.user': pg.user, 'pg.password': env.POSTGRES_PASSWORD ?? '', 'pg.port': pg.port, db })
