@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.52 (2026-12-07)
+
 ### Added
 
 - Infra page. It opens with one sentence on what needs you and what clearing frees, a disk meter split into what is kept and what can go, and the steps to take in order, each with what goes, why, how much and one button (pick which images or volumes with checkboxes). Below, everything on your Docker runtime grouped by CW project and compose stack: each stack says whether it is in use, idle (running with no open session: Stop), orphaned (its session closed, its worktree gone, or no session owns it: Remove) or stopped, with the disk its containers and volumes hold. Unused images, loose volumes and the build cache are listed with what removing them frees. Nothing is removed without a confirmation that lists what goes; protected volumes are never removed, and a running stack is never called orphaned. The sidebar's Infra entry shows how many stacks to stop or remove, and the total to free once it passes 20 GB. Orky finds Kiri's socket first (`~/.kiri/run/docker.sock`), then `/var/run/docker.sock`; `FORGE_DOCKER_SOCKET` picks another. Local mode only.
