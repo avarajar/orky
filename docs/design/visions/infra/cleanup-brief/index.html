@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orky · Infra · Cleanup brief</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* tokens: Aurora+ (docs/design/visions/vivid/aurora-plus/tokens.css), dark only */
+:root{
+  --bg:#0B0D22;--bg-2:#0F1230;--card:#161A3D;--card-2:#1C2049;--elev:rgba(178,188,255,.055);
+  --hair:rgba(178,188,255,.10);--hair-2:rgba(178,188,255,.18);--hair-soft:rgba(178,188,255,.06);--ring:rgba(178,188,255,.09);
+  --ink:#EEF0FF;--ink-2:#B7BCE6;--ink-3:#8C92C6;--ink-4:#4B5183;--well:#0A0C1F;
+  --blue:#86A4FF;--blue-2:#9DB5FF;--on-accent:#0B0D22;--focus:rgba(134,164,255,.7);
+  --glass:rgba(15,18,48,.72);--lit:inset 0 1px 0 rgba(214,220,255,.06);--sheen:rgba(214,220,255,.16);
+  --shadow-m:0 0 0 1px var(--ring),0 2px 6px rgba(3,4,16,.35);--shadow-l:0 0 0 1px var(--hair-2),0 24px 48px -16px rgba(3,4,16,.7);
+  --shadow-card:var(--lit),var(--shadow-m);--shadow-primary:0 6px 16px -8px rgba(134,164,255,.55);
+  --state-work:#4FE0A0;--state-wait:#FFC75F;--state-perm:#FF8A4C;--state-err:#FF6680;--state-idle:#4B5183;
+  --red-ink:#FF8A9C;--red-fill:#D93A5A;--orange:#FF8A4C;--green:#4FE0A0;
+  --font:'Onest',-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --serif:'Bricolage Grotesque','Onest',sans-serif;--ease:cubic-bezier(.32,.72,0,1);--bounce:cubic-bezier(.34,1.56,.64,1);
+  --topbar-h:52px;--r-sm:10px;--r-md:14px;--r-lg:18px;--r-xl:24px;
+  --hue-azure:#86A4FF;--hue-lime:#C6E465;--hue-orchid:#E585EC;--hue-cyan:#47D3E3;--hue-sky:#6DB9FF;--hue-iris:#AD95FF;--hue-slate:#A9AFD6;
+  --project-1:var(--hue-sky);--project-2:var(--hue-orchid);--project-3:var(--hue-iris);--project-4:var(--hue-lime);
+  --on-state:#0B0D22;--on-tile:#0B0D22;--blue-edge:#4E5F94;--sticker-tilt:-2deg;
+  --pixel:'Doto',var(--mono);--led-bg:#06071A;--led-dim:#262B57;--led-ink:#DCE0FF;--led-off:#8C92C6;
+  --led-need:#FF8A4C;--led-wait:#FFC75F;--led-err:#FF6680;--led-work:#4FE0A0;--led-idle:#A9AFD6;
+  --scrim:rgba(4,5,18,.6);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 13.5px/1.45 var(--font);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* state grammar */
+.s-orphan{--c:var(--state-err);--l:var(--led-err)}
+.s-idle{--c:var(--state-wait);--l:var(--led-wait)}
+.s-use{--c:var(--state-work);--l:var(--led-work)}
+.s-stop{--c:var(--led-idle);--l:var(--led-idle)}
+.g{position:relative;display:inline-block;flex:none;width:10px;height:10px;color:var(--c)}
+.g.solid{border-radius:50%;background:currentColor}
+.g.ring{border-radius:50%;box-shadow:inset 0 0 0 2.2px currentColor}
+.g.cross::before,.g.cross::after{content:"";position:absolute;left:4px;top:-1px;width:2.4px;height:12px;border-radius:2px;background:currentColor;transform:rotate(45deg)}
+.g.cross::after{transform:rotate(-45deg)}
+.g.hollow{border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor}
+.sticker{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px 0 8px;border-radius:8px;background:var(--c);color:var(--on-state);font:600 12px/1 var(--font);white-space:nowrap;
+  transform:rotate(var(--sticker-tilt));transform-origin:left center;box-shadow:0 2px 0 color-mix(in srgb,var(--c) 55%,#000),0 8px 16px -8px color-mix(in srgb,var(--c) 70%,transparent)}
+.sticker .g{--c:var(--on-state)}
+.sticker.sm{height:20px;font-size:11px;padding:0 8px 0 6px;gap:6px;border-radius:7px}
+.sticker.sm .g{width:8px;height:8px}
+.sticker.sm .g.cross::before,.sticker.sm .g.cross::after{left:3px;height:10px;width:2px}
+.tag{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent);white-space:nowrap}
+.pbar{display:inline-block;flex:none;width:3px;height:13px;border-radius:2px;background:var(--p)}
+.p-atlas{--p:var(--project-1)}.p-notes{--p:var(--project-4)}.p-out{--p:var(--hue-slate)}
+
+/* LED well */
+.led{display:inline-grid;place-items:center;min-width:30px;height:28px;padding:0 6px;border-radius:8px;background:var(--led-bg);color:var(--lc,var(--led-ink));font:900 20px/1 var(--pixel);letter-spacing:.04em;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.65),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 var(--sheen);text-shadow:0 0 9px color-mix(in srgb,var(--lc,var(--led-ink)) 60%,transparent)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border-radius:9px;font-size:12.5px;font-weight:500;background:var(--card-2);box-shadow:0 0 0 1px var(--hair-2);color:var(--ink);white-space:nowrap;transition:background .15s var(--ease),transform .15s var(--ease)}
+.btn:hover{background:color-mix(in srgb,var(--card-2) 80%,var(--ink) 6%)}
+.btn.primary{background:var(--blue);color:var(--on-accent);font-weight:600;box-shadow:0 2px 0 var(--blue-edge),var(--shadow-primary)}
+.btn.primary:hover{background:var(--blue-2)}
+.btn.warm{background:var(--state-wait);color:var(--on-state);font-weight:600;box-shadow:0 2px 0 #8a6626,0 6px 16px -8px rgba(255,199,95,.55)}
+.btn.danger{background:var(--red-fill);color:#fff;font-weight:600;box-shadow:0 2px 0 #7d1f33,0 6px 16px -8px rgba(217,58,90,.6)}
+.btn.ghost{background:none;box-shadow:none;color:var(--ink-2);padding:0 8px}
+.btn.ghost:hover{background:var(--elev);color:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.sm{height:28px;font-size:12px;padding:0 10px}
+.link{color:var(--blue-2);font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* shell */
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh;
+  background:radial-gradient(900px 500px at 100% -10%,color-mix(in srgb,var(--hue-iris) 7%,transparent),transparent 70%),var(--bg)}
+.sb{display:flex;flex-direction:column;gap:18px;padding:16px 12px 14px;background:var(--glass);box-shadow:inset -1px 0 0 var(--hair)}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px}
+.brand-mark{display:flex;gap:2.5px;align-items:flex-end;height:20px}
+.brand-mark i{width:4px;border-radius:2px;background:var(--hue-cyan)}
+.brand-mark i:nth-child(1){height:12px}.brand-mark i:nth-child(2){height:20px;background:var(--hue-iris)}.brand-mark i:nth-child(3){height:15px;background:var(--hue-orchid)}
+.brand b{font:700 19px/1 var(--serif);letter-spacing:-.02em}
+.brand small{margin-left:auto;font:400 11px var(--mono);color:var(--ink-3)}
+.search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:var(--r-sm);background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);color:var(--ink-3);font-size:13px}
+.kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;font:500 10.5px/1 var(--mono);color:var(--ink-2);background:var(--card-2);border:1px solid var(--hair-2);border-bottom-width:2px;border-radius:5px}
+.search .kbd{margin-left:auto}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--r-sm);color:var(--ink-2);font-size:13.5px;text-decoration:none}
+.nav a:hover{background:var(--elev);color:var(--ink)}
+.nav a svg{color:var(--ink-3)}
+.nav a[aria-current="page"]{background:var(--card-2);color:var(--ink);box-shadow:var(--lit),0 0 0 1px var(--ring)}
+.nav a[aria-current="page"] svg{color:var(--blue)}
+.nav .count{margin-left:auto;font:400 11px var(--mono);color:var(--ink-3)}
+.badge{margin-left:auto;display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 6px;border-radius:99px;font:600 11px/1 var(--mono);color:var(--on-state);background:var(--state-wait)}
+.badge.quiet{background:var(--card);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--hair-2)}
+.badge.hot{background:var(--state-perm)}
+.sec-label{display:flex;align-items:center;justify-content:space-between;padding:0 10px 6px;font-size:12px;font-weight:500;color:var(--ink-3)}
+.sb-foot{margin-top:auto;padding:10px;border-radius:var(--r-md);background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink-3)}
+.sb-foot b{font-weight:500;color:var(--ink-2)}
+
+.main{display:flex;flex-direction:column;min-width:0}
+.tb{display:flex;align-items:center;gap:12px;height:var(--topbar-h);padding:0 16px;background:var(--glass);box-shadow:0 1px 0 var(--hair);position:sticky;top:0;z-index:3}
+.page-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 6px;border-radius:99px;background:var(--card-2);box-shadow:var(--lit),0 0 0 1px var(--ring);font-weight:600;font-size:13px}
+.page-pill i{display:grid;place-items:center;width:20px;height:20px;border-radius:99px;background:var(--blue);color:var(--on-accent)}
+.page-pill i svg{width:12px;height:12px;stroke-width:2.2}
+.tabs{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
+.tab{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:10px;color:var(--ink-2);font-size:12.5px}
+.tab:hover{background:var(--elev)}
+.counters{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--ink-2)}
+.cnt{display:flex;align-items:center;gap:7px}
+.budget .led{gap:8px;grid-auto-flow:column;height:30px;padding:0 9px 0 8px;font-size:17px}
+.cells{display:flex;gap:2px}
+.cells i{width:5px;height:14px;border-radius:1.5px;background:var(--led-dim)}
+.cells i.on{background:var(--led-off)}
+
+/* page */
+.page{padding:28px 44px 48px;display:flex;flex-direction:column;gap:26px;max-width:1204px}
+.dateline{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--ink-3)}
+.dateline .rt{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 10px 0 8px;border-radius:99px;background:var(--card);box-shadow:var(--lit),0 0 0 1px var(--ring);color:var(--ink);font-weight:500}
+.dateline .rt .g{--c:var(--state-work);width:8px;height:8px}
+.dateline .sep{width:3px;height:3px;border-radius:50%;background:var(--ink-4)}
+.dateline .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+.brief{margin-top:-6px}
+.brief h1{font:600 46px/1.02 var(--serif);letter-spacing:-.035em;max-width:900px}
+.brief h1 em{font-style:normal;color:var(--state-wait)}
+.brief h1 .lit{color:var(--state-work)}
+.brief p{margin-top:12px;font-size:15px;line-height:1.55;color:var(--ink-2);max-width:640px}
+.brief p b{color:var(--ink);font-weight:500}
+.tally{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;border-radius:var(--r-md);overflow:hidden;background:var(--hair);box-shadow:0 0 0 1px var(--hair)}
+.tally div{background:var(--bg-2);padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tally b{font:600 22px/1.1 var(--serif);letter-spacing:-.02em}
+.tally b small{font:400 12px var(--font);color:var(--ink-3);margin-left:4px;letter-spacing:0}
+.tally span{font-size:12px;color:var(--ink-3)}
+
+/* reclaim meter */
+.meter{position:relative;padding:18px 22px 16px;border-radius:var(--r-xl);background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--card) 70%,var(--bg)));box-shadow:var(--lit),0 0 0 1px var(--hair)}
+.meter-top{display:flex;align-items:flex-end;gap:22px}
+.meter-top .big{display:flex;align-items:center;gap:14px}
+.meter-top .big .led{grid-auto-flow:column;align-items:baseline;white-space:nowrap;height:64px;padding:0 16px;border-radius:14px;font-size:50px;--lc:var(--led-work);letter-spacing:.02em}
+.meter-top .big .led small{font-size:22px;margin-left:8px;opacity:.8}
+.meter-top .cap{display:flex;flex-direction:column;gap:2px}
+.meter-top .cap b{font:600 17px/1.2 var(--serif);letter-spacing:-.01em}
+.meter-top .cap span{font-size:12.5px;color:var(--ink-3)}
+.meter-top .of{margin-left:auto;text-align:right;display:flex;flex-direction:column;gap:2px}
+.meter-top .of b{font:500 13px var(--mono);color:var(--ink-2)}
+.meter-top .of span{font-size:12px;color:var(--ink-3)}
+.marks{position:relative;height:24px;margin-top:18px}
+.mk{position:absolute;bottom:0;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px 0 3px;border-radius:7px;background:var(--well);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent);font:500 11.5px var(--font);color:var(--ink-2);white-space:nowrap}
+.mk.end{transform:none}
+.mk i{display:grid;place-items:center;width:16px;height:16px;border-radius:5px;background:var(--led-bg);color:var(--c);font:900 12px/1 var(--pixel);font-style:normal;text-shadow:0 0 6px color-mix(in srgb,var(--c) 60%,transparent)}
+.mk.solo{padding:0 3px}
+.mk::after{content:"";position:absolute;left:50%;bottom:-7px;width:1px;height:7px;background:color-mix(in srgb,var(--c) 60%,transparent)}
+.mk.end::after{left:auto;right:10px}
+.s-free{--c:var(--state-work)}
+.bar{position:relative;display:flex;height:42px;margin-top:6px;border-radius:12px;padding:5px;gap:3px;background:var(--led-bg);box-shadow:inset 0 2px 6px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.04)}
+.bar i{display:block;height:100%;border-radius:7px;position:relative}
+.bar .use{background:repeating-linear-gradient(90deg,var(--led-dim) 0 5px,transparent 5px 7px)}
+.bar .use.idle{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--state-wait) 55%,var(--led-dim)) 0 5px,transparent 5px 7px)}
+.bar .free{background:repeating-linear-gradient(90deg,var(--led-work) 0 5px,transparent 5px 7px);filter:drop-shadow(0 0 5px rgba(79,224,160,.45))}
+.bar .free.vol{background:repeating-linear-gradient(90deg,#9cf0c8 0 5px,transparent 5px 7px)}
+.bar .free.orph{background:var(--state-err);filter:none}
+.bar .split{position:absolute;top:-8px;bottom:-8px;width:2px;border-radius:2px;background:var(--ink-2)}
+.legend{display:grid;grid-template-columns:59.6% 1fr;gap:0;margin-top:14px}
+.legend .grp{display:flex;flex-direction:column;gap:8px}
+.legend h4{font-size:11.5px;font-weight:500;color:var(--ink-3);display:flex;justify-content:space-between}
+.legend ul{list-style:none;display:flex;gap:18px;flex-wrap:wrap}
+.legend li{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2)}
+.legend li .sw{width:14px;height:10px;border-radius:3px}
+.legend li .mono{color:var(--ink);font-size:12px}
+
+/* section heads */
+.sh{display:flex;align-items:baseline;gap:14px;padding-bottom:12px;border-bottom:1px solid var(--hair)}
+.sh h2{font:600 24px/1 var(--serif);letter-spacing:-.025em}
+.sh small{font-size:12.5px;color:var(--ink-3)}
+.sh .act{margin-left:auto;display:flex;gap:8px}
+
+/* suggestions */
+.sugs{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.sug{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) 190px 184px;gap:18px;align-items:center;padding:12px 18px 12px 14px;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--shadow-card);transition:box-shadow .2s var(--ease)}
+.sug.need{background:color-mix(in srgb,var(--c) 7%,var(--card));box-shadow:var(--lit),0 0 0 1.5px color-mix(in srgb,var(--c) 75%,transparent),0 20px 40px -28px color-mix(in srgb,var(--c) 60%,transparent)}
+.sug .led{width:44px;height:48px;padding:0;font-size:28px;--lc:var(--led-off)}
+.sug.need .led{--lc:var(--l)}
+.sug .body{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sug .line1{display:flex;align-items:center;gap:12px;min-width:0}
+.sug h3{font:600 18px/1.2 var(--serif);letter-spacing:-.012em}
+.sug h3 .mono{font:500 15.5px var(--mono);letter-spacing:-.01em}
+.sug .why{font-size:13px;color:var(--ink-2)}
+.sug .why .p{display:inline-flex;align-items:center;gap:6px;color:var(--ink);margin-right:2px}
+.sug .goes{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:7px;background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);font:400 11.5px var(--mono);color:var(--ink-2);white-space:nowrap}
+.chip .k{color:var(--ink-3);font-family:var(--font)}
+.sug .much{display:flex;flex-direction:column;gap:2px;text-align:right}
+.sug .much b{font:600 26px/1 var(--serif);letter-spacing:-.03em}
+.sug .much b small{font-size:15px;margin-left:2px;color:var(--ink-2)}
+.sug .much span{font-size:12px;color:var(--ink-3)}
+.sug .much em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--ink-3)}
+.sug .much.warm b{color:var(--state-wait)}
+.sug .much.warm b small{font-size:13px}
+.sug .much.green b{color:var(--state-work)}
+.sug .do{display:flex;justify-content:flex-end}
+.sug .do .btn{min-width:150px;height:36px;font-size:13px}
+.sug.done{padding-top:6px;padding-bottom:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--hair-soft)}
+.sug.done h3{color:var(--ink-3);font-size:16px}
+.sug.done .led{height:36px;font-size:22px}
+.sug.done .much b{font-size:20px}
+.sug-sep{display:flex;align-items:center;gap:12px;margin:8px 2px 0;font-size:12px;color:var(--ink-3)}
+.sug-sep::after{content:"";flex:1;height:1px;background:var(--hair-soft)}
+
+/* inventory */
+.inv{display:flex;flex-direction:column;gap:22px;margin-top:6px}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:28px;align-items:start}
+.rail{display:flex;flex-direction:column;gap:12px}
+.proj{display:flex;flex-direction:column;gap:10px}
+.proj-head{position:relative;padding-left:14px;display:flex;align-items:baseline;gap:12px}
+.proj-head::before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:4px;border-radius:3px;background:var(--p)}
+.proj-head h3{font:600 22px/1 var(--serif);letter-spacing:-.03em;white-space:nowrap}
+.proj-head .meta{font-size:12.5px;color:var(--ink-3);line-height:1.5}
+.proj-head .meta b{color:var(--ink-2);font-weight:500}
+.proj-head{align-items:center}
+.proj-head .held{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+.proj-head .ht{display:flex;align-items:baseline;gap:6px}
+.proj-head .ht b{font:600 17px/1 var(--serif);letter-spacing:-.02em}
+.proj-head .ht span{font-size:12px;color:var(--ink-3)}
+.proj-head .ht em{font-style:normal;font-size:12px;font-weight:500;color:var(--state-work);margin-left:4px}
+.proj-head .ht em.none{color:var(--ink-3);font-weight:400}
+.pshare{display:flex;gap:2px;width:180px;height:6px;padding:0;border-radius:3px;background:var(--led-bg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);overflow:hidden}
+.pshare i{display:block;height:100%;background:var(--p);border-radius:2px;min-width:3px}
+.pshare i.rc{background:var(--state-work);min-width:0}
+.proj-body{display:flex;flex-direction:column;gap:8px;min-width:0}
+.stack{border-radius:var(--r-md);background:var(--card);box-shadow:var(--shadow-card);overflow:hidden}
+.stack.flag{box-shadow:var(--lit),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}
+.stack-row{display:grid;grid-template-columns:18px 84px minmax(0,1fr) 108px 64px auto;gap:12px;align-items:center;min-height:52px;padding:8px 14px}
+.chev{width:18px;height:18px;display:grid;place-items:center;color:var(--ink-3);border-radius:6px}
+.chev svg{width:14px;height:14px;transition:transform .2s var(--ease)}
+.stack[open] .chev svg{transform:rotate(90deg)}
+.stack-row .who{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stack-row .name{font:500 14px var(--mono);letter-spacing:-.01em;color:var(--ink)}
+.stack-row .reason{font-size:12.5px;color:var(--ink-3);display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden}
+.stack-row .reason > *{flex:none}
+.stack-row .reason .dot{width:3px;height:3px;border-radius:50%;background:var(--ink-4);flex:none}
+.run{display:flex;flex-direction:column;gap:5px}
+.run .pips{display:flex;gap:2px;flex-wrap:wrap;max-width:110px}
+.run .pips i{width:6px;height:10px;border-radius:1.5px;background:var(--led-dim)}
+.run .pips i.on{background:var(--c)}
+.run span{font:400 11px var(--mono);color:var(--ink-3);white-space:nowrap}
+.disk{text-align:right;font:500 13px var(--mono);color:var(--ink)}
+.disk small{display:block;font:400 11px var(--font);color:var(--ink-3)}
+.acts{display:flex;gap:6px;justify-content:flex-end;min-width:84px}
+.stack-detail{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--hair-soft);border-top:1px solid var(--hair-soft)}
+.stack-detail > div{background:color-mix(in srgb,var(--card) 60%,var(--bg-2));padding:10px 14px 12px 46px;display:flex;flex-direction:column;gap:6px}
+.stack-detail h5{font-size:11.5px;font-weight:500;color:var(--ink-3);margin-bottom:2px}
+.item{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12.5px;min-height:26px}
+.item .mono{font-size:12px;color:var(--ink)}
+.item .sub{color:var(--ink-3);font-size:11.5px;margin-left:6px;font-family:var(--font)}
+.item .r{font:400 11.5px var(--mono);color:var(--ink-3);display:flex;align-items:center;gap:10px}
+.protect{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:7px;font:500 11.5px var(--font);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--hair-2)}
+.protect svg{width:12px;height:12px}
+.protect.on{color:var(--on-state);background:var(--state-work);box-shadow:none;font-weight:600}
+.svc{display:flex;flex-wrap:wrap;gap:5px;padding:10px 14px 12px 46px;border-top:1px solid var(--hair-soft);background:color-mix(in srgb,var(--card) 60%,var(--bg-2))}
+.svc .chip .g{width:7px;height:7px}
+
+.loose.inline{display:flex;align-items:center;gap:18px;padding:4px 14px}
+.loose.inline .loose-head{padding:6px 0;flex:none}
+.loose.inline .item{border-top:0;flex:1;min-width:0;padding-right:0}
+.loose.inline .item + .item{border-left:1px solid var(--hair-soft);padding-left:16px}
+.loose{border-radius:var(--r-md);box-shadow:inset 0 0 0 1px var(--hair);padding:6px 6px 6px 14px}
+.loose-head{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 0;font-size:12.5px;color:var(--ink-3)}
+.loose-head b{color:var(--ink-2);font-weight:500}
+.loose-head .btn{margin-left:auto}
+.loose .item{padding-right:8px;border-top:1px solid var(--hair-soft);min-height:34px}
+.kind{display:inline-grid;place-items:center;width:10px;height:10px;border-radius:2px;background:var(--ink-4)}
+.kind.img{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hue-slate)}
+.kind.vol{border-radius:50% 50% 3px 3px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--hue-cyan)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* states band */
+.states{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;margin-top:4px}
+.stage{position:relative;border-radius:var(--r-xl);overflow:hidden;padding:36px 14px 16px;display:grid;place-items:center;
+  background:repeating-linear-gradient(135deg,rgba(178,188,255,.025) 0 10px,transparent 10px 20px),var(--scrim);box-shadow:inset 0 0 0 1px var(--hair)}
+.stage .lbl{position:absolute;left:16px;top:12px;font-size:11.5px;color:var(--ink-3)}
+.dlg{width:100%;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--lit),var(--shadow-l);overflow:hidden}
+.dlg-head{padding:18px 18px 4px;display:flex;flex-direction:column;gap:6px}
+.dlg-head h3{font:600 21px/1.15 var(--serif);letter-spacing:-.02em}
+.dlg-head p{font-size:13px;color:var(--ink-2)}
+.dlg-list{margin:12px 18px 0;border-radius:var(--r-md);background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);padding:4px 12px}
+.dlg-list .item{min-height:28px;border-top:1px solid var(--hair-soft)}
+.dlg-list .item:first-child{border-top:0}
+.dlg-list .bar-s{height:4px;border-radius:2px;background:color-mix(in srgb,var(--state-err) 70%,transparent)}
+.dlg-total{display:flex;align-items:baseline;justify-content:space-between;margin:12px 18px 0;padding-top:12px;border-top:1px dashed var(--hair-2)}
+.dlg-total span{font-size:13px;color:var(--ink-2)}
+.dlg-total b{font:600 26px/1 var(--serif);letter-spacing:-.03em;color:var(--state-work)}
+.dlg-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:14px 18px 18px}
+.dlg-foot .note{flex-basis:100%;font-size:12px;color:var(--ink-3)}
+.side-states{display:flex;flex-direction:column;gap:12px}
+.mini{border-radius:var(--r-lg);background:var(--bg-2);box-shadow:inset 0 0 0 1px var(--hair);padding:14px}
+.mini h5{font-size:11.5px;font-weight:500;color:var(--ink-3);margin-bottom:10px}
+.mini .nav{flex-direction:row;gap:8px}
+.mini .nav a{flex:1;background:var(--card-2);color:var(--ink);box-shadow:var(--lit),0 0 0 1px var(--ring);margin-bottom:6px}
+.mini .nav a svg{color:var(--blue)}
+.mini p{font-size:12px;color:var(--ink-3);line-height:1.5;margin-top:4px}
+.calm{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.calm b{font:600 18px/1.2 var(--serif);letter-spacing:-.015em}
+.calm .led{--lc:var(--led-work);font-size:18px;height:26px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- sidebar -->
+  <aside class="sb">
+    <div class="brand"><span class="brand-mark"><i></i><i></i><i></i></span><b>Orky</b><small>0.1.51</small></div>
+    <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search or run<span class="kbd">⌘K</span></div>
+    <nav class="nav">
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>Tasks<span class="count">7</span></a>
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Accounts</a>
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><path d="m12 3 2.6 5.6L20 9.5l-4 4 1 5.5-5-2.7L7 19l1-5.5-4-4 5.4-.9z"/></svg>Skills</a>
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>Prototypes</a>
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>QA<span class="count">1</span></a>
+      <a href="#"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg>Memory</a>
+      <a href="#" aria-current="page"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>Infra<span class="badge" title="2 suggestions">2</span></a>
+    </nav>
+    <div>
+      <div class="sec-label">Projects</div>
+      <nav class="nav">
+        <a href="#" class="p-atlas"><span class="pbar"></span>atlas<span class="count">3</span></a>
+        <a href="#" class="p-notes"><span class="pbar"></span>notes<span class="count">2</span></a>
+      </nav>
+    </div>
+    <div class="sb-foot">
+      <span><b>Kiri</b> runtime</span>
+      <span class="mono" style="font-size:11px">~/.kiri/run/docker.sock</span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- top bar -->
+    <header class="tb">
+      <span class="page-pill"><i><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></i>Infra</span>
+      <div class="tabs">
+        <span class="tab p-notes s-use"><span class="g solid"></span><span class="pbar" style="height:11px"></span>notes · init</span>
+        <span class="tab p-notes s-idle"><span class="g ring"></span><span class="pbar" style="height:11px"></span>notes · auth copy</span>
+      </div>
+      <div class="counters">
+        <span class="cnt s-idle"><span class="g ring"></span>1 need</span>
+        <span class="cnt s-use"><span class="g solid"></span>1 working</span>
+        <span class="cnt" style="--c:var(--ink-3)"><span class="g hollow"></span>0 idle</span>
+      </div>
+      <span class="budget"><span class="led">38<span class="cells"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></span>
+    </header>
+
+    <main class="page">
+
+      <!-- the brief -->
+      <div class="dateline">
+        <span class="rt"><span class="g solid"></span>Kiri</span>
+        <span class="mono" style="font-size:12px">~/.kiri/run/docker.sock</span>
+        <span class="sep"></span>
+        <span>read 12 s ago</span>
+        <span class="sep"></span>
+        <span><span class="mono" style="color:var(--ink-2)">15/16</span> containers up · <span class="mono" style="color:var(--ink-2)">4</span> stacks · <span class="mono" style="color:var(--ink-2)">24</span> images · <span class="mono" style="color:var(--ink-2)">11</span> volumes</span>
+        <div class="right">
+          <button class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5"/></svg>Refresh</button>
+        </div>
+      </div>
+
+      <section class="brief">
+        <div>
+          <h1>Two stacks need you. Clearing what nothing uses frees <span class="lit">2.4&nbsp;GB</span>.</h1>
+          <p>An <b>atlas</b> stack lost its folder, and another keeps two databases running with no session open. Below them, <b>nine images</b> and <b>four loose volumes</b> sit unused. The <b>notes</b> sessions are working; Orky leaves them alone.</p>
+        </div>
+      </section>
+
+      <!-- reclaim meter -->
+      <section class="meter">
+        <div class="meter-top">
+          <div class="big"><span class="led">2.4<small>GB</small></span></div>
+          <div class="cap"><b>Reclaimable right now</b><span>Images, loose volumes and the orphan stack. Nothing a session uses. Numbers match the steps below.</span></div>
+          <div class="of"><b>6.0 GB on Kiri</b><span>40% could go</span></div>
+        </div>
+        <div class="marks" aria-hidden="true">
+          <span class="mk s-idle" style="left:38.9%"><i>2</i>Stop, data kept</span>
+          <span class="mk s-free" style="left:76.9%"><i>3</i>2.1 GB</span>
+          <span class="mk s-free end" style="right:42px"><i>4</i>345 MB</span>
+          <span class="mk s-orphan end solo" style="right:0"><i>1</i></span>
+        </div>
+        <div class="bar" aria-label="6.0 GB used, 2.4 GB reclaimable">
+          <i class="use" style="width:1.8%" title="notes · 109 MB"></i>
+          <i class="use" style="width:16.4%" title="buildkit · 990 MB"></i>
+          <i class="use idle" style="width:41.4%" title="atlas-lightyear · 2.5 GB, idle"></i>
+          <i class="free" style="width:34.6%" title="Unused images · 2.1 GB"></i>
+          <i class="free vol" style="width:5.4%" title="Loose volumes · 345 MB"></i>
+          <i class="free orph" style="width:4px;flex:none" title="atlas-old-sprint · 20 KB"></i>
+          <span class="split" style="left:calc(59.6% + 5px)"></span>
+        </div>
+        <div class="legend">
+          <div class="grp">
+            <h4><span>Kept · 3.6 GB</span></h4>
+            <ul>
+              <li><span class="sw" style="background:var(--led-dim)"></span>In use <span class="mono">1.1 GB</span></li>
+              <li><span class="sw" style="background:color-mix(in srgb,var(--state-wait) 55%,var(--led-dim))"></span>Idle, data kept on Stop <span class="mono">2.5 GB</span></li>
+            </ul>
+          </div>
+          <div class="grp">
+            <h4><span>Can go · 2.4 GB</span></h4>
+            <ul>
+              <li><span class="sw" style="background:var(--led-work)"></span>Images <span class="mono">2.1 GB</span></li>
+              <li><span class="sw" style="background:#9cf0c8"></span>Volumes <span class="mono">345 MB</span></li>
+              <li><span class="sw" style="background:var(--state-err)"></span>Orphan <span class="mono">20 KB</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- suggestions -->
+      <section>
+        <div class="sh">
+          <h2>Do these, in order</h2>
+          <small>Each one says what goes before it goes</small>
+          <div class="act"><button class="btn sm">Remove orphans · 20 KB</button></div>
+        </div>
+        <div class="sugs">
+          <article class="sug need s-orphan">
+            <span class="led">1</span>
+            <div class="body">
+              <div class="line1"><span class="sticker"><span class="g cross"></span>Orphaned</span><h3>Remove <span class="mono">atlas-old-sprint</span></h3></div>
+              <div class="why"><span class="p p-atlas"><span class="pbar"></span>atlas</span> · its folder no longer exists, and no session points at it.</div>
+              <div class="goes"><span class="chip"><span class="k">container</span>redis</span><span class="chip"><span class="k">volume</span>1, 20 KB</span></div>
+            </div>
+            <div class="much"><em>Frees</em><b>20<small>KB</small></b><span>0 of 1 running</span></div>
+            <div class="do"><button class="btn danger">Remove…</button></div>
+          </article>
+
+          <article class="sug need s-idle">
+            <span class="led">2</span>
+            <div class="body">
+              <div class="line1"><span class="sticker"><span class="g ring"></span>Idle</span><h3>Stop <span class="mono">atlas-lightyear</span></h3></div>
+              <div class="why"><span class="p p-atlas"><span class="pbar"></span>atlas</span> · running since <a class="link" href="#">atlas · search filters<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 17 17 7M9 7h8v8"/></svg></a> closed 3 d ago. Stopping keeps the data, so a new session picks it up.</div>
+              <div class="goes"><span class="chip"><span class="k">stops</span>postgres:16-alpine</span><span class="chip"><span class="k">stops</span>redis:6-alpine</span><span class="chip"><span class="k">keeps</span>atlas_pg 2.5 GB</span></div>
+            </div>
+            <div class="much warm"><em>Stops</em><b>2<small>containers</small></b><span>2.5 GB kept for next session</span></div>
+            <div class="do"><button class="btn warm">Stop</button></div>
+          </article>
+
+          <div class="sug-sep">Unused, safe to clear</div>
+
+          <article class="sug">
+            <span class="led">3</span>
+            <div class="body">
+              <div class="line1"><h3>Remove 9 unused images</h3></div>
+              <div class="why">No container uses them. The two atlas_django builds are most of it.</div>
+              <div class="goes"><span class="chip">atlas_django:py314 778 MB</span><span class="chip">atlas_django:latest 703 MB</span><span class="chip"><span class="k">+7 more</span></span></div>
+            </div>
+            <div class="much green"><em>Frees</em><b>2.1<small>GB</small></b><span>9 of 24 images</span></div>
+            <div class="do"><button class="btn primary">Remove all unused</button></div>
+          </article>
+
+          <article class="sug">
+            <span class="led">4</span>
+            <div class="body">
+              <div class="line1"><h3>Remove 4 loose volumes</h3></div>
+              <div class="why">No container mounts them. <span style="color:var(--state-work)">harbor_pos_redis</span> is protected and stays.</div>
+              <div class="goes"><span class="chip">harbor_pg 259 MB</span><span class="chip">harbor_pos_pg 85.7 MB</span><span class="chip">harbor_redis 12 KB</span><span class="chip">notes_edge_runtime 0 B</span></div>
+            </div>
+            <div class="much green"><em>Frees</em><b>345<small>MB</small></b><span>4 of 11 volumes</span></div>
+            <div class="do"><button class="btn">Remove unprotected</button></div>
+          </article>
+
+          <article class="sug done">
+            <span class="led" style="--lc:var(--led-dim);text-shadow:none">5</span>
+            <div class="body">
+              <div class="line1"><h3>Prune build cache</h3></div>
+              <div class="why" style="color:var(--ink-3)">Nothing cached. 0 entries.</div>
+            </div>
+            <div class="much"><em>Frees</em><b style="color:var(--ink-3)">0<small>B</small></b><span>cache is empty</span></div>
+            <div class="do"><button class="btn" disabled>Prune</button></div>
+          </article>
+        </div>
+      </section>
+
+      <div class="lower">
+      <!-- inventory by project -->
+      <section>
+        <div class="sh">
+          <h2>By project</h2>
+          <small>Compose stacks matched to CW sessions, with the images and volumes they left</small>
+        </div>
+        <div class="inv" style="margin-top:20px">
+
+          <!-- atlas -->
+          <div class="proj p-atlas">
+            <div class="proj-head">
+              <h3>atlas</h3>
+              <div class="meta"><b>2 stacks</b>, no open session · 2 images, 2 volumes</div>
+              <div class="held"><div class="ht"><b>4.0 GB</b><span>on disk</span><em>1.5 GB can go</em></div><span class="pshare" title="share of 6.0 GB on Kiri"><i style="width:41.6%"></i><i class="rc" style="width:25%"></i></span></div>
+            </div>
+            <div class="proj-body">
+              <div class="stack flag s-idle" open>
+                <div class="stack-row">
+                  <button class="chev" aria-expanded="true"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+                  <span><span class="sticker sm"><span class="g ring"></span>Idle</span></span>
+                  <div class="who"><span class="name truncate">atlas-lightyear</span><span class="reason"><a class="link" href="#">atlas · search filters<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 17 17 7M9 7h8v8"/></svg></a><span class="dot"></span>closed 3 d ago</span></div>
+                  <div class="run"><span class="pips"><i class="on"></i><i class="on"></i></span><span>2 / 2 running</span></div>
+                  <div class="disk">2.5 GB<small>held</small></div>
+                  <div class="acts"><button class="btn warm sm">Stop</button></div>
+                </div>
+                <div class="stack-detail">
+                  <div>
+                    <h5>Containers</h5>
+                    <div class="item s-use"><span class="g solid" style="width:7px;height:7px"></span><span class="mono truncate">db<span class="sub">postgres:16-alpine</span></span><span class="r">up 3 d</span></div>
+                    <div class="item s-use"><span class="g solid" style="width:7px;height:7px"></span><span class="mono truncate">cache<span class="sub">redis:6-alpine</span></span><span class="r">up 3 d</span></div>
+                  </div>
+                  <div>
+                    <h5>Volumes</h5>
+                    <div class="item"><span class="kind vol"></span><span class="mono truncate">atlas_pg</span><span class="r">2.5 GB<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+                    <div class="item"><span class="kind vol"></span><span class="mono truncate">atlas_redis</span><span class="r">0.9 MB<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="stack flag s-orphan">
+                <div class="stack-row">
+                  <button class="chev" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+                  <span><span class="sticker sm"><span class="g cross"></span>Orphaned</span></span>
+                  <div class="who"><span class="name truncate">atlas-old-sprint</span><span class="reason">folder gone<span class="dot"></span>was <a class="link" href="#">atlas · sprint 14<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 17 17 7M9 7h8v8"/></svg></a></span></div>
+                  <div class="run"><span class="pips"><i></i></span><span>0 / 1 running</span></div>
+                  <div class="disk">20 KB<small>held</small></div>
+                  <div class="acts"><button class="btn danger sm">Remove…</button></div>
+                </div>
+              </div>
+
+              <div class="loose inline">
+                <div class="loose-head"><b>Images it built</b>· unused</div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">atlas_django:py314</span><span class="r">778 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">atlas_django:latest</span><span class="r">703 MB</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- notes -->
+          <div class="proj p-notes">
+            <div class="proj-head">
+              <h3>notes</h3>
+              <div class="meta"><b>1 stack</b>, session open · 1 loose volume</div>
+              <div class="held"><div class="ht"><b>109 MB</b><span>on disk</span><em class="none">nothing to clear</em></div><span class="pshare" title="share of 6.0 GB on Kiri"><i style="width:1.8%"></i><i class="rc" style="width:0%"></i></span></div>
+            </div>
+            <div class="proj-body">
+              <div class="stack s-use" open>
+                <div class="stack-row">
+                  <button class="chev" aria-expanded="true"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+                  <span><span class="tag"><span class="g solid" style="width:8px;height:8px"></span>In use</span></span>
+                  <div class="who"><span class="name truncate">notes</span><span class="reason">its sessions are open<span class="dot"></span><a class="link" href="#">notes · init<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 17 17 7M9 7h8v8"/></svg></a></span></div>
+                  <div class="run"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span>12 / 12 running</span></div>
+                  <div class="disk">109 MB<small>held</small></div>
+                  <div class="acts"><button class="btn sm">Stop</button></div>
+                </div>
+                <div class="svc s-use">
+                  <span class="chip"><span class="g solid"></span>db</span><span class="chip"><span class="g solid"></span>studio</span><span class="chip"><span class="g solid"></span>auth</span><span class="chip"><span class="g solid"></span>kong</span><span class="chip"><span class="g solid"></span>rest</span><span class="chip"><span class="g solid"></span>realtime</span><span class="chip"><span class="g solid"></span>storage</span><span class="chip"><span class="g solid"></span>meta</span><span class="chip"><span class="g solid"></span>edge runtime</span><span class="chip"><span class="g solid"></span>analytics</span><span class="chip"><span class="g solid"></span>vector</span><span class="chip"><span class="g solid"></span>mail</span>
+                </div>
+              </div>
+              <div class="loose inline">
+                <div class="loose-head"><b>Loose volume</b>· no container mounts it</div>
+                <div class="item"><span class="kind vol"></span><span class="mono truncate">notes_edge_runtime</span><span class="r">0 B<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- outside projects -->
+          <div class="proj p-out">
+            <div class="proj-head">
+              <h3>Outside projects</h3>
+              <div class="meta">by hand or tools · <b>1 stack</b>, 7 images, 4 volumes</div>
+              <div class="held"><div class="ht"><b>2.0 GB</b><span>on disk</span><em>1.0 GB can go</em></div><span class="pshare" title="share of 6.0 GB on Kiri"><i style="width:16.6%"></i><i class="rc" style="width:17%"></i></span></div>
+            </div>
+            <div class="proj-body">
+              <div class="stack s-use">
+                <div class="stack-row">
+                  <button class="chev" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+                  <span><span class="tag"><span class="g solid" style="width:8px;height:8px"></span>In use</span></span>
+                  <div class="who"><span class="name truncate">buildx_buildkit_kiri-build0</span><span class="reason">started by docker buildx<span class="dot"></span>no CW session</span></div>
+                  <div class="run"><span class="pips"><i class="on"></i></span><span>1 / 1 running</span></div>
+                  <div class="disk">990 MB<small>held</small></div>
+                  <div class="acts"><button class="btn sm">Stop</button></div>
+                </div>
+              </div>
+              <div class="cols2" style="gap:8px;align-items:start">
+                <div class="loose">
+                  <div class="loose-head"><span class="kind img"></span><b>Base images</b>· unused<span style="margin-left:auto" class="mono">662 MB</span></div>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;padding:2px 8px 8px 0"><span class="chip">postgres:17-alpine 277 MB</span><span class="chip">python:3.12-slim 152 MB</span><span class="chip">debian:trixie 149 MB</span><span class="chip">redis:alpine 36.9 MB</span><span class="chip">redis:7-alpine 29.3 MB</span><span class="chip">alpine:3.20 9 MB</span><span class="chip">alpine:latest 8.9 MB</span></div>
+                  <div class="item" style="border-top:1px solid var(--hair-soft)"><span class="kind" style="background:none;box-shadow:inset 0 0 0 1.5px var(--ink-4)"></span><span style="font-size:12.5px;color:var(--ink-2)">Build cache · 0 entries</span><span class="r">0 B<button class="btn sm" disabled style="height:22px;font-size:11.5px">Prune</button></span></div>
+                </div>
+                <div class="loose">
+                  <div class="loose-head"><span class="kind vol"></span><b>harbor volumes</b>· loose<span style="margin-left:auto" class="mono">345 MB</span></div>
+                  <div class="item"><span class="kind vol"></span><span class="mono truncate">harbor_pg</span><span class="r">259 MB<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+                  <div class="item"><span class="kind vol"></span><span class="mono truncate">harbor_pos_pg</span><span class="r">85.7 MB<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+                  <div class="item"><span class="kind vol"></span><span class="mono truncate">harbor_pos_redis</span><span class="r">12 KB<button class="protect on"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protected</button></span></div>
+                  <div class="item"><span class="kind vol"></span><span class="mono truncate">harbor_redis</span><span class="r">12 KB<button class="protect"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Protect</button></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="rail">
+        <div class="stage">
+          <span class="lbl">Opens on Remove all unused</span>
+          <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+              <div class="dlg-head">
+                <h3 id="dlg-t">Remove 9 unused images?</h3>
+                <p>No container uses them. Orky runs <span class="mono" style="font-size:12px">docker image rm</span> on Kiri for each.</p>
+              </div>
+              <div class="dlg-list">
+                <div class="item"><span class="kind img"></span><span class="mono truncate">atlas_django:py314</span><span class="r">778 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">atlas_django:latest</span><span class="r">703 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">postgres:17-alpine</span><span class="r">277 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">python:3.12-slim</span><span class="r">152 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">debian:trixie</span><span class="r">149 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">redis:alpine</span><span class="r">36.9 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">redis:7-alpine</span><span class="r">29.3 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">alpine:3.20</span><span class="r">9 MB</span></div>
+                <div class="item"><span class="kind img"></span><span class="mono truncate">alpine:latest</span><span class="r">8.9 MB</span></div>
+              </div>
+              <div class="dlg-total"><span>Frees</span><b>2.1 GB</b></div>
+              <div class="dlg-foot">
+                <span class="note">This cannot be undone. A rebuild pulls them again.</span>
+                <button class="btn">Cancel</button>
+                <button class="btn danger">Remove · frees 2.1 GB</button>
+              </div>
+            </div>
+        </div>
+        <div class="side-states">
+            <div class="mini">
+              <h5>Badge · suggestions waiting</h5>
+              <nav class="nav"><a href="#"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>Infra<span class="badge">2</span></a></nav>
+              <p>The count of stacks to stop or remove.</p>
+            </div>
+            <div class="mini">
+              <h5>Badge · past 20 GB reclaimable</h5>
+              <nav class="nav"><a href="#"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>Infra<span class="badge hot">23 GB</span></a></nav>
+              <p>The total turns warm so disk does not fill quietly.</p>
+            </div>
+            <div class="mini">
+              <h5>After cleanup</h5>
+              <div class="calm"><span class="led">0 B</span><b>Nothing to clear.</b><p style="margin:0">Every stack belongs to an open session.</p></div>
+            </div>
+          </div>
+      </aside>
+      </div>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

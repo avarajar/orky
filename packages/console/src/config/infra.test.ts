@@ -1,0 +1,111 @@
+import { describe, it, expect } from 'vitest'
+import type { InfraReport, InfraStack, InfraStatus } from '@forge-dev/core'
+import { byProject, cleanupSteps, diskSegments, formatBytes, headline, imagesPlan, infraBadge, looseVolumesPlan, meterCells, orphansPlan, pickedPlan, stackPlan } from './infra.js'
+
+const GB = 1024 ** 3
+
+const stack = (over: Partial<InfraStack>): InfraStack => ({
+  key: 'compose:x', name: 'x', folder: '/w/x', project: 'atlas', session: null,
+  containers: [{ id: 'c1', name: 'x-db-1', image: 'postgres:17', state: 'exited' }],
+  volumes: [{ name: 'x_pg', size: 2 * GB, protected: false }],
+  running: 0, verdict: 'orphan', reason: '', reclaimable: 2 * GB, ...over,
+})
+
+const report = (over: Partial<InfraReport> = {}): InfraReport => ({
+  stacks: [
+    stack({}),
+    stack({ key: 'compose:y', name: 'y', containers: [{ id: 'c2', name: 'y-db-1', image: '', state: 'exited' }], volumes: [{ name: 'seed', size: GB, protected: true }], reclaimable: 0 }),
+    stack({ key: 'compose:z', name: 'z', verdict: 'in-use', containers: [{ id: 'c3', name: 'z', image: '', state: 'running' }] }),
+  ],
+  unusedImages: [{ id: 'sha256:abcdef1234567890', tags: [], size: GB, created: null }, { id: 'sha256:2', tags: ['postgres:15'], size: GB, created: null }],
+  looseVolumes: [{ name: 'anon', size: GB, protected: false }, { name: 'keep', size: GB, protected: true }],
+  buildCache: { entries: 0, reclaimable: 0 },
+  disk: { images: 2 * GB, volumes: 3 * GB, containers: 0, buildCache: 0, total: 5 * GB },
+  totals: { containers: 3, running: 1, images: 2, volumes: 4, reclaimable: 5 * GB, suggestions: 2 },
+  ...over,
+})
+
+describe('formatBytes', () => {
+  it('reads like a person would say it', () => {
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(1536)).toBe('1.5 KB')
+    expect(formatBytes(2.5 * GB)).toBe('2.5 GB')
+    expect(formatBytes(159 * GB)).toBe('159 GB')
+  })
+})
+
+describe('removal plans', () => {
+  it('takes a stack with its volumes but keeps protected ones', () => {
+    const p = stackPlan(report().stacks[1])
+    expect(p.containers).toEqual(['c2'])
+    expect(p.volumes).toEqual([])
+    expect(p.lines).toEqual([{ label: 'container y-db-1' }, { label: 'volume seed', size: GB, kept: true }])
+  })
+
+  it('gathers only orphaned stacks', () => {
+    const p = orphansPlan(report())!
+    expect(p.title).toBe('Remove 2 orphaned stacks')
+    expect(p.containers).toEqual(['c1', 'c2'])
+    expect(p.volumes).toEqual(['x_pg'])
+    expect(p.size).toBe(2 * GB)
+    expect(orphansPlan(report({ stacks: [] }))).toBeNull()
+  })
+
+  it('names images by tag, or by short id when untagged', () => {
+    expect(imagesPlan(report())!.lines.map(l => l.label)).toEqual(['abcdef123456', 'postgres:15'])
+  })
+
+  it('leaves protected loose volumes out', () => {
+    expect(looseVolumesPlan(report())!.volumes).toEqual(['anon'])
+  })
+})
+
+describe('infraBadge', () => {
+  const status = (r: InfraReport | null, warnBytes = 20 * GB): InfraStatus => ({ runtime: 'kiri', socket: '/k', reachable: !!r, info: null, warnBytes, report: r, readAt: 0 })
+  it('counts suggestions and turns warm past the threshold', () => {
+    expect(infraBadge(status(report()))).toEqual({ count: 2, warm: false })
+    expect(infraBadge(status(report(), 4 * GB))).toEqual({ count: 2, warm: true })
+  })
+  it('stays quiet when there is nothing to do or no reading', () => {
+    expect(infraBadge(status(report({ totals: { containers: 0, running: 0, images: 0, volumes: 0, reclaimable: 0, suggestions: 0 } })))).toBeNull()
+    expect(infraBadge(status(null))).toBeNull()
+  })
+})
+
+describe('the cleanup brief', () => {
+  const r = report({ stacks: [...report().stacks, stack({ key: 'compose:w', name: 'w', verdict: 'idle', running: 1, reclaimable: 3 * GB })] })
+
+  it('orders steps: orphans, idle, images, volumes, cache', () => {
+    expect(cleanupSteps(r).map(s => s.kind)).toEqual(['orphan', 'orphan', 'idle', 'images', 'volumes'])
+    expect(cleanupSteps(report({ buildCache: { entries: 3, reclaimable: 10 } })).at(-1)).toEqual({ kind: 'cache', frees: 10, entries: 3 })
+  })
+
+  it('says what needs the person and what clearing frees', () => {
+    expect(headline(report())).toEqual({ lead: 'Two stacks need you. Clearing what nothing uses frees', amount: '5.0 GB' })
+    expect(headline(report({ totals: { containers: 0, running: 0, images: 0, volumes: 0, reclaimable: 0, suggestions: 0 } })).amount).toBeNull()
+  })
+
+  it('splits the disk into kept and can-go segments', () => {
+    expect(diskSegments(r).map(s => [s.key, s.size, s.canGo])).toEqual([
+      ['in-use', 2 * GB, false], ['idle', 3 * GB, false], ['orphans', 2 * GB, true], ['images', 2 * GB, true], ['volumes', GB, true],
+    ])
+  })
+
+  it('fills a meter of fixed width, every segment visible', () => {
+    const cells = meterCells([{ key: 'a', label: '', size: 1000, token: '--a', canGo: false }, { key: 'b', label: '', size: 1, token: '--b', canGo: true }], 20)
+    expect(cells).toHaveLength(20)
+    expect(cells.filter(c => c.token === '--b')).toHaveLength(1)
+  })
+
+  it('groups stacks by project, outside projects last', () => {
+    const groups = byProject(report({ stacks: [stack({ project: null, key: 'k', name: 'loose' }), ...report().stacks] }))
+    expect(groups.map(g => [g.project, g.stacks.length])).toEqual([['atlas', 3], [null, 1]])
+  })
+
+  it('removes only the picked images or unprotected volumes', () => {
+    expect(pickedPlan(report(), 'images', new Set(['sha256:2']))!.images).toEqual(['sha256:2'])
+    expect(pickedPlan(report(), 'volumes', new Set(['keep']))).toBeNull()
+    expect(pickedPlan(report(), 'volumes', new Set(['anon', 'keep']))!.volumes).toEqual(['anon'])
+  })
+})

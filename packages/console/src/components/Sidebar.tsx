@@ -12,8 +12,10 @@ import { notificationsSupported, notifySessions, setNotifySessions } from '../st
 import { addModuleOpen, modules, moduleWarning, sidebarModules } from '../hooks/useModules.js'
 import { OrkyMark } from './OrkyMark.js'
 import { moduleCounts } from '../hooks/useModuleNotifications.js'
+import { infra, watchInfra } from '../hooks/useInfra.js'
+import { formatBytes, infraBadge } from '../config/infra.js'
 
-export type BuiltinView = 'list' | 'accounts' | 'skills' | 'prototypes' | 'qa' | 'memory'
+export type BuiltinView = 'list' | 'accounts' | 'skills' | 'prototypes' | 'qa' | 'memory' | 'infra'
 export type View = BuiltinView | `module:${string}`
 
 export const NAV: Array<{ view: BuiltinView; label: string; glyph: string }> = [
@@ -23,6 +25,7 @@ export const NAV: Array<{ view: BuiltinView; label: string; glyph: string }> = [
   { view: 'prototypes', label: 'Prototypes', glyph: 'P' },
   { view: 'qa', label: 'QA', glyph: 'Q' },
   { view: 'memory', label: 'Memory', glyph: 'M' },
+  { view: 'infra', label: 'Infra', glyph: 'I' },
 ]
 
 export interface SidebarProps {
@@ -60,6 +63,7 @@ const NAV_ICON: Record<BuiltinView, string> = {
   prototypes: 'i-lucide-monitor',
   qa: 'i-lucide-shield-check',
   memory: 'i-lucide-brain',
+  infra: 'i-lucide-container',
 }
 
 const Label: FunctionComponent = ({ children }) => (
@@ -137,6 +141,8 @@ export const Sidebar: FunctionComponent<SidebarProps> = ({
   const version = forgeVersion.value
   const nav = NAV.map(n => ({ ...n, count: n.view === 'skills' ? skills.value?.length ?? null : counts[n.view] ?? null }))
   useEffect(() => { loadForgeVersion().catch(() => {}) }, [])
+  useEffect(() => { watchInfra() }, [])
+  const infraHint = infraBadge(infra.value)
   return (
   <aside
     class={`forge-sidebar flex flex-col${sidebarOpen.value ? ' open' : ''}`}
@@ -188,6 +194,14 @@ export const Sidebar: FunctionComponent<SidebarProps> = ({
             {n.view === 'list' && n.count !== null && need > 0 ? (
               <span class="mono num sb-label" style={{ fontSize: '11px', color: 'var(--ink-3)' }} title={`${need} need you · ${n.count} tasks`}>
                 <span class="inline-flex items-center" style={{ gap: '6px', color: 'var(--state-perm)', fontWeight: 600 }}><Dot size={7} shape="diamond" color="var(--state-perm)" />{need}</span> · {n.count}
+              </span>
+            ) : n.view === 'infra' ? infraHint && (
+              <span
+                class="mono num sb-label"
+                title={`${infraHint.count} stacks to stop or remove · ${formatBytes(infra.value?.report?.totals.reclaimable ?? 0)} to free`}
+                style={{ fontSize: '11px', fontWeight: infraHint.warm ? 600 : 400, color: infraHint.warm ? 'var(--state-wait)' : 'var(--ink-3)' }}
+              >
+                {infraHint.warm ? formatBytes(infra.value?.report?.totals.reclaimable ?? 0) : infraHint.count}
               </span>
             ) : n.count !== null && <span class="mono num sb-label" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>{n.count}</span>}
           </button>
