@@ -10,8 +10,11 @@ import {
 } from '../config/infra.js'
 import { infra, loadInfra, watchInfraPage } from '../hooks/useInfra.js'
 import { useNow } from '../hooks/useNow.js'
+import { SessionEnvsPanel } from '../components/SessionEnvsPanel.js'
+import type { CWSession } from '@forge-dev/core'
 
 interface InfraProps {
+  sessions: CWSession[]
   onOpenSession: (project: string, sessionDir: string) => void
 }
 
@@ -361,7 +364,13 @@ const ProjectBlock: FunctionComponent<{ group: ProjectGroup; children: Component
   </section>
 )
 
-const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean; runtime: string; onCancel: () => void; onConfirm: () => void }> = ({ plan, busy, runtime, onCancel, onConfirm }) => (
+const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean; runtime: string; onCancel: () => void; onConfirm: (extraVolumes: string[]) => void }> = ({ plan, busy, runtime, onCancel, onConfirm }) => {
+  const [extra, setExtra] = useState<Set<string>>(new Set())
+  useEffect(() => setExtra(new Set()), [plan])
+  const extraSize = (plan?.optionalVolumes ?? []).filter(v => extra.has(v.name)).reduce((n, v) => n + v.size, 0)
+  const total = (plan?.size ?? 0) + extraSize
+  const toggle = (name: string) => { const next = new Set(extra); if (next.has(name)) next.delete(name); else next.add(name); setExtra(next) }
+  return (
   <Modal
     open={!!plan}
     title={plan?.title ?? ''}
@@ -369,13 +378,15 @@ const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean;
     footer={(
       <div class="flex items-center justify-end" style={{ gap: '8px' }}>
         <ActionButton label="Cancel" variant="secondary" onClick={onCancel} />
-        <ActionButton label={plan && plan.size > 0 ? `Remove · frees ${formatBytes(plan.size)}` : 'Remove'} variant="destructive" loading={busy} onClick={onConfirm} />
+        <ActionButton label={total > 0 ? `Remove · frees ${formatBytes(total)}` : 'Remove'} variant="destructive" loading={busy} onClick={() => onConfirm([...extra])} />
       </div>
     )}
   >
     {plan && (
       <div class="flex flex-col" style={{ gap: '12px' }}>
-        <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>This cannot be undone. Data in these volumes is lost.</p>
+        <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
+          {plan.optionalVolumes ? 'Containers come back with the next compose up. Volumes stay unless you tick them.' : 'This cannot be undone. Data in these volumes is lost.'}
+        </p>
         <div class="flex flex-col" style={{ gap: '3px', maxHeight: '300px', overflowY: 'auto', padding: '10px 12px', borderRadius: 'var(--r-sm)', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>
           {plan.lines.map((l, i) => (
             <div key={i} class="flex items-center" style={{ gap: '10px', fontSize: '12.5px', opacity: l.kept ? 0.6 : 1 }}>
@@ -384,18 +395,31 @@ const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean;
             </div>
           ))}
         </div>
-        {plan.size > 0 && (
+        {plan.optionalVolumes && plan.optionalVolumes.length > 0 && (
+          <div class="flex flex-col" style={{ gap: '4px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--ink-3)' }}>Also remove these volumes? Their data is lost.</span>
+            {plan.optionalVolumes.map(v => (
+              <label key={v.name} class="flex items-center" style={{ gap: '10px', fontSize: '12.5px', cursor: 'pointer', padding: '3px 0' }}>
+                <input type="checkbox" checked={extra.has(v.name)} onChange={() => toggle(v.name)} style={{ accentColor: `var(${CAN_GO})` }} />
+                <span class="mono truncate flex-1">{v.name}</span>
+                <span class="mono" style={{ ...muted, color: v.size >= 1024 ** 3 ? 'var(--state-wait)' : 'var(--ink-3)' }}>{formatBytes(v.size)}{v.size >= 1024 ** 3 ? ' of data' : ''}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {total > 0 && (
           <div class="flex items-center justify-between" style={{ padding: '10px 12px', borderRadius: 'var(--r-sm)', background: soft(CAN_GO, 10), boxShadow: `inset 0 0 0 1px ${soft(CAN_GO, 35)}` }}>
             <span style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Frees on the {runtime} disk</span>
-            <span class="led" style={{ '--lc': `var(${CAN_GO})` }}>{formatBytes(plan.size)}</span>
+            <span class="led" style={{ '--lc': `var(${CAN_GO})` }}>{formatBytes(total)}</span>
           </div>
         )}
       </div>
     )}
   </Modal>
-)
+  )
+}
 
-export const Infra: FunctionComponent<InfraProps> = ({ onOpenSession }) => {
+export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }) => {
   const [plan, setPlan] = useState<RemovePlan | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => watchInfraPage(), [])
@@ -417,11 +441,11 @@ export const Infra: FunctionComponent<InfraProps> = ({ onOpenSession }) => {
     await refresh()
   }
 
-  const remove = async () => {
+  const remove = async (extraVolumes: string[] = []) => {
     if (!plan) return
     setBusy(true)
     try {
-      const { results, skipped } = await postJson<{ results: ActionResult[]; skipped: string[] }>('/api/infra/remove', { confirm: true, containers: plan.containers, volumes: plan.volumes, images: plan.images })
+      const { results, skipped } = await postJson<{ results: ActionResult[]; skipped: string[] }>('/api/infra/remove', { confirm: true, containers: plan.containers, volumes: [...plan.volumes, ...extraVolumes], images: plan.images })
       const ok = results.filter(r => r.ok).length
       showToast(`Removed ${ok} of ${results.length}${skipped.length ? `, kept ${skipped.length} protected` : ''}${failures(results)}`, results.every(r => r.ok) ? 'success' : 'error')
       setPlan(null)
@@ -524,6 +548,8 @@ export const Infra: FunctionComponent<InfraProps> = ({ onOpenSession }) => {
           ))}
         </section>
       )}
+
+      {report && <SessionEnvsPanel report={report} sessions={sessions} onOpenSession={onOpenSession} />}
 
       <ConfirmRemove plan={plan} busy={busy} runtime={runtime} onCancel={() => setPlan(null)} onConfirm={remove} />
     </div>

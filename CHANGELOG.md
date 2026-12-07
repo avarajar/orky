@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Session environments. On the Infra page, a project that runs a Postgres can give each task and review session its own database, cloned in seconds from a template of the database you pick, plus its own Redis index. The session's terminal gets `DATABASE_URL` and `REDIS_URL` (the variables and their templates are yours to edit), so the agent's tests and dev server use the session's database instead of the shared one. Mark done drops the database, its `test_` twin and the Redis index. Set up, the template and each session's database with its size live on the Infra page, with Drop for one whose session is gone. Nothing is written to the project's repo, and passwords are read from the container, never stored in the setup.
+
+### Changed
+
+- Infra: removing a stack that is not orphaned (stopped, or idle with no session) takes only its containers. Its volumes stay unless you tick each one in the confirmation, and volumes of 1 GB or more are marked as data. Orphaned stacks (their session marked done, or their folder gone with no session) still go whole. A stack whose session is still open is never called orphaned, even when its folder is missing; closing its tab in Orky leaves the session open.
+
 ## 0.1.52 (2026-12-07)
 
 ### Added

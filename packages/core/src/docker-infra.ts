@@ -115,11 +115,16 @@ export function buildReport(df: SystemDf, ctx: ReportContext): InfraReport {
 
     let verdict: StackVerdict
     let reason: string
-    if (folder && !ctx.exists(folder)) { verdict = 'orphan'; reason = 'its folder no longer exists' }
-    else if (session?.status === 'done') { verdict = 'orphan'; reason = 'its session is closed' }
+    // an active session is never orphaned: closing its tab in Orky leaves it active, and CW recreates a missing worktree
+    if (session?.status === 'active') {
+      if (running) { verdict = 'in-use'; reason = 'its session is open' }
+      else { verdict = 'stopped'; reason = 'stopped, its session is still open' }
+    }
+    // Mark done means finished, so what a done session left can go, volumes included
+    else if (session?.status === 'done') { verdict = 'orphan'; reason = 'its session is done' }
+    else if (folder && !ctx.exists(folder)) { verdict = 'orphan'; reason = 'its folder no longer exists' }
     // something running may hold data a person still uses, so a missing session only suggests stopping it
-    else if (!session && !running && project && folder && within(folder, `${project[1].path}${sep}.tasks`)) { verdict = 'orphan'; reason = 'no session owns its worktree' }
-    else if (running && session) { verdict = 'in-use'; reason = 'its session is open' }
+    else if (!running && project && folder && within(folder, `${project[1].path}${sep}.tasks`)) { verdict = 'orphan'; reason = 'no session owns its worktree' }
     else if (running && folder) { verdict = 'idle'; reason = 'running with no open session' }
     else if (running) { verdict = 'in-use'; reason = 'started outside any project' }
     else { verdict = 'stopped'; reason = folder ? 'stopped' : 'stopped, started outside any project' }
@@ -236,6 +241,11 @@ export class Infra {
   constructor(private readonly opts: InfraOptions) {
     this.socket = opts.socket === undefined ? findDockerSocket() : opts.socket
     this.call = opts.call ?? (this.socket ? dockerClient(this.socket.path) : null)
+  }
+
+  // the Engine API client, for features that act inside containers (session environments)
+  docker(): DockerCall | null {
+    return this.call
   }
 
   settings(): InfraSettings {

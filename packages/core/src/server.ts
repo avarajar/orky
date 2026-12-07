@@ -27,6 +27,7 @@ import { liveframeRoutes } from './liveframe-routes.js'
 import { kiokuRoutes } from './kioku-routes.js'
 import { infraRoutes } from './infra-routes.js'
 import { Infra } from './docker-infra.js'
+import { SessionEnvs } from './session-envs.js'
 import { voiceRoutes } from './voice-routes.js'
 import { Voice } from './voice.js'
 import { ModuleHost, type LoadedModule } from './module-host.js'
@@ -142,7 +143,19 @@ export function createForgeServer(options: ServerOptions) {
   const cwReader = new CWReader(options.cwDir)
   const generalSessions = new GeneralSessions(join(dataDir, 'general-sessions.json'))
   const loginManager = new LoginManager(resolveCwBin(cwReader.cwHome))
-  app.route('/api/cw', cwRoutes(cwReader, { loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), killSession: (key) => ptyManager.kill(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  // The Docker socket belongs to this machine, so a server reachable from others does not expose it
+  const infra = localOnly ? new Infra({
+    settingsFile: join(dataDir, 'infra.json'),
+    sessions: () => cwReader.getSpaces(),
+    projects: () => cwReader.getProjects(),
+  }) : null
+  const sessionEnvs = infra ? new SessionEnvs({
+    dataDir,
+    call: () => infra.docker(),
+    report: async () => (await infra.status()).report,
+  }) : null
+
+  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), killSession: (key) => ptyManager.kill(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()
@@ -163,17 +176,11 @@ export function createForgeServer(options: ServerOptions) {
   const subagents = new SubagentTracker()
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
+  if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
 
   app.route('/api/liveframe', liveframeRoutes())
-  // The Docker socket belongs to this machine, so a server reachable from others does not expose it
-  if (localOnly) {
-    app.route('/api/infra', infraRoutes(new Infra({
-      settingsFile: join(dataDir, 'infra.json'),
-      sessions: () => cwReader.getSpaces(),
-      projects: () => cwReader.getProjects(),
-    })))
-  }
+  if (infra && sessionEnvs) app.route('/api/infra', infraRoutes(infra, sessionEnvs))
   app.route('/api/voice', voiceRoutes(new Voice({ modelPath: process.env.FORGE_WHISPER_MODEL || join(dataDir, 'models', 'ggml-small.bin') })))
   const kioku = new Kioku({ projects: () => cwReader.getProjects(), pluginInstalls: () => installsOf(cwReader, 'kioku') })
   app.route('/api/kioku', kiokuRoutes(kioku, {

@@ -85,13 +85,18 @@ describe('buildReport', () => {
 
   it('gives each stack a verdict', () => {
     expect([stack('atlas-a1').verdict, stack('atlas-a1').reason]).toEqual(['in-use', 'its session is open'])
-    expect([stack('atlas-a2').verdict, stack('atlas-a2').reason]).toEqual(['orphan', 'its session is closed'])
+    expect([stack('atlas-a2').verdict, stack('atlas-a2').reason]).toEqual(['orphan', 'its session is done'])
     expect([stack('old').verdict, stack('old').reason]).toEqual(['orphan', 'its folder no longer exists'])
     expect([stack('stray').verdict, stack('stray').reason]).toEqual(['orphan', 'no session owns its worktree'])
     expect([stack('atlas').verdict, stack('atlas').reason]).toEqual(['idle', 'running with no open session'])
     expect(stack('busy').verdict).toBe('idle')
     expect(stack('notes').verdict).toBe('stopped')
     expect(stack('buildkit').verdict).toBe('in-use')
+  })
+
+  it('never calls an active session\'s stack orphaned, even when its folder is gone', () => {
+    const r = buildReport(df, ctx({ sessions: [session({ worktree: '/w/atlas/.tasks/gone', sessionDir: 'task-gone', task: 'gone' })] }))
+    expect(r.stacks.find(s => s.name === 'old')!).toMatchObject({ verdict: 'stopped', reason: 'stopped, its session is still open' })
   })
 
   it('puts orphans first, then idle stacks', () => {

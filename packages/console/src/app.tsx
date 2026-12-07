@@ -461,7 +461,7 @@ function App() {
   ) : view === 'memory' ? (
     <Memory project={filters.filterProject} onProject={filters.setFilterProject} />
   ) : view === 'infra' ? (
-    <Infra onOpenSession={(project, sessionDir) => {
+    <Infra sessions={spaces} onOpenSession={(project, sessionDir) => {
       const session = spaces.find(s => s.project === project && s.sessionDir === sessionDir)
       if (session) openSession(session)
     }} />

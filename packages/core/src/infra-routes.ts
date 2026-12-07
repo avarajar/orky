@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { DockerApiError } from './docker-api.js'
 import { Infra, InfraError } from './docker-infra.js'
+import { SessionEnvError, type SessionEnvs } from './session-envs.js'
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,254}$/
 const MAX_TARGETS = 2000
@@ -12,11 +13,12 @@ function list(value: unknown): string[] | null {
 }
 
 // The Docker runtime's stacks, unused images, loose volumes and build cache, and the actions on them
-export function infraRoutes(infra: Infra): Hono {
+export function infraRoutes(infra: Infra, envs?: SessionEnvs): Hono {
   const app = new Hono()
 
   app.onError((err, c) => {
     if (err instanceof InfraError) return c.json({ error: err.message }, err.status)
+    if (err instanceof SessionEnvError) return c.json({ error: err.message }, err.status)
     if (err instanceof DockerApiError) return c.json({ error: err.message }, 502)
     throw err
   })
@@ -49,6 +51,39 @@ export function infraRoutes(infra: Infra): Hono {
     if (body.confirm !== true) return c.json({ error: 'pruning needs confirm: true' }, 400)
     return c.json(await infra.pruneBuildCache())
   })
+
+  if (envs) {
+    const PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
+    const SESSION_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,200}$/
+    const project = (p: string) => { if (!PROJECT_RE.test(p)) throw new SessionEnvError('not a project name'); return p }
+    const session = (p: string) => { if (!SESSION_RE.test(p)) throw new SessionEnvError('not a session folder'); return p }
+
+    // every project's setup, its template and the session environments with their database sizes
+    app.get('/envs', async (c) => {
+      const configs = envs.configs()
+      const sessions = envs.sessions().map(({ vars, ...rest }) => ({ ...rest, vars: Object.keys(vars) }))
+      const projects = await Promise.all(Object.keys(configs).map(async (p) => ({
+        project: p,
+        config: configs[p],
+        template: await envs.templateInfo(p).catch(() => null),
+        sizes: await envs.sizes(p).catch(() => ({})),
+      })))
+      return c.json({ projects, sessions })
+    })
+    app.post('/envs/:project/detect', async (c) => c.json(await envs.detect(project(c.req.param('project')))))
+    app.put('/envs/:project', async (c) => c.json(envs.saveConfig(project(c.req.param('project')), await c.req.json().catch(() => null))))
+    app.post('/envs/:project/template', async (c) => c.json(await envs.createTemplate(project(c.req.param('project')))))
+    app.post('/envs/:project/sessions/:sessionDir', async (c) => {
+      const made = await envs.provision(project(c.req.param('project')), session(c.req.param('sessionDir')))
+      if (!made) return c.json({ error: 'Session environments are off for this project' }, 409)
+      return c.json({ ...made, vars: Object.keys(made.vars) })
+    })
+    app.delete('/envs/:project/sessions/:sessionDir', async (c) => {
+      const body = await c.req.json<{ confirm?: unknown }>().catch(() => ({} as { confirm?: unknown }))
+      if (body.confirm !== true) return c.json({ error: 'removing needs confirm: true' }, 400)
+      return c.json(await envs.teardown(project(c.req.param('project')), session(c.req.param('sessionDir'))) ?? { dropped: [] })
+    })
+  }
 
   return app
 }

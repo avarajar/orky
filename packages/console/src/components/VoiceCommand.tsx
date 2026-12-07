@@ -14,6 +14,7 @@ import { setStartInput, startAccount, startProject, typeOverride } from '../stat
 import { harnessUnavailableReason } from './HarnessPicker.js'
 import { VoiceSetup } from './VoiceButton.js'
 import { Key } from './Key.js'
+import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import type { ProjectMap } from './StartCard.js'
 
 // the top bar's microphone and ⌘K ask through this: each bump starts or stops listening
@@ -138,7 +139,8 @@ export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, a
         ? await disabledMcpsFor(plan.body.project as string | undefined, plan.account, command.mcps ?? 'defaults')
         : []
       const body = disabledMcps.length ? { ...plan.body, disabledMcps } : plan.body
-      const result = await postJson<{ ok: boolean; error?: string; session?: CWSession }>('/api/cw/start', body)
+      const result = await postJson<{ ok: boolean; error?: string; session?: CWSession; env?: StartedEnv }>('/api/cw/start', body)
+      announceSessionEnv(result.env, showToast)
       if (!result.ok) throw new Error(result.error ?? 'Failed to start')
 
       showToast(command.type === 'general' ? 'Session started' : command.type === 'review' ? 'Review started' : 'Task started', 'success')
