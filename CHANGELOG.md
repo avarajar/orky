@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.53 (2026-12-07)
+
 ### Added
 
 - Session environments. On the Infra page, a project that runs a Postgres can give each task and review session its own database, cloned in seconds from a template of the database you pick, plus its own Redis index. The session's terminal gets `DATABASE_URL` and `REDIS_URL` (the variables and their templates are yours to edit), so the agent's tests and dev server use the session's database instead of the shared one. Mark done drops the database, its `test_` twin and the Redis index. Set up, the template and each session's database with its size live on the Infra page, with Drop for one whose session is gone. Nothing is written to the project's repo, and passwords are read from the container, never stored in the setup.
