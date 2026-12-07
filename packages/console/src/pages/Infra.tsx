@@ -205,7 +205,7 @@ const StepRow: FunctionComponent<{
       action = <button type="button" class="infra-btn danger" onClick={() => onRemove(stackPlan(s))}>Remove…</button>
     }
   } else if (step.kind === 'images' || step.kind === 'volumes') {
-    const noun = step.kind === 'images' ? 'unused images' : 'loose volumes'
+    const noun = step.kind === 'images' ? (step.count === 1 ? 'unused image' : 'unused images') : (step.count === 1 ? 'loose volume' : 'loose volumes')
     title = <>Remove {step.count} {noun}</>
     detail = step.kind === 'images'
       ? <>No container uses them. A rebuild pulls them again.</>
