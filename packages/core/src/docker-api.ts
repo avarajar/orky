@@ -31,19 +31,27 @@ export interface DockerRequest {
   path: string
   query?: Record<string, string>
   timeoutMs?: number
+  // a JSON body; raw answers the bytes as a Buffer instead of parsed JSON
+  body?: unknown
+  raw?: boolean
 }
 
 export type DockerCall = (req: DockerRequest) => Promise<unknown>
 
 // One Engine API call over the Unix socket; JSON in, JSON out, a Docker error message as DockerApiError
 export function dockerClient(socketPath: string): DockerCall {
-  return ({ method = 'GET', path, query, timeoutMs = 60_000 }) => new Promise((resolve, reject) => {
+  return ({ method = 'GET', path, query, timeoutMs = 60_000, body, raw }) => new Promise((resolve, reject) => {
     const qs = query && Object.keys(query).length ? `?${new URLSearchParams(query).toString()}` : ''
-    const req = request({ socketPath, path: `${path}${qs}`, method, headers: { Host: 'docker' }, timeout: timeoutMs }, (res) => {
+    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body))
+    const headers: Record<string, string | number> = { Host: 'docker' }
+    if (payload) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = payload.length }
+    const req = request({ socketPath, path: `${path}${qs}`, method, headers, timeout: timeoutMs }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8')
+        const bytes = Buffer.concat(chunks)
+        if (raw && (res.statusCode ?? 500) < 400) { resolve(bytes); return }
+        const text = bytes.toString('utf8')
         let body: unknown = text
         try { body = text ? JSON.parse(text) : null } catch { /* plain text */ }
         const status = res.statusCode ?? 500
@@ -55,6 +63,34 @@ export function dockerClient(socketPath: string): DockerCall {
     })
     req.on('timeout', () => req.destroy(new DockerApiError('Docker did not answer in time', 504)))
     req.on('error', (err) => reject(err instanceof DockerApiError ? err : new DockerApiError(err.message, 503)))
-    req.end()
+    req.end(payload ?? undefined)
   })
+}
+
+// Docker's exec stream without a TTY: frames of an 8-byte header (stream id, 3 zero bytes, big-endian length) then the bytes
+export function demux(bytes: Buffer): { stdout: string; stderr: string } {
+  // a runtime that answers without framing: take it all as stdout
+  const framed = bytes.length >= 8 && bytes[0] <= 2 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0
+  if (!framed) return { stdout: bytes.toString('utf8'), stderr: '' }
+  const out: Buffer[] = []
+  const err: Buffer[] = []
+  let i = 0
+  while (i + 8 <= bytes.length) {
+    const kind = bytes[i]
+    const size = bytes.readUInt32BE(i + 4)
+    const frame = bytes.subarray(i + 8, i + 8 + size)
+    if (kind === 2) err.push(frame); else out.push(frame)
+    i += 8 + size
+  }
+  return { stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }
+}
+
+export interface ExecResult { code: number; stdout: string; stderr: string }
+
+// Runs a command in a running container, like docker exec, and waits for it
+export async function dockerExec(call: DockerCall, container: string, cmd: string[], opts: { env?: string[]; timeoutMs?: number } = {}): Promise<ExecResult> {
+  const created = await call({ method: 'POST', path: `/containers/${encodeURIComponent(container)}/exec`, body: { AttachStdout: true, AttachStderr: true, Cmd: cmd, Env: opts.env ?? [] } }) as { Id: string }
+  const bytes = await call({ method: 'POST', path: `/exec/${encodeURIComponent(created.Id)}/start`, body: { Detach: false, Tty: false }, raw: true, timeoutMs: opts.timeoutMs ?? 120_000 }) as Buffer
+  const info = await call({ path: `/exec/${encodeURIComponent(created.Id)}/json` }) as { ExitCode?: number | null }
+  return { code: info.ExitCode ?? -1, ...demux(bytes) }
 }

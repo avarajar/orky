@@ -41,3 +41,13 @@ export function watchInfraPage(): () => void {
     schedule()
   }
 }
+
+export type StartedEnv = { db: string | null; redisIndex: number | null; vars: string[] } | { error: string }
+
+// what /api/cw/start says about the session's own database, as a toast; nothing when the project has none
+export function announceSessionEnv(env: StartedEnv | undefined, showToast: (text: string, kind: 'info' | 'error') => void): void {
+  if (!env) return
+  if ('error' in env) { showToast(`Started without its own database: ${env.error}`, 'error'); return }
+  const parts = [env.db && `database ${env.db}`, env.redisIndex !== null && `Redis ${env.redisIndex}`].filter(Boolean)
+  if (parts.length) showToast(`Own environment: ${parts.join(', ')}`, 'info')
+}

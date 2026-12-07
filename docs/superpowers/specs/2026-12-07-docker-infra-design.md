@@ -1,6 +1,6 @@
 # Docker infra: one place to see, stop and clean containers, and per-session environments
 
-Status: phase 1 being built (December 2026). Phase 2 is designed here and built after phase 1 ships.
+Status: phase 1 shipped in 0.1.52. Phase 2's shared mode is being built (see "Phase 2, first cut"); isolated mode is still only designed.
 
 ## Why
 
@@ -45,10 +45,12 @@ Each stack gets one **verdict**:
 
 | Verdict | When | Suggested action |
 |---|---|---|
-| `orphan` | Its folder no longer exists; or its session is done; or the folder is under a project's `.tasks/` with no session | Remove (containers and their volumes) |
+| `orphan` | Its session is marked done; or its folder no longer exists and no active session owns it; or it is stopped in a project's `.tasks/` with no session | Remove (containers and their volumes) |
 | `idle` | Something runs, and no active session owns the folder | Stop |
 | `in-use` | Something runs in a folder an active session owns | None |
-| `stopped` | Nothing runs, and its folder still belongs to a project or an active session | None (Remove offered) |
+| `stopped` | Nothing runs, and its folder still belongs to a project or an active session | None. Remove takes only containers; each volume is opt-in |
+
+An active session always wins: closing its tab in Orky does not close it, and CW recreates a missing worktree, so its stack is in use or stopped, never orphaned.
 
 Outside stacks:
 
@@ -137,3 +139,38 @@ env:
 ```
 
 A "Suggest config" button runs an agent that reads the compose file, `.env.example` and the README. It proposes this file for the person to review.
+
+## Phase 2, first cut: one database per session, on the project's own Postgres
+
+What a real project showed:
+
+- Its compose file pins `container_name` and host ports: `postgres` on 5432, `redis` on 6379. Two worktrees can therefore never run their own copies. In practice every session shares the one Postgres and the one Redis, whichever worktree started them.
+- The app runs on the host, not in a container. It reads `DATABASE_URL` and `REDIS_URL` from the environment before its `.env` file (django-configurations only sets what the environment lacks). Tests use `--reuse-db`, so pytest creates `test_<database>`.
+- The databases already show people working around this by hand: `test_app_bug618`, `test_app_bug704` and so on.
+
+So the first cut does not start new stacks. It uses the Postgres and Redis containers the project already runs, and gives each session its own database and Redis index.
+
+### Per-project setup (Infra page → Environments)
+
+- **Detect** finds the project's running containers whose image is `postgres` or `redis`, from the Infra report's stacks. It reads `POSTGRES_USER` and `POSTGRES_DB` from the container's environment, and the published host ports. It lists the databases.
+- The person picks the **source database**: usually the dev database, with its data. **Create template** clones it once into `orky_tpl_<project>` (`CREATE DATABASE … TEMPLATE source`). Postgres refuses that while something is connected to the source, and the page then says so. Sessions clone the template, which nothing connects to, so a clone never waits on a running dev server. **Refresh template** does it again later.
+- The **variables** a session gets are templates. The defaults:
+  - `DATABASE_URL = postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}`
+  - `REDIS_URL = redis://localhost:{redis.port}/{redis.index}`
+- The setup lives in `<dataDir>/session-envs.json`, never in the project's repo. Passwords are not stored there: they are read from the container when a session is provisioned.
+
+### Lifecycle
+
+- **Start** (`/api/cw/start`, task and review sessions of an enabled project) does three things:
+  1. It runs `CREATE DATABASE <project>_<session> TEMPLATE orky_tpl_<project>`, which takes seconds.
+  2. It takes the lowest free Redis index from 1 to 15. Index 0 stays for the main checkout.
+  3. It writes the resolved variables to `<dataDir>/session-envs/<project>__<session>.env` with mode 0600.
+
+  If provisioning fails, the session starts anyway, and the answer carries the error for a toast.
+- **Terminal**: `PTYManager` adds that file's variables to the session's environment when it spawns the agent, also on a relaunch after Orky restarts. Claude Code's shell commands inherit them, so `pytest` and `runserver` use the session's database.
+- **Mark done** runs `DROP DATABASE … WITH (FORCE)` on the session's database and on `test_<database>`. It runs `FLUSHDB` on its Redis index and deletes the file.
+- **Infra page**: lists each session environment with its database size, and shows the ones whose session is gone so they can be removed.
+
+### Commands
+
+SQL runs as `psql` inside the Postgres container through the Engine API's exec, so no client is needed on the host. Database names are checked against `^[a-z0-9_]{1,63}$` and quoted; the source name is checked against `^[A-Za-z0-9_.-]{1,63}$`.

@@ -10,6 +10,7 @@ import { harnessUnavailableReason } from './HarnessPicker.js'
 import { Combobox, projectOptions } from './Combobox.js'
 import { FIELD_MIC_PAD, FieldVoice } from './VoiceButton.js'
 import { appendText } from '../config/voice.js'
+import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { disabledMcpsFor } from '../config/mcps.js'
 
 export type ProjectMap = Record<string, { path: string; account: string; harness?: string }>
@@ -119,10 +120,11 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const result = await res.json() as { ok: boolean; error?: string; session?: CWSession }
+      const result = await res.json() as { ok: boolean; error?: string; session?: CWSession; env?: StartedEnv }
       if (result.ok) {
         showToast(isGeneral ? 'Session started' : type === 'review' ? 'Review started' : 'Task started', 'success')
         if (!isGeneral) setStartInput('')
+        announceSessionEnv(result.env, showToast)
         onStarted(result.session)
       } else {
         showToast(result.error ?? 'Failed to start', 'error')

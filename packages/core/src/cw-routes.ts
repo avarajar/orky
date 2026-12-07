@@ -55,7 +55,13 @@ async function runCw(bin: string, args: string[], timeoutMs: number): Promise<Ru
   }
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; mcpDefaultsFile?: string } = {}): Hono {
+// a session's own database and Redis index (session-envs.ts), made on start and dropped on done
+export interface SessionEnvHooks {
+  provision: (project: string, sessionDir: string) => Promise<{ db: string | null; redisIndex: number | null; vars: Record<string, string> } | null>
+  teardown: (project: string, sessionDir: string) => Promise<unknown>
+}
+
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; mcpDefaultsFile?: string; sessionEnv?: SessionEnvHooks } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -363,7 +369,18 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
   app.post('/start', async (c) => {
     const r = await prepareStart(await c.req.json<StartInput>(), { reader })
     if (!r.ok) return c.json({ ok: false, error: r.error }, r.status)
-    return c.json({ ok: true, session: r.session, command: r.command })
+    // a session's own database is made before its terminal spawns; a failure starts it anyway and says why
+    let env: { db: string | null; redisIndex: number | null; vars: string[] } | { error: string } | null = null
+    const s = r.session
+    if (options.sessionEnv && s.sessionDir && (s.type === 'task' || s.type === 'review')) {
+      try {
+        const made = await options.sessionEnv.provision(s.project, s.sessionDir)
+        if (made) env = { db: made.db, redisIndex: made.redisIndex, vars: Object.keys(made.vars) }
+      } catch (err) {
+        env = { error: err instanceof Error ? err.message : String(err) }
+      }
+    }
+    return c.json({ ok: true, session: r.session, command: r.command, ...(env ? { env } : {}) })
   })
 
   app.post('/done', async (c) => {
@@ -391,7 +408,9 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
         project, sessionDir: sessionDirName, type: session?.type ?? type, account: session?.account,
         harness: session?.harness, provider: session?.provider, model: session?.model, command: args[0] as 'work' | 'review' | 'loop',
       })
-      return c.json({ ok: true })
+      // done means finished: the session's own database goes with it
+      const envError = await options.sessionEnv?.teardown(project, sessionDirName).then(() => null, (err: unknown) => err instanceof Error ? err.message : String(err))
+      return c.json({ ok: true, ...(envError ? { envError } : {}) })
     }
     const output = tailOutput(`${result.stdout}\n${result.stderr}`)
     const error = result.timedOut ? [cwDoneTimeoutMessage(cwDoneTimeoutMs), output].filter(Boolean).join('\n') : output || 'cw --done failed'

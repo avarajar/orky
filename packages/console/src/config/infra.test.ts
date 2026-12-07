@@ -43,6 +43,13 @@ describe('removal plans', () => {
     expect(p.lines).toEqual([{ label: 'container y-db-1' }, { label: 'volume seed', size: GB, kept: true }])
   })
 
+  it('takes only the containers of a stack that is not orphaned, offering its volumes', () => {
+    const p = stackPlan(stack({ verdict: 'stopped', reclaimable: 2 * GB + 10 }))
+    expect(p.volumes).toEqual([])
+    expect(p.optionalVolumes).toEqual([{ name: 'x_pg', size: 2 * GB }])
+    expect(p.size).toBe(10)
+  })
+
   it('gathers only orphaned stacks', () => {
     const p = orphansPlan(report())!
     expect(p.title).toBe('Remove 2 orphaned stacks')

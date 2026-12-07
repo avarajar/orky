@@ -23,10 +23,29 @@ export interface RemovePlan {
   // what the confirmation lists, with sizes
   lines: Array<{ label: string; size?: number; kept?: boolean }>
   size: number
+  // volumes kept unless the person ticks them in the confirmation
+  optionalVolumes?: Array<{ name: string; size: number }>
 }
 
-// A stack's removal: every container (with its anonymous volumes) and its named volumes, protected ones kept
+// A stack's removal. An orphan (its session done, its folder gone) goes whole, protected volumes kept.
+// Any other stack loses only its containers: its volumes hold data a session may want again, so each is a choice.
 export function stackPlan(stack: InfraStack): RemovePlan {
+  const containerSize = stack.reclaimable - stack.volumes.filter(v => !v.protected).reduce((n, v) => n + v.size, 0)
+  if (stack.verdict !== 'orphan') {
+    const optional = stack.volumes.filter(v => !v.protected)
+    return {
+      title: `Remove ${stack.name}'s containers`,
+      containers: stack.containers.map(c => c.id),
+      volumes: [],
+      images: [],
+      lines: [
+        ...stack.containers.map(c => ({ label: `container ${c.name}` })),
+        ...stack.volumes.filter(v => v.protected).map(v => ({ label: `volume ${v.name}`, size: v.size, kept: true })),
+      ],
+      size: Math.max(containerSize, 0),
+      optionalVolumes: optional.map(v => ({ name: v.name, size: v.size })),
+    }
+  }
   const volumes = stack.volumes.filter(v => !v.protected)
   return {
     title: `Remove ${stack.name}`,

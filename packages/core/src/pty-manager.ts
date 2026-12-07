@@ -189,6 +189,8 @@ export class PTYManager {
 
   // told when a session's agent starts and when its process exits
   onLifecycle?: (event: 'started' | 'ended', session: CWSession) => void
+  // a session's own variables (its database, its Redis index), added to its terminal's environment
+  sessionEnv?: (project: string, sessionDir: string) => Record<string, string> | null
 
   constructor(
     private readonly states: StateTracker | null = null,
@@ -212,6 +214,8 @@ export class PTYManager {
     const hookLaunch = wantsHook ? this.hooks?.launch(key) ?? null : null
     const { command, env } = buildLaunch(session, options.isNew ?? false, hookLaunch ? { ...hookLaunch, key } : undefined)
     const cwd = launchCwd(session, { home: process.env.HOME ?? process.cwd(), generalDir: this.generalDir })
+    const own = session.type === 'task' || session.type === 'review' ? this.sessionEnv?.(project, sessionDir) : null
+    if (own) Object.assign(env, own)
 
     let ptyProcess: IPty
     try {

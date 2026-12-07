@@ -14,6 +14,7 @@ import { Field, labelStyle } from '../components/Field.js'
 import { Combobox, projectOptions } from '../components/Combobox.js'
 import { useAutoFocus } from '../hooks/useAutoFocus.js'
 import { FIELD_MIC_PAD, FieldVoice, VoiceTextarea } from '../components/VoiceButton.js'
+import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { appendText } from '../config/voice.js'
 
 interface NewTaskProps {
@@ -173,10 +174,11 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       })
-      const result = await res.json() as { ok: boolean; error?: string; session?: CWSession }
+      const result = await res.json() as { ok: boolean; error?: string; session?: CWSession; env?: StartedEnv }
       if (result.ok) {
         showToast(isGeneral ? 'Session started' : isLoop ? 'Loop started' : 'Task started', 'success')
         if (!isGeneral) setStartInput('')
+        announceSessionEnv(result.env, showToast)
         onCreated(result.session)
       } else {
         showToast(result.error ?? 'Failed to start', 'error')
