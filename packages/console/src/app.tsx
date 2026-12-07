@@ -13,6 +13,7 @@ import { Skills } from './pages/Skills.js'
 import { Qa } from './pages/Qa.js'
 import { Prototypes } from './pages/Prototypes.js'
 import { Memory } from './pages/Memory.js'
+import { Infra } from './pages/Infra.js'
 import { ModuleView } from './pages/ModuleView.js'
 import { ConfirmActionHost } from './components/ConfirmAction.js'
 import { AddModule } from './components/AddModule.js'
@@ -459,6 +460,11 @@ function App() {
     <Qa projects={projects} preferred={filters.filterProject ?? undefined} />
   ) : view === 'memory' ? (
     <Memory project={filters.filterProject} onProject={filters.setFilterProject} />
+  ) : view === 'infra' ? (
+    <Infra onOpenSession={(project, sessionDir) => {
+      const session = spaces.find(s => s.project === project && s.sessionDir === sessionDir)
+      if (session) openSession(session)
+    }} />
   ) : view === 'prototypes' ? (
     <Prototypes accounts={filters.accountNames} onOpenSession={openSession} onFramesChanged={setFrameCount} />
   ) : view === 'accounts' ? (

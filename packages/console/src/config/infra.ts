@@ -1,0 +1,184 @@
+import type { InfraReport, InfraStack, InfraStatus, StackVerdict } from '@forge-dev/core'
+
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1)
+  const v = n / 1024 ** i
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+}
+
+export const VERDICT: Record<StackVerdict, { label: string; token: string; hint: string }> = {
+  orphan: { label: 'Orphaned', token: '--state-err', hint: 'Nothing needs it any more. Removing it frees the disk its containers and volumes hold.' },
+  idle: { label: 'Idle', token: '--state-wait', hint: 'Running with no open session. Stopping it frees memory and keeps its data.' },
+  'in-use': { label: 'In use', token: '--state-work', hint: 'An open session or something started by hand uses it.' },
+  stopped: { label: 'Stopped', token: '--ink-3', hint: 'Stopped, and its folder still belongs to a project or session.' },
+}
+
+export interface RemovePlan {
+  title: string
+  containers: string[]
+  volumes: string[]
+  images: string[]
+  // what the confirmation lists, with sizes
+  lines: Array<{ label: string; size?: number; kept?: boolean }>
+  size: number
+}
+
+// A stack's removal: every container (with its anonymous volumes) and its named volumes, protected ones kept
+export function stackPlan(stack: InfraStack): RemovePlan {
+  const volumes = stack.volumes.filter(v => !v.protected)
+  return {
+    title: `Remove ${stack.name}`,
+    containers: stack.containers.map(c => c.id),
+    volumes: volumes.map(v => v.name),
+    images: [],
+    lines: [
+      ...stack.containers.map(c => ({ label: `container ${c.name}` })),
+      ...stack.volumes.map(v => ({ label: `volume ${v.name}`, size: v.size, kept: v.protected })),
+    ],
+    size: stack.reclaimable,
+  }
+}
+
+// Every orphaned stack at once
+export function orphansPlan(report: InfraReport): RemovePlan | null {
+  const orphans = report.stacks.filter(s => s.verdict === 'orphan')
+  if (orphans.length === 0) return null
+  const plans = orphans.map(stackPlan)
+  return {
+    title: `Remove ${orphans.length} orphaned ${orphans.length === 1 ? 'stack' : 'stacks'}`,
+    containers: plans.flatMap(p => p.containers),
+    volumes: plans.flatMap(p => p.volumes),
+    images: [],
+    lines: orphans.map(s => ({ label: `${s.name} (${s.containers.length} ${s.containers.length === 1 ? 'container' : 'containers'}, ${s.volumes.length} ${s.volumes.length === 1 ? 'volume' : 'volumes'})`, size: s.reclaimable })),
+    size: plans.reduce((n, p) => n + p.size, 0),
+  }
+}
+
+export function imagesPlan(report: InfraReport): RemovePlan | null {
+  if (report.unusedImages.length === 0) return null
+  return {
+    title: `Remove ${report.unusedImages.length} unused ${report.unusedImages.length === 1 ? 'image' : 'images'}`,
+    containers: [],
+    volumes: [],
+    images: report.unusedImages.map(i => i.id),
+    lines: report.unusedImages.map(i => ({ label: i.tags[0] ?? i.id.replace(/^sha256:/, '').slice(0, 12), size: i.size })),
+    size: report.unusedImages.reduce((n, i) => n + i.size, 0),
+  }
+}
+
+export function looseVolumesPlan(report: InfraReport): RemovePlan | null {
+  const free = report.looseVolumes.filter(v => !v.protected)
+  if (free.length === 0) return null
+  return {
+    title: `Remove ${free.length} loose ${free.length === 1 ? 'volume' : 'volumes'}`,
+    containers: [],
+    volumes: free.map(v => v.name),
+    images: [],
+    lines: free.map(v => ({ label: v.name, size: v.size })),
+    size: free.reduce((n, v) => n + v.size, 0),
+  }
+}
+
+// The sidebar's count: stacks to stop or remove; warm once the reclaimable total passes the threshold
+export function infraBadge(status: InfraStatus | null): { count: number; warm: boolean } | null {
+  if (!status?.report) return null
+  const { suggestions, reclaimable } = status.report.totals
+  if (suggestions === 0 && reclaimable < status.warnBytes) return null
+  return { count: suggestions, warm: reclaimable >= status.warnBytes }
+}
+
+// One colour per meaning across the page: red can go, amber is idle (stop first), green is in use, grey stopped
+export const CAN_GO = '--state-err'
+
+export type CleanupStep =
+  | { kind: 'orphan'; stack: InfraStack; frees: number }
+  | { kind: 'idle'; stack: InfraStack; frees: 0 }
+  | { kind: 'images'; frees: number; count: number }
+  | { kind: 'volumes'; frees: number; count: number; kept: number }
+  | { kind: 'cache'; frees: number; entries: number }
+
+// What to do, most urgent first: orphaned stacks, idle ones, then what nothing uses
+export function cleanupSteps(report: InfraReport): CleanupStep[] {
+  const steps: CleanupStep[] = []
+  for (const s of report.stacks) if (s.verdict === 'orphan') steps.push({ kind: 'orphan', stack: s, frees: s.reclaimable })
+  for (const s of report.stacks) if (s.verdict === 'idle') steps.push({ kind: 'idle', stack: s, frees: 0 })
+  if (report.unusedImages.length) steps.push({ kind: 'images', frees: report.unusedImages.reduce((n, i) => n + i.size, 0), count: report.unusedImages.length })
+  const free = report.looseVolumes.filter(v => !v.protected)
+  if (free.length) steps.push({ kind: 'volumes', frees: free.reduce((n, v) => n + v.size, 0), count: free.length, kept: report.looseVolumes.length - free.length })
+  if (report.buildCache.reclaimable > 0) steps.push({ kind: 'cache', frees: report.buildCache.reclaimable, entries: report.buildCache.entries })
+  return steps
+}
+
+const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const countWord = (n: number) => NUMBER_WORDS[n] ?? String(n)
+
+// The page's one sentence: what needs the person and what clearing frees
+export function headline(report: InfraReport): { lead: string; amount: string | null } {
+  const need = report.totals.suggestions
+  const frees = report.totals.reclaimable
+  if (need === 0 && frees === 0) return { lead: 'Nothing to clear. Every stack belongs to something in use.', amount: null }
+  const who = need === 0 ? 'No stack needs you.' : `${countWord(need)} ${need === 1 ? 'stack needs' : 'stacks need'} you.`
+  if (frees === 0) return { lead: who, amount: null }
+  return { lead: `${who} Clearing what nothing uses frees`, amount: formatBytes(frees) }
+}
+
+export interface MeterSegment { key: string; label: string; size: number; token: string; canGo: boolean }
+
+// The disk as kept (in use, idle) then what can go (orphans, images, volumes, cache)
+export function diskSegments(report: InfraReport): MeterSegment[] {
+  const held = (v: string) => report.stacks.filter(s => s.verdict === v).reduce((n, s) => n + s.reclaimable, 0)
+  const free = report.looseVolumes.filter(v => !v.protected)
+  return [
+    { key: 'in-use', label: 'In use', size: held('in-use') + held('stopped'), token: '--state-work', canGo: false },
+    { key: 'idle', label: 'Idle, kept on Stop', size: held('idle'), token: '--state-wait', canGo: false },
+    { key: 'orphans', label: 'Orphans', size: held('orphan'), token: CAN_GO, canGo: true },
+    { key: 'images', label: 'Images', size: report.unusedImages.reduce((n, i) => n + i.size, 0), token: CAN_GO, canGo: true },
+    { key: 'volumes', label: 'Volumes', size: free.reduce((n, v) => n + v.size, 0), token: CAN_GO, canGo: true },
+    { key: 'cache', label: 'Build cache', size: report.buildCache.reclaimable, token: CAN_GO, canGo: true },
+  ].filter(s => s.size > 0)
+}
+
+// Cells of a fixed-width LED meter, each segment at least one cell when it has anything
+export function meterCells(segments: MeterSegment[], cells = 64): Array<{ token: string; canGo: boolean }> {
+  const total = segments.reduce((n, s) => n + s.size, 0)
+  if (total === 0) return []
+  const counts = segments.map(s => Math.max(1, Math.round((s.size / total) * cells)))
+  let over = counts.reduce((a, b) => a + b, 0) - cells
+  while (over > 0) {
+    const i = counts.indexOf(Math.max(...counts))
+    counts[i] -= 1
+    over -= 1
+  }
+  return segments.flatMap((s, i) => Array.from({ length: Math.max(counts[i], 0) }, () => ({ token: s.token, canGo: s.canGo })))
+}
+
+export interface ProjectGroup { project: string | null; stacks: InfraStack[]; held: number; canGo: number; openSessions: number }
+
+// Stacks by CW project, projects with something to do first, outside-project stacks last
+export function byProject(report: InfraReport): ProjectGroup[] {
+  const groups = new Map<string | null, InfraStack[]>()
+  for (const s of report.stacks) groups.set(s.project, [...(groups.get(s.project) ?? []), s])
+  return [...groups.entries()]
+    .map(([project, stacks]) => ({
+      project,
+      stacks,
+      held: stacks.reduce((n, s) => n + s.reclaimable, 0),
+      canGo: stacks.filter(s => s.verdict === 'orphan').reduce((n, s) => n + s.reclaimable, 0),
+      openSessions: new Set(stacks.filter(s => s.session?.status === 'active').map(s => s.session!.sessionDir)).size,
+    }))
+    .sort((a, b) => (a.project === null ? 1 : 0) - (b.project === null ? 1 : 0) || b.canGo - a.canGo || b.held - a.held)
+}
+
+// Removal of some of the unused images or loose volumes, picked in a step
+export function pickedPlan(report: InfraReport, kind: 'images' | 'volumes', picked: Set<string>): RemovePlan | null {
+  if (kind === 'images') {
+    const list = report.unusedImages.filter(i => picked.has(i.id))
+    if (!list.length) return null
+    return { ...imagesPlan({ ...report, unusedImages: list })!, title: `Remove ${list.length} unused ${list.length === 1 ? 'image' : 'images'}` }
+  }
+  const list = report.looseVolumes.filter(v => picked.has(v.name) && !v.protected)
+  if (!list.length) return null
+  return looseVolumesPlan({ ...report, looseVolumes: list })
+}

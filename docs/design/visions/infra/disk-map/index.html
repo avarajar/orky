@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orky · Infra · Disk map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* Aurora+ tokens (same values as docs/design/visions/vivid/aurora-plus/tokens.css, dark) */
+:root{
+  --bg:#0B0D22;--bg-2:#0F1230;--card:#161A3D;--card-2:#1C2049;--elev:rgba(178,188,255,.055);
+  --hair:rgba(178,188,255,.10);--hair-2:rgba(178,188,255,.18);--hair-soft:rgba(178,188,255,.06);--ring:rgba(178,188,255,.09);
+  --ink:#EEF0FF;--ink-2:#B7BCE6;--ink-3:#8C92C6;--ink-4:#4B5183;--well:#0A0C1F;
+  --blue:#86A4FF;--blue-2:#9DB5FF;--on-accent:#0B0D22;--blue-edge:#4E5F94;--shadow-primary:0 6px 16px -8px rgba(134,164,255,.55);
+  --green:#4FE0A0;--red:#FF6680;--red-ink:#FF8A9C;--red-fill:#D93A5A;
+  --glass:rgba(15,18,48,.72);--lit:inset 0 1px 0 rgba(214,220,255,.06);
+  --shadow-m:0 0 0 1px var(--ring),0 2px 6px rgba(3,4,16,.35);--shadow-l:0 0 0 1px var(--hair-2),0 24px 48px -16px rgba(3,4,16,.7);
+  --state-work:#4FE0A0;--state-wait:#FFC75F;--state-perm:#FF8A4C;--state-err:#FF6680;--state-idle:#4B5183;
+  --font:'Onest',-apple-system,BlinkMacSystemFont,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --serif:'Bricolage Grotesque','Onest',sans-serif;--pixel:'Doto',var(--mono);
+  --ease:cubic-bezier(.32,.72,0,1);--bounce:cubic-bezier(.34,1.56,.64,1);
+  --topbar-h:52px;--r-sm:10px;--r-md:14px;--r-lg:18px;
+  --hue-sky:#6DB9FF;--hue-orchid:#E585EC;--hue-iris:#AD95FF;--hue-lime:#C6E465;--hue-cyan:#47D3E3;
+  --on-state:#0B0D22;--sticker-tilt:-2deg;--scrim:rgba(4,5,18,.6);--sheen:rgba(214,220,255,.16);
+  --led-bg:#06071A;--led-dim:#262B57;--led-ink:#DCE0FF;--led-off:#8C92C6;
+  --led-need:#FF8A4C;--led-wait:#FFC75F;--led-err:#FF6680;--led-work:#4FE0A0;--led-idle:#A9AFD6;
+  /* disk map: verdict fills. Red family = goes away on Remove, amber = idle, green = in use */
+  --v-orphan:var(--state-err);
+  --v-unused:color-mix(in srgb,var(--state-err) 30%,var(--card));
+  --v-unused-2:color-mix(in srgb,var(--state-err) 22%,var(--card));
+  --v-idle:var(--state-wait);
+  --v-use:color-mix(in srgb,var(--state-work) 13%,var(--card));
+  --v-stop:color-mix(in srgb,var(--ink-3) 18%,var(--card));
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 13.5px/1.45 var(--font);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* state glyphs */
+.g{position:relative;display:inline-block;flex:none;width:10px;height:10px;color:var(--c)}
+.g.solid{border-radius:50%;background:currentColor}
+.g.ring{border-radius:50%;box-shadow:inset 0 0 0 2.2px currentColor}
+.g.hollow{border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor}
+.g.cross::before,.g.cross::after{content:"";position:absolute;left:4px;top:-1px;width:2.4px;height:12px;border-radius:2px;background:currentColor;transform:rotate(45deg)}
+.g.cross::after{transform:rotate(-45deg)}
+.g.diamond{width:9px;height:9px;border-radius:1.5px;background:currentColor;transform:rotate(45deg)}
+.s-work{--c:var(--state-work)}.s-wait{--c:var(--state-wait)}.s-err{--c:var(--state-err)}.s-perm{--c:var(--state-perm)}.s-idle{--c:var(--ink-3)}
+.pbar{display:inline-block;flex:none;width:3px;height:13px;border-radius:2px;background:var(--p)}
+.p-atlas{--p:var(--hue-sky)}.p-notes{--p:var(--hue-lime)}.p-harbor{--p:var(--hue-orchid)}
+.led{display:inline-grid;place-items:center;min-width:30px;height:28px;padding:0 6px;border-radius:8px;background:var(--led-bg);color:var(--lc,var(--led-ink));font:900 20px/1 var(--pixel);letter-spacing:.04em;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.65),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 var(--sheen);text-shadow:0 0 9px color-mix(in srgb,var(--lc,var(--led-ink)) 60%,transparent)}
+.sticker{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px 0 8px;border-radius:8px;background:var(--c);color:var(--on-state);font:600 12px/1 var(--font);white-space:nowrap;
+  transform:rotate(var(--sticker-tilt));transform-origin:left center;box-shadow:0 2px 0 color-mix(in srgb,var(--c) 55%,#000),0 8px 16px -8px color-mix(in srgb,var(--c) 70%,transparent)}
+.sticker .g{--c:var(--on-state)}
+.sticker.sm{height:20px;font-size:11px;padding:0 8px 0 6px;gap:6px}
+.sticker.sm .g{width:8px;height:8px}
+.sticker.stopped{--c:#A9AFD6}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 11px;border-radius:9px;font-size:12.5px;font-weight:500;background:var(--card-2);box-shadow:0 0 0 1px var(--hair-2);color:var(--ink);white-space:nowrap}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:8px}
+.btn.primary{background:var(--blue);color:var(--on-accent);font-weight:600;box-shadow:0 2px 0 var(--blue-edge),var(--shadow-primary)}
+.btn.warm{background:var(--state-wait);color:var(--on-state);font-weight:600;box-shadow:0 2px 0 color-mix(in srgb,var(--state-wait) 50%,#000)}
+.btn.danger{background:var(--red-fill);color:#fff;font-weight:600;box-shadow:0 2px 0 #7E1F35,0 8px 18px -10px rgba(217,58,90,.8)}
+.btn.ghost{background:none;box-shadow:none;color:var(--ink-2)}
+.btn[disabled]{opacity:.45;cursor:default}
+.link{font-size:12px;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--hair-2)}
+.muted{font-size:12px;color:var(--ink-3)}
+.kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;font:500 10.5px/1 var(--mono);color:var(--ink-2);background:var(--card-2);border:1px solid var(--hair-2);border-bottom-width:2px;border-radius:5px}
+
+/* shell */
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh;
+  background:radial-gradient(900px 500px at 100% -10%,color-mix(in srgb,var(--hue-iris) 7%,transparent),transparent 70%),var(--bg)}
+.sb{display:flex;flex-direction:column;gap:18px;padding:16px 12px 14px;background:var(--glass);box-shadow:inset -1px 0 0 var(--hair)}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px}
+.brand-mark{display:flex;gap:2.5px;align-items:flex-end;height:20px}
+.brand-mark i{width:4px;border-radius:2px;background:var(--hue-cyan)}
+.brand-mark i:nth-child(1){height:12px}.brand-mark i:nth-child(2){height:20px;background:var(--hue-iris)}.brand-mark i:nth-child(3){height:15px;background:var(--hue-orchid)}
+.brand b{font:700 19px/1 var(--serif);letter-spacing:-.02em}
+.brand small{margin-left:auto;font:400 11px var(--mono);color:var(--ink-3)}
+.search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:var(--r-sm);background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);color:var(--ink-3);font-size:13px}
+.search .kbd{margin-left:auto}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--r-sm);color:var(--ink-2);font-size:13.5px;text-align:left}
+.nav button[aria-current="page"]{background:var(--card-2);color:var(--ink);box-shadow:var(--lit),0 0 0 1px var(--ring)}
+.nav button[aria-current="page"] .ico{color:var(--blue)}
+.nav .ico{color:var(--ink-3)}
+.nav .count{margin-left:auto;display:flex;align-items:center;gap:6px;font:400 11px var(--mono);color:var(--ink-3)}
+.nav .count.hot{color:var(--ink);font-weight:500}
+.sec-label{display:flex;align-items:center;justify-content:space-between;padding:0 10px 6px;font-size:12px;font-weight:500;color:var(--ink-3)}
+.sb-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:var(--r-sm);background:var(--well);box-shadow:inset 0 0 0 1px var(--hair)}
+.seg button{height:26px;border-radius:7px;font-size:12px;color:var(--ink-3)}
+.seg button[aria-pressed="true"]{background:var(--card-2);color:var(--ink);box-shadow:var(--shadow-m)}
+
+.main{display:flex;flex-direction:column;min-width:0}
+.tb{display:flex;align-items:center;gap:12px;height:var(--topbar-h);padding:0 16px;background:var(--glass);box-shadow:0 1px 0 var(--hair)}
+.page-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 6px;border-radius:99px;background:var(--card-2);box-shadow:var(--lit),0 0 0 1px var(--ring);font-weight:600;font-size:13px}
+.page-pill .dot{display:grid;place-items:center;width:20px;height:20px;border-radius:99px;background:var(--blue);color:var(--on-accent)}
+.page-pill .dot .ico{width:12px;height:12px;stroke-width:2.2}
+.tabs{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow:hidden}
+.tab{display:flex;align-items:center;gap:8px;height:32px;max-width:200px;padding:0 10px;border-radius:10px;color:var(--ink-2);font-size:12.5px;flex:none}
+.tab-add{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--ink-3);font-size:18px}
+.counters{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--ink-2)}
+.cnt{display:flex;align-items:center;gap:7px}
+.budget{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.budget .led{gap:8px;grid-auto-flow:column;height:30px;padding:0 9px 0 8px;font-size:18px}
+.cells{display:flex;gap:2px}
+.cells i{width:5px;height:14px;border-radius:1.5px;background:var(--led-dim)}
+.cells i.on{background:var(--led-off)}
+.cells i.on.warm{background:var(--led-wait)}
+
+/* page */
+.page{padding:26px 28px 40px;display:flex;flex-direction:column;gap:22px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px}
+.head h1{font:700 40px/1 var(--serif);letter-spacing:-.03em;display:flex;align-items:baseline;gap:14px}
+.runtime{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 11px 0 9px;border-radius:99px;background:var(--well);box-shadow:inset 0 0 0 1px var(--hair);font:500 12.5px var(--font);color:var(--ink-2);letter-spacing:0;vertical-align:8px}
+.runtime .g{width:8px;height:8px}
+.runtime .mono{color:var(--ink-3);font-size:11.5px}
+.head p{margin-top:12px;font-size:14px;color:var(--ink-2);max-width:620px}
+.head p b{color:var(--ink);font-weight:600}
+.figures{display:flex;align-items:stretch;gap:2px;padding:4px;border-radius:16px;background:var(--well);box-shadow:inset 0 0 0 1px var(--hair)}
+.fig{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 14px;min-width:84px}
+.fig b{font:700 22px/1 var(--serif);letter-spacing:-.02em}
+.fig b small{font:500 12px var(--font);color:var(--ink-3);margin-left:3px;letter-spacing:0}
+.fig span{font-size:11.5px;color:var(--ink-3)}
+.fig + .fig{box-shadow:-1px 0 0 var(--hair)}
+.fig.free{background:var(--card);border-radius:12px;box-shadow:var(--lit),0 0 0 1px var(--hair-2);padding:8px 14px 8px 12px;flex-direction:row;align-items:center;gap:12px}
+.fig.free .led{height:40px;padding:0 10px;font-size:28px;--lc:var(--led-need);border-radius:10px}
+.fig.free div{display:flex;flex-direction:column;gap:4px}
+.fig.free div b{font:600 13px var(--font)}
+.head-actions{display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:16px}
+.card{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--lit),var(--shadow-m)}
+.map-card{padding:18px 18px 16px;display:flex;flex-direction:column;gap:14px}
+.map-top{display:flex;align-items:baseline;gap:14px}
+.map-top h2{font:600 20px/1.1 var(--serif);letter-spacing:-.015em}
+.map-top h2 em{font-style:normal;color:var(--ink-3);font-weight:500}
+.legend{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;background:var(--sw)}
+.legend i.out{background:var(--v-use);box-shadow:inset 0 0 0 1.5px var(--state-work)}
+
+.map{position:relative;flex:1;min-height:430px;border-radius:12px;background:var(--well);padding:3px}
+.map-inner{position:relative;width:100%;height:100%}
+.blk{position:absolute;border:3px solid var(--well);border-radius:14px;background-clip:padding-box;overflow:hidden;display:flex;flex-direction:column;
+  transition:filter .2s var(--ease)}
+.blk-body{position:relative;flex:1;display:flex;flex-direction:column;padding:12px 13px;min-height:0;border-radius:11px}
+.blk .bn{font:600 15px/1.2 var(--serif);letter-spacing:-.01em}
+.blk .bs{font:700 30px/1 var(--serif);letter-spacing:-.03em}
+.blk .bs small{font-size:15px;font-weight:600;margin-left:2px}
+.blk .bm{font-size:11.5px;opacity:.82}
+.blk.pick{cursor:pointer}
+.blk.pick:hover{filter:brightness(1.08)}
+.blk.pick .tick{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.6;display:grid;place-items:center}
+.blk.pick.sel .tick{opacity:1;background:var(--ink);color:var(--bg);box-shadow:none}
+.blk.pick .tick svg{width:12px;height:12px;stroke-width:3;opacity:0}
+.blk.pick.sel .tick svg{opacity:1}
+.blk.pick.sel .blk-body{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 85%,transparent)}
+.blk.pick:not(.sel) .blk-body{background:var(--card-2);outline:1.5px dashed color-mix(in srgb,var(--state-err) 55%,transparent);outline-offset:-1.5px}
+.blk.pick:not(.sel) .ic{background:color-mix(in srgb,var(--state-err) 12%,var(--card-2));border-color:var(--card-2)}
+.blk.pick:not(.sel) .ic .cs{color:var(--ink-2)}
+.blk.pick .tag{position:absolute;top:9px;right:9px;z-index:2;--c:var(--ink);--sticker-tilt:2deg;transform-origin:right center}
+.blk.pick .tag .ico{width:11px;height:11px;stroke-width:3;stroke:var(--on-state)}
+.blk.pick.sel .tick{display:none}
+.blk.pick:not(.sel) .tag{display:none}
+.blk.pick:not(.sel) .tick{opacity:1;color:var(--ink-2);width:auto;padding:0 8px;font-size:11.5px;font-weight:500;gap:4px;display:flex;align-items:center}
+.blk.pick:not(.sel) .tick svg{opacity:1}
+
+/* idle stack */
+.b-idle .blk-body{background:color-mix(in srgb,var(--state-wait) 8%,var(--card));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--state-wait) 50%,transparent);color:var(--ink)}
+.b-idle .cells-in{position:absolute;left:10px;right:10px;bottom:10px;top:176px;display:grid;grid-template-columns:1fr;grid-template-rows:1fr 30px;gap:4px}
+.cell{border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;justify-content:space-between;min-width:0;overflow:hidden}
+.b-idle .cell{background:color-mix(in srgb,var(--state-wait) 7%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--state-wait) 22%,transparent)}
+.b-idle .cell.vol{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--state-wait) 10%,transparent) 0 7px,color-mix(in srgb,var(--state-wait) 4%,transparent) 7px 14px)}
+.b-idle .bs{color:var(--state-wait)}
+.b-idle .why{margin-top:10px;font-size:12px;color:var(--ink-2);max-width:300px}
+.b-idle .why b{color:var(--ink);font-weight:600}
+.b-idle .strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+.b-idle .strip .cell{padding:0 8px;flex-direction:row;align-items:center;gap:6px;font-size:11px}
+.cell .cn{font:500 11.5px var(--mono)}
+.cell .cs{font:600 13px var(--font)}
+.b-idle .stopnote{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px}
+
+/* unused images group */
+.b-img .blk-body{background:color-mix(in srgb,var(--state-err) 50%,var(--card));color:var(--ink);padding:0}
+.b-img.sel .ic{border-color:color-mix(in srgb,var(--state-err) 50%,var(--card));background:color-mix(in srgb,var(--state-err) 74%,var(--card))}
+.b-img.sel .ic.lo{background:color-mix(in srgb,var(--state-err) 62%,var(--card))}
+.b-img.sel .ic .cs{color:var(--ink)}
+.b-img.sel .ic.rest{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--state-err) 62%,var(--card)) 0 5px,color-mix(in srgb,var(--state-err) 50%,var(--card)) 5px 10px)}
+.grp-head{padding:11px 13px 9px;display:flex;flex-direction:column;gap:4px}
+.grp-head .row{display:flex;align-items:baseline;gap:8px}
+.b-img .tick{color:var(--red-ink)}
+.grid-in{position:absolute;inset:104px 6px 6px 6px}
+.ic{position:absolute;border:2px solid var(--v-unused);border-radius:9px;background-clip:padding-box;background:color-mix(in srgb,var(--state-err) 42%,var(--card));padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.ic .cn{font:500 11px var(--mono);color:var(--ink)}
+.ic .cs{font:600 12px var(--font);color:var(--red-ink);white-space:nowrap}
+.ic.big .cs{font:700 20px/1 var(--serif);letter-spacing:-.02em;color:var(--ink)}
+.ic.lo{background:color-mix(in srgb,var(--state-err) 30%,var(--card))}
+.ic.rest{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--state-err) 30%,var(--card)) 0 5px,color-mix(in srgb,var(--state-err) 20%,var(--card)) 5px 10px)}
+
+/* buildkit, in use */
+.b-use .blk-body{background:var(--v-use);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--state-work) 55%,transparent);color:var(--ink)}
+.b-use .lock{position:absolute;top:11px;right:11px;color:var(--state-work);display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500}
+.b-use .lock .ico{width:13px;height:13px}
+.hatch{background-image:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--state-work) 7%,transparent) 7px 8px)}
+
+/* loose volumes */
+.b-vol .blk-body{background:color-mix(in srgb,var(--state-err) 40%,var(--card));color:var(--ink);padding:0}
+.b-vol.sel .vol-in .ic{background:color-mix(in srgb,var(--state-err) 70%,var(--card))}
+.b-vol.sel .vol-in .ic .cs{color:var(--ink)}
+.b-vol .tick{color:var(--red-ink)}
+.vol-in{position:absolute;left:6px;right:6px;bottom:6px;top:66px;display:grid;grid-template-columns:3fr 1fr 12px;gap:3px}
+.vol-in .ic{position:relative;border:0;border-radius:7px;padding:6px 7px}
+.vol-in .prot{border-radius:7px;background:repeating-linear-gradient(0deg,var(--state-work) 0 2px,transparent 2px 4px);opacity:.75}
+
+/* tiny blocks */
+.b-notes .blk-body{background:var(--v-use);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--state-work) 55%,transparent);padding:9px 10px}
+.pips{display:grid;grid-template-columns:repeat(6,7px);gap:3px;margin-top:6px}
+.pips i{width:7px;height:7px;border-radius:50%;background:var(--state-work)}
+.b-orphan .blk-body{background:var(--v-orphan);color:var(--on-state);padding:9px 10px}
+.b-orphan .tick{top:7px;right:7px;width:16px;height:16px;border-radius:5px}
+.b-orphan .bn{font-size:12.5px;line-height:1.15;word-break:break-all}
+.b-orphan .tag{display:none!important}
+.b-vol .tag{padding:0 6px;gap:0;top:8px;right:8px}
+.b-vol .tag .tl{display:none}
+.b-orphan:not(.sel) .blk-body{color:var(--state-err)}
+.b-orphan:not(.sel) .tick{padding:0!important;width:16px!important}
+.b-orphan.sel .blk-body{box-shadow:inset 0 0 0 2px var(--ink)}
+.b-orphan.sel .tick{background:var(--on-state);color:var(--state-err)}
+.callout{position:absolute;right:calc(100% + 0px);font-size:11px;color:var(--ink-3)}
+
+.map-foot{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--ink-3)}
+.map-foot .cache{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--hair-2);border:1px dashed transparent;color:var(--ink-2)}
+.map-foot .cache i{width:10px;height:10px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--ink-4)}
+
+/* tray */
+.tray{position:relative;overflow:hidden;display:flex;flex-direction:column;padding:18px;gap:14px;background:var(--card);box-shadow:var(--lit),0 0 0 1px color-mix(in srgb,var(--state-err) 30%,transparent),0 24px 48px -24px color-mix(in srgb,var(--state-err) 45%,transparent)}
+.tray > *{position:relative}
+.tray .aurora{position:absolute;inset:0 0 auto 0;height:260px;pointer-events:none;overflow:hidden;-webkit-mask:linear-gradient(#000 20%,transparent 90%);mask:linear-gradient(#000 20%,transparent 90%)}
+.tray .aurora::before{content:"";position:absolute;inset:-60% -40%;background:radial-gradient(38% 26% at 34% 44%,color-mix(in srgb,var(--state-err) 34%,transparent),transparent 70%),radial-gradient(32% 28% at 66% 36%,color-mix(in srgb,var(--state-perm) 26%,transparent),transparent 70%),radial-gradient(28% 26% at 80% 52%,color-mix(in srgb,var(--hue-orchid) 18%,transparent),transparent 70%);filter:blur(6px)}
+.tray-top h2 .led{min-width:30px;height:30px;font-size:20px;margin-right:8px;vertical-align:2px;--lc:var(--led-err)}
+.item .n{font:900 15px/1 var(--pixel);color:var(--led-off);text-align:center}
+.tray-top{display:flex;align-items:center;justify-content:space-between}
+.tray-top h2{font:600 18px/1 var(--serif);letter-spacing:-.01em}
+.tray-sum{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--well);box-shadow:inset 0 0 0 1px var(--hair)}
+.tray-sum .led{height:54px;min-width:128px;padding:0 12px;font-size:38px;border-radius:12px;--lc:var(--led-err)}
+.tray-sum div{display:flex;flex-direction:column;gap:3px}
+.tray-sum b{font:600 14px var(--font)}
+.gauge{display:flex;flex-direction:column;gap:6px}
+.gauge .bar{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--led-dim);gap:2px}
+.gauge .bar i{display:block;height:100%}
+.gauge .lbls{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-3)}
+.gauge .lbls b{color:var(--ink-2);font-weight:500}
+.items{display:flex;flex-direction:column;gap:6px}
+.item{display:grid;grid-template-columns:4px 14px minmax(0,1fr) auto 22px;align-items:center;gap:10px;padding:9px 6px 9px 0;border-radius:10px;background:var(--card-2);box-shadow:inset 0 0 0 1px var(--hair)}
+.item > i{align-self:stretch;border-radius:0 3px 3px 0;background:var(--sw)}
+.item .t{font-size:13px;font-weight:500}
+.item .d{font-size:11.5px;color:var(--ink-3)}
+.item .s{font:500 12px var(--mono);color:var(--ink-2)}
+.item .x{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--ink-3)}
+.item .x .ico{width:13px;height:13px}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:99px;font-size:12px;color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--hair-2)}
+.chip.on{background:color-mix(in srgb,var(--state-err) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--state-err) 45%,transparent);color:var(--ink)}
+.chip.off{color:var(--ink-4)}
+.chip .ico{width:12px;height:12px;stroke-width:2.4}
+.tray .btn.danger{height:40px;font-size:13.5px;border-radius:11px;width:100%}
+.stopnote{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--state-wait) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--state-wait) 30%,transparent);font-size:12px;color:var(--ink-2)}
+.stopnote b{color:var(--ink);font-weight:600}
+
+/* lists */
+.sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.sec-h h2{font:600 20px/1.1 var(--serif);letter-spacing:-.015em}
+.sec-h .muted{flex:1}
+.stacks{overflow:hidden}
+.srow{display:grid;grid-template-columns:18px 104px minmax(0,1.3fr) minmax(0,1.2fr) 112px 170px 172px;align-items:center;gap:14px;padding:12px 16px;box-shadow:0 -1px 0 var(--hair)}
+.srow:first-child{box-shadow:none}
+.srow .chev{color:var(--ink-3)}
+.srow > .sticker{justify-self:start}
+.srow .chev .ico{width:14px;height:14px}
+.srow .nm{display:flex;flex-direction:column;gap:3px;min-width:0}
+.srow .nm b{font:600 15px/1.2 var(--serif);letter-spacing:-.01em}
+.srow .ses{display:flex;flex-direction:column;gap:3px;min-width:0}
+.srow .ses .proj{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2)}
+.run{display:flex;flex-direction:column;gap:5px}
+.run .pp{display:flex;gap:2px;flex-wrap:wrap}
+.run .pp i{width:6px;height:10px;border-radius:1.5px;background:var(--state-work)}
+.run .pp i.off{background:var(--ink-4)}
+.disk{display:flex;flex-direction:column;gap:5px}
+.disk .row{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+.disk .row b{font:500 12.5px var(--mono);color:var(--ink)}
+.disk .track{height:6px;border-radius:99px;background:var(--well);overflow:hidden}
+.disk .track i{display:block;height:100%;border-radius:99px;background:var(--sw)}
+.acts{display:flex;justify-content:flex-end;gap:6px}
+.detail{padding:4px 16px 14px 166px;display:grid;grid-template-columns:1fr 1fr;gap:16px;background:color-mix(in srgb,var(--well) 50%,transparent);box-shadow:0 -1px 0 var(--hair-soft)}
+.detail h3{font-size:11.5px;font-weight:500;color:var(--ink-3);padding:10px 0 6px}
+.line{display:flex;align-items:center;gap:10px;font-size:12.5px;padding:4px 0}
+.line .ico{width:13px;height:13px;color:var(--ink-3)}
+.line .mono{font-size:12px}
+.line .grow{flex:1;min-width:0}
+.folder{font:400 11.5px var(--mono);color:var(--ink-3);padding-top:10px}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.list{padding:16px 16px 12px}
+.list .sec-h{margin-bottom:8px}
+.list .sec-h h2{font-size:17px}
+.irow{display:grid;grid-template-columns:14px minmax(0,1fr) 90px 64px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px}
+.irow .ico{width:13px;height:13px;color:var(--ink-3)}
+.irow .bar{height:5px;border-radius:99px;background:var(--well);overflow:hidden}
+.irow .bar i{display:block;height:100%;background:color-mix(in srgb,var(--state-err) 60%,var(--card));border-radius:99px}
+.irow .sz{font:500 12px var(--mono);color:var(--ink-2);text-align:right}
+.vrow{grid-template-columns:14px minmax(0,1fr) 64px 76px}
+.prot-on{color:var(--green);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.prot-on .ico{width:12px;height:12px}
+.cacherow{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.cacherow .ico{color:var(--ink-3)}
+.cacherow b{font:600 15px var(--serif)}
+
+/* confirmation state */
+.state-label{display:flex;align-items:center;gap:10px;font:500 12px var(--font);color:var(--ink-3)}
+.state-label::after{content:"";flex:1;height:1px;background:var(--hair)}
+.stage{position:relative;height:516px;border-radius:var(--r-lg);overflow:hidden;background:var(--bg-2);box-shadow:inset 0 0 0 1px var(--hair)}
+.stage .ghost{position:absolute;inset:18px;display:grid;grid-template-columns:1.4fr 1fr .6fr;grid-template-rows:1fr 1fr;gap:6px;opacity:.55}
+.stage .ghost i{border-radius:12px}
+.stage .scrim{position:absolute;inset:0;background:var(--scrim)}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;border-radius:20px;background:var(--card);box-shadow:var(--shadow-l),var(--lit);overflow:hidden}
+.modal-h{padding:20px 22px 6px;display:flex;flex-direction:column;gap:6px}
+.modal-h h3{font:600 20px/1.15 var(--serif);letter-spacing:-.015em}
+.modal-h p{font-size:13px;color:var(--ink-2)}
+.mlist{margin:10px 22px 0;padding:6px 12px;border-radius:12px;background:var(--well);display:flex;flex-direction:column}
+.mline{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:10px;padding:4px 0;font-size:12.5px}
+.mline .ico{width:13px;height:13px;color:var(--ink-3)}
+.mline .mono{font-size:12px}
+.mline .sz{font:500 12px var(--mono);color:var(--ink-2)}
+.mline.kept{opacity:.6}
+.mline.grp{padding-top:9px;font-size:11.5px;color:var(--ink-3);font-weight:500;grid-template-columns:1fr auto}
+.mtotal{margin:10px 22px 0;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--state-err) 35%,transparent);background:color-mix(in srgb,var(--state-err) 8%,transparent)}
+.mtotal span{font-size:12.5px;color:var(--ink-2)}
+.mtotal .led{height:34px;font-size:24px;--lc:var(--led-err);padding:0 10px}
+.modal-f{display:flex;justify-content:flex-end;gap:8px;padding:16px 22px 18px}
+.side-notes{position:absolute;left:24px;top:24px;width:250px;display:flex;flex-direction:column;gap:12px}
+.badge-spec{position:absolute;right:24px;top:24px;width:230px;padding:12px;border-radius:14px;background:var(--glass);box-shadow:0 0 0 1px var(--hair-2);display:flex;flex-direction:column;gap:8px}
+.badge-spec h4{font:500 11.5px var(--font);color:var(--ink-3)}
+.badge-spec .nav button{height:32px;font-size:13px}
+.led{display:inline-flex;align-items:center;justify-content:center;gap:0}
+.budget .led{gap:8px}
+.dp{font-family:var(--font);font-weight:700;margin:0 .02em}
+.fig.free span.led{color:var(--led-need)}
+.mtotal span.led{color:var(--led-err)}
+.led span.dp{color:inherit;font-size:inherit}
+.ic .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic.big .cn{white-space:normal;line-height:1.3}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-cache" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></symbol>
+  <symbol id="i-infra" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="17" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+</svg>
+
+<div class="shell">
+  <!-- sidebar -->
+  <aside class="sb">
+    <div class="brand"><span class="brand-mark"><i></i><i></i><i></i></span><b>Orky</b><small>0.1.51</small></div>
+    <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>Search or run<span class="kbd">⌘K</span></div>
+    <nav class="nav" aria-label="Sections">
+      <button><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Tasks<span class="count"><i class="g diamond s-perm" style="width:7px;height:7px"></i>1 · 6</span></button>
+      <button><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c1.6.6 2.6 2.2 3 5"/></svg>Accounts<span class="count">3</span></button>
+      <button><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.5l-4 4 1 5.8L12 16.6 7 19.3l1-5.8-4-4 5.4-.9z"/></svg>Skills<span class="count">24</span></button>
+      <button><svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>Prototypes</button>
+      <button><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>QA<span class="count">2</span></button>
+      <button><svg class="ico" viewBox="0 0 24 24"><path d="M12 4c-4.5 0-7 2.7-7 6 0 2 .9 3.4 2 4.4V19l3-1.5c.6.1 1.3.2 2 .2 4.5 0 7-2.7 7-6s-2.5-7.7-7-7.7z"/></svg>Memory</button>
+      <button aria-current="page" title="2 stacks to stop or remove · 2.4 GB to free"><svg class="ico"><use href="#i-infra"/></svg>Infra<span class="count hot"><i class="g ring s-wait" style="width:7px;height:7px"></i>2</span></button>
+    </nav>
+    <nav class="nav" aria-label="Projects">
+      <div class="sec-label">Projects <span>+</span></div>
+      <button><span class="pbar p-atlas"></span>atlas<span class="count">2</span></button>
+      <button><span class="pbar p-notes"></span>notes<span class="count">1</span></button>
+      <button><span class="pbar p-harbor"></span>harbor<span class="count">0</span></button>
+    </nav>
+    <nav class="nav" aria-label="Modules">
+      <div class="sec-label">Modules <span>+</span></div>
+      <button><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>Today<span class="count">6</span></button>
+      <button><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="5" width="7" height="14" rx="1.5"/><rect x="13" y="5" width="7" height="9" rx="1.5"/></svg>Rady</button>
+    </nav>
+    <div class="sb-foot">
+      <div class="seg"><button aria-pressed="true">Night</button><button aria-pressed="false">Day</button></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- top bar -->
+    <header class="tb">
+      <div class="page-pill"><span class="dot"><svg class="ico"><use href="#i-infra"/></svg></span>Infra</div>
+      <div class="tabs">
+        <span class="tab"><i class="g solid s-work"></i><span class="pbar p-notes"></span><span class="truncate">notes · init</span></span>
+        <span class="tab"><i class="g ring s-wait"></i><span class="pbar p-atlas"></span><span class="truncate">Lightyear sync</span></span>
+        <span class="tab-add">+</span>
+      </div>
+      <div class="counters">
+        <span class="cnt s-perm"><i class="g diamond"></i><span class="led" style="--lc:var(--led-need)">1</span>need you</span>
+        <span class="cnt s-work"><i class="g solid"></i><span class="led" style="--lc:var(--led-work)">1</span>working</span>
+        <span class="cnt s-idle"><i class="g hollow"></i><span class="led" style="--lc:var(--led-idle)">0</span>idle</span>
+      </div>
+      <span class="budget"><span class="led"><span class="cells"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on warm"></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>38%</span></span>5 h</span>
+    </header>
+
+    <main class="page">
+      <!-- header -->
+      <section class="head">
+        <div>
+          <h1>Infra <span class="runtime"><i class="g solid s-work"></i>Kiri <span class="mono">~/.kiri/run/docker.sock</span></span></h1>
+          <p>6.0 GB on disk across 4 stacks, 9 unused images and 5 loose volumes. <b>2.4 GB can go</b> without touching anything an open session uses. It is already in the tray.</p>
+        </div>
+        <div>
+          <div class="head-actions">
+            <button class="btn"><svg class="ico" style="width:14px;height:14px"><use href="#i-refresh"/></svg>Refresh</button>
+          </div>
+          <div class="figures">
+            <div class="fig"><b>16</b><span>containers</span></div>
+            <div class="fig"><b>15</b><span>running</span></div>
+            <div class="fig"><b>24</b><span>images</span></div>
+            <div class="fig"><b>11</b><span>volumes</span></div>
+            <div class="fig"><b style="color:var(--led-need)">2.4<small>GB</small></b><span>reclaimable</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- hero: disk map + cleanup tray -->
+      <section class="hero">
+        <div class="card map-card">
+          <div class="map-top">
+            <h2>Where the disk goes <em>· 6.0 GB</em></h2>
+            <div class="legend">
+              <span><i style="--sw:var(--v-orphan)"></i>Orphaned</span>
+              <span><i style="--sw:color-mix(in srgb,var(--state-err) 50%,var(--card))"></i>Unused</span>
+              <span><i style="--sw:color-mix(in srgb,var(--state-wait) 8%,var(--card));box-shadow:inset 0 0 0 1.5px var(--state-wait)"></i>Idle</span>
+              <span><i class="out"></i>In use</span>
+            </div>
+          </div>
+
+          <div class="map"><div class="map-inner">
+            <!-- idle: atlas-lightyear 2.5 GB -->
+            <div class="blk b-idle" style="left:0;top:0;width:41.4%;height:100%" title="Running with no open session. Stopping it frees memory and keeps its data.">
+              <div class="blk-body">
+                <div style="display:flex;align-items:center;justify-content:space-between"><span class="sticker sm s-wait" style="--c:var(--state-wait)"><i class="g ring"></i>Idle · stop first</span><button class="btn sm warm"><svg class="ico" style="width:12px;height:12px"><use href="#i-stop"/></svg>Stop</button></div>
+                <div class="bn" style="margin-top:14px;font-size:18px">atlas-lightyear</div>
+                <div class="bm" style="color:var(--ink-3);opacity:1">atlas · no session · 2/2 running</div>
+                <div class="bs" style="margin-top:8px">2.5<small>GB</small></div>
+                <div class="why">Stop frees memory. <b>The disk stays</b> until the stack is removed after it stops.</div>
+                <div class="cells-in">
+                  <div class="cell vol"><span class="cn">atlas_pg</span><span class="cs">volume · 2.5 GB</span></div>
+                  <div class="strip">
+                    <div class="cell"><span class="g solid s-wait" style="width:6px;height:6px"></span><span class="cn truncate">postgres:16</span></div>
+                    <div class="cell"><span class="g solid s-wait" style="width:6px;height:6px"></span><span class="cn truncate">redis:6</span></div>
+                    <div class="cell"><span class="cn truncate" style="color:var(--ink-3)">atlas_redis · 0.9 MB</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- unused images 2.1 GB -->
+            <div class="blk b-img pick sel" data-key="images" style="left:41.4%;top:0;width:34.7%;height:100%">
+              <div class="blk-body">
+                <span class="sticker sm tag"><svg class="ico"><use href="#i-check"/></svg><span class="tl">In tray</span></span><span class="tick"><svg class="ico"><use href="#i-plus"/></svg>Add</span>
+                <div class="grp-head">
+                  <span class="bn">Unused images</span>
+                  <span class="bm">9 images · no container uses them</span>
+                  <div class="bs" style="font-size:26px;margin-top:4px">2.1<small>GB</small></div>
+                </div>
+                <div class="grid-in">
+                  <div class="ic big" style="left:0;top:0;width:52.5%;height:70%"><span class="cn">atlas_django<br>:py314</span><span class="cs">778 MB</span></div>
+                  <div class="ic big" style="left:52.5%;top:0;width:47.5%;height:70%"><span class="cn">atlas_django<br>:latest</span><span class="cs">703 MB</span></div>
+                  <div class="ic lo" style="left:0;top:70%;width:40%;height:30%"><span class="cn truncate">postgres:17-alpine</span><span class="cs">277 MB</span></div>
+                  <div class="ic lo" style="left:40%;top:70%;width:22.5%;height:30%" title="python:3.12-slim"><span class="cn truncate">python:3.12</span><span class="cs">152 MB</span></div>
+                  <div class="ic lo" style="left:62.5%;top:70%;width:22%;height:30%" title="debian:trixie"><span class="cn truncate">debian</span><span class="cs">149 MB</span></div>
+                  <div class="ic rest" style="left:84.5%;top:70%;width:15.5%;height:30%" title="redis:alpine, redis:7-alpine, alpine:3.20, alpine:latest · 84 MB"><span class="cn">+4</span><span class="cs" style="font-size:11px">84M</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- buildkit, in use 990 MB -->
+            <div class="blk b-use" style="left:76.1%;top:0;width:23.9%;height:50%" title="Started outside any project">
+              <div class="blk-body hatch">
+                <span class="lock"><svg class="ico"><use href="#i-lock"/></svg>In use</span>
+                <div class="bs" style="font-size:26px;margin-top:auto">990<small>MB</small></div>
+                <div class="mono" style="font-size:11.5px;font-weight:500;margin-top:8px;word-break:break-all;line-height:1.35">buildx_buildkit_kiri-build0</div>
+                <div class="bm" style="color:var(--ink-3)">no project · 1/1 running</div>
+              </div>
+            </div>
+
+            <!-- loose volumes 345 MB -->
+            <div class="blk b-vol pick sel" data-key="volumes" style="left:76.1%;top:50%;width:23.9%;height:32%">
+              <div class="blk-body">
+                <span class="sticker sm tag"><svg class="ico"><use href="#i-check"/></svg><span class="tl">In tray</span></span><span class="tick"><svg class="ico"><use href="#i-plus"/></svg>Add</span>
+                <div class="grp-head" style="padding:9px 11px 0">
+                  <span class="bn" style="font-size:13.5px">Loose volumes</span>
+                  <span class="bm">4 of 5 · 345 MB</span>
+                </div>
+                <div class="vol-in">
+                  <div class="ic"><span class="cn truncate">harbor_pg</span><span class="cs">259 MB</span></div>
+                  <div class="ic lo" title="harbor_pos_pg 85.7 MB"><span class="cn truncate">pos_pg</span><span class="cs" style="font-size:11px">86M</span></div>
+                  <div class="prot" title="harbor_redis is protected, kept"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- notes, in use 109 MB -->
+            <div class="blk b-notes" style="left:76.1%;top:82%;width:14.6%;height:18%" title="Its session is open">
+              <div class="blk-body">
+                <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="bn" style="font-size:13px">notes</span><span class="mono" style="font-size:11px;color:var(--ink-2)">109 MB</span></div>
+                <div class="pips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+            </div>
+
+            <!-- orphan 20 KB, drawn at minimum size -->
+            <div class="blk b-orphan pick sel" data-key="orphan" style="left:90.7%;top:82%;width:9.3%;height:18%" title="atlas-old-sprint · its folder no longer exists">
+              <div class="blk-body">
+                <span class="tick"><svg class="ico" style="opacity:1;width:10px;height:10px;stroke-width:3.4"><use href="#i-check"/></svg></span>
+                <span class="g cross" style="--c:var(--on-state);width:9px;height:9px;margin:2px 0 0 1px"></span>
+                <span class="mono" style="margin-top:auto;font-size:10.5px;font-weight:500;line-height:1.25">old-sprint<br>20 KB</span>
+              </div>
+            </div>
+          </div></div>
+
+          <div class="map-foot">
+            <span>Area is disk held. Red goes in the tray, amber stops first, green stays.</span>
+            <span style="flex:1"></span>
+            <span>Blocks under 1% are drawn at a minimum size.</span>
+            <span class="cache"><i></i>Build cache · empty</span>
+          </div>
+        </div>
+
+        <!-- cleanup tray -->
+        <aside class="card tray">
+          <div class="aurora" aria-hidden="true"></div>
+          <div class="tray-top"><h2><span class="led" id="trayN">3</span>Cleanup tray</h2><button class="btn ghost sm">Clear</button></div>
+          <div class="tray-sum">
+            <span class="led" id="trayLed">2<span class="dp">.</span>4</span>
+            <div><b id="trayUnit">GB will be freed</b><span class="muted" id="trayCount">15 items selected</span></div>
+          </div>
+          <div class="gauge">
+            <div class="bar" id="trayBar"><i style="width:41%;background:var(--state-err)"></i><i style="flex:1;background:transparent"></i></div>
+            <div class="lbls"><span><b id="trayPct">41%</b> of disk Orky can see</span><span>6.0 GB</span></div>
+          </div>
+          <div class="items" id="trayItems">
+            <div class="item" data-key="orphan" style="--sw:var(--v-orphan)"><i></i><span class="n">1</span><div><div class="t">atlas-old-sprint</div><div class="d">Orphaned · 1 container, 1 volume</div></div><span class="s">20 KB</span><button class="x" aria-label="Take out"><svg class="ico"><use href="#i-x"/></svg></button></div>
+            <div class="item" data-key="images" style="--sw:color-mix(in srgb,var(--state-err) 55%,var(--card))"><i></i><span class="n">2</span><div><div class="t">Unused images</div><div class="d">9 images</div></div><span class="s">2.1 GB</span><button class="x" aria-label="Take out"><svg class="ico"><use href="#i-x"/></svg></button></div>
+            <div class="item" data-key="volumes" style="--sw:color-mix(in srgb,var(--state-err) 40%,var(--card))"><i></i><span class="n">3</span><div><div class="t">Loose volumes</div><div class="d">4 unprotected · harbor_redis kept</div></div><span class="s">345 MB</span><button class="x" aria-label="Take out"><svg class="ico"><use href="#i-x"/></svg></button></div>
+          </div>
+          <div class="quick">
+            <span class="chip on" data-key="orphan"><svg class="ico"><use href="#i-check"/></svg>Orphans</span>
+            <span class="chip on" data-key="images"><svg class="ico"><use href="#i-check"/></svg>Unused images</span>
+            <span class="chip on" data-key="volumes"><svg class="ico"><use href="#i-check"/></svg>Loose volumes</span>
+            <span class="chip off" title="Build cache has 0 entries"><svg class="ico"><use href="#i-plus"/></svg>Build cache · 0</span>
+          </div>
+          <button class="btn danger" id="trayBtn">Remove 15 items…</button>
+          <div class="stopnote"><span style="flex:1"><b>atlas-lightyear</b> is idle. Stop it to free memory; its data stays.</span><button class="btn warm sm"><svg class="ico" style="width:12px;height:12px"><use href="#i-stop"/></svg>Stop</button></div>
+        </aside>
+      </section>
+
+      <!-- stacks list -->
+      <section>
+        <div class="sec-h"><h2>Stacks</h2><span class="muted">Grouped by compose project, matched to CW sessions</span><button class="btn sm">Remove orphans · 20 KB</button></div>
+        <div class="card stacks">
+          <div class="srow">
+            <span class="chev"><svg class="ico"><use href="#i-chev-r"/></svg></span>
+            <span class="sticker sm s-err" title="Nothing needs it any more."><i class="g cross"></i>Orphaned</span>
+            <div class="nm"><b>atlas-old-sprint</b><span class="muted">its folder no longer exists</span></div>
+            <div class="ses"><span class="proj"><span class="pbar p-atlas" style="height:11px"></span>atlas</span><span class="muted">no session</span></div>
+            <div class="run"><span class="muted">0/1 running</span><span class="pp"><i class="off"></i></span></div>
+            <div class="disk" style="--sw:var(--v-orphan)"><div class="row"><span>holds</span><b>20 KB</b></div><div class="track"><i style="width:2px"></i></div></div>
+            <div class="acts"><button class="btn sm danger">Remove…</button></div>
+          </div>
+          <div class="srow">
+            <span class="chev"><svg class="ico"><use href="#i-chev-d"/></svg></span>
+            <span class="sticker sm s-wait" title="Running with no open session."><i class="g ring"></i>Idle</span>
+            <div class="nm"><b>atlas-lightyear</b><span class="muted">running with no open session</span></div>
+            <div class="ses"><span class="proj"><span class="pbar p-atlas" style="height:11px"></span>atlas</span><span class="muted">no session</span></div>
+            <div class="run"><span class="muted">2/2 running</span><span class="pp"><i></i><i></i></span></div>
+            <div class="disk" style="--sw:var(--v-idle)"><div class="row"><span>holds</span><b>2.5 GB</b></div><div class="track"><i style="width:100%"></i></div></div>
+            <div class="acts"><button class="btn sm warm">Stop</button></div>
+          </div>
+          <div class="detail">
+            <div>
+              <h3>Containers</h3>
+              <div class="line"><svg class="ico" style="color:var(--state-work)"><use href="#i-box"/></svg><span class="mono grow">atlas-lightyear-db-1</span><span class="mono muted">postgres:16-alpine</span><span class="muted">running</span></div>
+              <div class="line"><svg class="ico" style="color:var(--state-work)"><use href="#i-box"/></svg><span class="mono grow">atlas-lightyear-redis-1</span><span class="mono muted">redis:6-alpine</span><span class="muted">running</span></div>
+              <div class="folder">~/.cw/worktrees/atlas/lightyear</div>
+            </div>
+            <div>
+              <h3>Volumes</h3>
+              <div class="line"><svg class="ico"><use href="#i-db"/></svg><span class="mono grow">atlas_pg</span><span class="mono muted">2.5 GB</span><a class="link" style="color:var(--ink-2)">Protect</a></div>
+              <div class="line"><svg class="ico"><use href="#i-db"/></svg><span class="mono grow">atlas_redis</span><span class="mono muted">0.9 MB</span><a class="link" style="color:var(--ink-2)">Protect</a></div>
+            </div>
+          </div>
+          <div class="srow">
+            <span class="chev"><svg class="ico"><use href="#i-chev-r"/></svg></span>
+            <span class="sticker sm s-work" title="An open session uses it."><i class="g solid"></i>In use</span>
+            <div class="nm"><b>notes</b><span class="muted">its session is open</span></div>
+            <div class="ses"><a class="link proj" style="display:flex;align-items:center;gap:7px"><span class="pbar p-notes" style="height:11px"></span>notes · init</a><span class="muted">Supabase · 12 services</span></div>
+            <div class="run"><span class="muted">12/12 running</span><span class="pp"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="disk" style="--sw:var(--state-work)"><div class="row"><span>holds</span><b>109 MB</b></div><div class="track"><i style="width:4.4%"></i></div></div>
+            <div class="acts"><button class="btn sm">Stop</button></div>
+          </div>
+          <div class="srow">
+            <span class="chev"><svg class="ico"><use href="#i-chev-r"/></svg></span>
+            <span class="sticker sm s-work" title="Started by hand."><i class="g solid"></i>In use</span>
+            <div class="nm"><b class="truncate">buildx_buildkit_kiri-build0</b><span class="muted">started outside any project</span></div>
+            <div class="ses"><span class="muted">no project</span></div>
+            <div class="run"><span class="muted">1/1 running</span><span class="pp"><i></i></span></div>
+            <div class="disk" style="--sw:var(--state-work)"><div class="row"><span>holds</span><b>990 MB</b></div><div class="track"><i style="width:39.6%"></i></div></div>
+            <div class="acts"><button class="btn sm">Stop</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- images and loose volumes -->
+      <section class="two">
+        <div class="card list">
+          <div class="sec-h"><h2>Unused images</h2><span class="muted">9 of 24 · no container uses them</span><button class="btn sm">Remove all · 2.1 GB</button></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">atlas_django:py314</span><span class="bar"><i style="width:100%"></i></span><span class="sz">778 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">atlas_django:latest</span><span class="bar"><i style="width:90%"></i></span><span class="sz">703 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">postgres:17-alpine</span><span class="bar"><i style="width:35.6%"></i></span><span class="sz">277 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">python:3.12-slim</span><span class="bar"><i style="width:19.5%"></i></span><span class="sz">152 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">debian:trixie</span><span class="bar"><i style="width:19.2%"></i></span><span class="sz">149 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">redis:alpine</span><span class="bar"><i style="width:4.7%"></i></span><span class="sz">36.9 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">redis:7-alpine</span><span class="bar"><i style="width:3.8%"></i></span><span class="sz">29.3 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">alpine:3.20</span><span class="bar"><i style="width:1.2%"></i></span><span class="sz">9 MB</span></div>
+          <div class="irow"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">alpine:latest</span><span class="bar"><i style="width:1.1%"></i></span><span class="sz">8.9 MB</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="card list">
+            <div class="sec-h"><h2>Loose volumes</h2><span class="muted">5 of 11 · no container mounts them</span><button class="btn sm">Remove unprotected · 345 MB</button></div>
+            <div class="irow vrow"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">harbor_pg</span><span class="sz">259 MB</span><span style="text-align:right"><a class="link" style="color:var(--ink-2)">Protect</a></span></div>
+            <div class="irow vrow"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">harbor_pos_pg</span><span class="sz">85.7 MB</span><span style="text-align:right"><a class="link" style="color:var(--ink-2)">Protect</a></span></div>
+            <div class="irow vrow"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">harbor_pos_redis</span><span class="sz">12 KB</span><span style="text-align:right"><a class="link" style="color:var(--ink-2)">Protect</a></span></div>
+            <div class="irow vrow"><svg class="ico" style="color:var(--green)"><use href="#i-db"/></svg><span class="mono truncate">harbor_redis</span><span class="sz">12 KB</span><span style="text-align:right"><a class="link prot-on" title="Orky never removes it. Click to allow removing it."><svg class="ico"><use href="#i-shield"/></svg>Protected</a></span></div>
+            <div class="irow vrow"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">notes_edge_runtime</span><span class="sz">0 B</span><span style="text-align:right"><a class="link" style="color:var(--ink-2)">Protect</a></span></div>
+          </div>
+          <div class="card cacherow">
+            <svg class="ico"><use href="#i-cache"/></svg>
+            <div style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Build cache</b><span class="muted">0 entries · nothing to prune</span></div>
+            <button class="btn sm" disabled>Prune</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- state 2: confirmation -->
+      <div class="state-label">After Remove 15 items…</div>
+      <section class="stage">
+        <div class="ghost" aria-hidden="true">
+          <i style="grid-row:span 2;background:color-mix(in srgb,var(--state-wait) 8%,var(--card));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--state-wait) 50%,transparent)"></i>
+          <i style="grid-row:span 2;background:color-mix(in srgb,var(--state-err) 50%,var(--card))"></i>
+          <i style="background:var(--v-use)"></i>
+          <i style="background:color-mix(in srgb,var(--state-err) 40%,var(--card))"></i>
+        </div>
+        <div class="scrim"></div>
+        <div class="badge-spec">
+          <h4>Sidebar badge</h4>
+          <nav class="nav">
+            <button aria-current="page"><svg class="ico"><use href="#i-infra"/></svg>Infra<span class="count hot"><i class="g ring s-wait" style="width:7px;height:7px"></i>2</span></button>
+            <button><svg class="ico"><use href="#i-infra"/></svg>Infra<span class="count" style="color:var(--state-wait);font-weight:600">23.8 GB</span></button>
+          </nav>
+          <span class="muted">Stacks to act on; past 20 GB to free it shows the total, warm.</span>
+        </div>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+          <div class="modal-h">
+            <h3 id="mt">Remove 15 items</h3>
+            <p>This cannot be undone. Data in these volumes is lost.</p>
+          </div>
+          <div class="mlist">
+            <div class="mline grp"><span>atlas-old-sprint · orphaned</span><span class="mono">20 KB</span></div>
+            <div class="mline"><svg class="ico"><use href="#i-box"/></svg><span class="mono truncate">container atlas-old-sprint-redis-1</span><span class="sz">—</span></div>
+            <div class="mline"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">volume atlas-old-sprint_redis</span><span class="sz">20 KB</span></div>
+            <div class="mline grp"><span>Unused images · 9</span><span class="mono">2.1 GB</span></div>
+            <div class="mline"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">atlas_django:py314, atlas_django:latest</span><span class="sz">1.5 GB</span></div>
+            <div class="mline"><svg class="ico"><use href="#i-layers"/></svg><span class="mono truncate">postgres:17-alpine, python:3.12-slim, debian:trixie, +4</span><span class="sz">662 MB</span></div>
+            <div class="mline grp"><span>Loose volumes · 4</span><span class="mono">345 MB</span></div>
+            <div class="mline"><svg class="ico"><use href="#i-db"/></svg><span class="mono truncate">harbor_pg, harbor_pos_pg, harbor_pos_redis, notes_edge_runtime</span><span class="sz">345 MB</span></div>
+            <div class="mline kept"><svg class="ico" style="color:var(--green)"><use href="#i-shield"/></svg><span class="mono truncate">harbor_redis</span><span style="font-size:12px;color:var(--green)">protected, kept</span></div>
+          </div>
+          <div class="mtotal"><span>Frees in total</span><span class="led">2<span class="dp">.</span>4&nbsp;GB</span></div>
+          <div class="modal-f">
+            <button class="btn">Cancel</button>
+            <button class="btn danger">Remove · frees 2.4 GB</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+// Selection: blocks, tray rows and quick chips share one set; the tray sums it live.
+const SIZES = { orphan: 0.00002, images: 2.1, volumes: 0.345 }
+const COUNTS = { orphan: 2, images: 9, volumes: 4 }
+const DISK = 6.0
+const sel = new Set(['orphan', 'images', 'volumes'])
+function render () {
+  let gb = 0, n = 0
+  for (const k of sel) { gb += SIZES[k]; n += COUNTS[k] }
+  document.querySelectorAll('[data-key]').forEach(el => {
+    const on = sel.has(el.dataset.key)
+    if (el.classList.contains('blk')) el.classList.toggle('sel', on)
+    if (el.classList.contains('chip')) el.classList.toggle('on', on)
+    if (el.classList.contains('item')) el.style.display = on ? '' : 'none'
+  })
+  let i = 0
+  document.querySelectorAll('.item').forEach(el => { if (el.style.display !== 'none') el.querySelector('.n').textContent = ++i })
+  document.getElementById('trayN').textContent = sel.size
+  const mb = gb < 1
+  document.getElementById('trayLed').innerHTML = n === 0 ? '0' : mb ? String(gb * 1000 < 1 ? 20 : Math.round(gb * 1000)) : gb.toFixed(1).replace('.', '<span class="dp">.</span>')
+  document.getElementById('trayUnit').textContent = (n === 0 ? 'GB' : mb ? (gb * 1000 < 1 ? 'KB' : 'MB') : 'GB') + ' will be freed'
+  document.getElementById('trayCount').textContent = n === 0 ? 'Pick red blocks on the map' : `${n} items selected`
+  const pct = Math.round(gb / DISK * 100)
+  document.getElementById('trayPct').textContent = pct + '%'
+  document.querySelector('#trayBar i').style.width = pct + '%'
+  const btn = document.getElementById('trayBtn')
+  btn.textContent = n ? `Remove ${n} items…` : 'Nothing selected'
+  btn.disabled = n === 0
+}
+document.querySelectorAll('.blk.pick, .chip[data-key]').forEach(el => el.addEventListener('click', () => {
+  const k = el.dataset.key; sel.has(k) ? sel.delete(k) : sel.add(k); render()
+}))
+document.querySelectorAll('.item .x').forEach(b => b.addEventListener('click', () => { sel.delete(b.closest('.item').dataset.key); render() }))
+document.querySelector('.tray-top .btn').addEventListener('click', () => { sel.clear(); render() })
+render()
+</script>
+</body>
+</html>

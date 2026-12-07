@@ -25,6 +25,8 @@ import { LoginManager } from './login-manager.js'
 import { GeneralSessions } from './general-sessions.js'
 import { liveframeRoutes } from './liveframe-routes.js'
 import { kiokuRoutes } from './kioku-routes.js'
+import { infraRoutes } from './infra-routes.js'
+import { Infra } from './docker-infra.js'
 import { voiceRoutes } from './voice-routes.js'
 import { Voice } from './voice.js'
 import { ModuleHost, type LoadedModule } from './module-host.js'
@@ -164,6 +166,14 @@ export function createForgeServer(options: ServerOptions) {
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
 
   app.route('/api/liveframe', liveframeRoutes())
+  // The Docker socket belongs to this machine, so a server reachable from others does not expose it
+  if (localOnly) {
+    app.route('/api/infra', infraRoutes(new Infra({
+      settingsFile: join(dataDir, 'infra.json'),
+      sessions: () => cwReader.getSpaces(),
+      projects: () => cwReader.getProjects(),
+    })))
+  }
   app.route('/api/voice', voiceRoutes(new Voice({ modelPath: process.env.FORGE_WHISPER_MODEL || join(dataDir, 'models', 'ggml-small.bin') })))
   const kioku = new Kioku({ projects: () => cwReader.getProjects(), pluginInstalls: () => installsOf(cwReader, 'kioku') })
   app.route('/api/kioku', kiokuRoutes(kioku, {
