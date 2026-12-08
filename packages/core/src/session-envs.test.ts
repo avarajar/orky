@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SessionEnvs, dbName, resolveVars, templateName, checkConfig, DEFAULT_VARS } from './session-envs.js'
+import { SessionEnvs, dbName, resolveVars, templateName, checkConfig, DEFAULT_VARS, envNames, suggestVars, composeWithPostgres } from './session-envs.js'
 import { demux, type DockerRequest } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
 
@@ -162,5 +162,95 @@ describe('demux', () => {
     const f = (k: number, t: string) => { const b = Buffer.from(t); const h = Buffer.alloc(8); h[0] = k; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]) }
     expect(demux(Buffer.concat([f(1, 'a'), f(2, 'oops'), f(1, 'b')]))).toEqual({ stdout: 'ab', stderr: 'oops' })
     expect(demux(Buffer.from('plain text'))).toEqual({ stdout: 'plain text', stderr: '' })
+  })
+})
+
+
+describe('reading a project for its variables and its Postgres', () => {
+  it('reads only names from env files', () => {
+    expect(envNames('# c\nexport DATABASE_URL=postgres://x\nDEBUG=1\nlower=no\nDEBUG=2\n')).toEqual(['DATABASE_URL', 'DEBUG'])
+  })
+
+  it('maps the names an app uses to pieces', () => {
+    expect(suggestVars(['DATABASE_URL', 'REDIS_URL', 'SECRET_KEY'], { redis: true })).toEqual({ DATABASE_URL: DEFAULT_VARS.DATABASE_URL, REDIS_URL: DEFAULT_VARS.REDIS_URL })
+    expect(suggestVars(['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_PORT'], { redis: false })).toEqual({ DB_HOST: 'localhost', DB_NAME: '{db}', DB_USER: '{pg.user}', DB_PASSWORD: '{pg.password}', DB_PORT: '{pg.port}' })
+    expect(suggestVars(['CELERY_BROKER_URL'], { redis: false })).toEqual({ DATABASE_URL: DEFAULT_VARS.DATABASE_URL })
+    expect(suggestVars([], { redis: true })).toEqual(DEFAULT_VARS)
+  })
+
+  it('finds a compose file with a Postgres service and names the service', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'compose-'))
+    writeFileSync(join(dir, 'docker-compose.local.yaml'), 'services:\n  db:\n    image: docker.io/postgres:16-alpine\n  redis:\n    image: redis:7\n')
+    expect(composeWithPostgres(dir)).toEqual({ file: 'docker-compose.local.yaml', service: 'db' })
+    rmSync(dir, { recursive: true, force: true })
+    expect(composeWithPostgres(dir)).toBeNull()
+  })
+})
+
+describe('turning a project on in one click', () => {
+  let dir: string
+  let repo: string
+  let docker: ReturnType<typeof fakeDocker>
+  let envs: SessionEnvs
+  let now = Date.parse('2026-12-01T00:00:00Z')
+  const started: string[] = []
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'envs-'))
+    repo = mkdtempSync(join(tmpdir(), 'repo-'))
+    writeFileSync(join(repo, '.env.example'), 'DB_NAME=x\nDB_USER=x\nDB_PASSWORD=x\nREDIS_URL=x\n')
+    docker = fakeDocker()
+    const call = async (req: DockerRequest) => {
+      const m = req.path.match(/^\/containers\/([^/]+)\/start$/)
+      if (m) { started.push(m[1]); return null }
+      return docker.call(req)
+    }
+    const stopped = { stacks: [
+      { project: 'app', containers: [{ id: '1', name: 'app_pg', image: 'postgres:16', state: 'running' }, { id: '2', name: 'app_redis', image: 'redis:6-alpine', state: 'running' }] },
+      { project: 'shop', containers: [{ id: '9', name: 'shop_pg', image: 'postgres:15', state: 'exited' }, { id: '8', name: 'shop_redis', image: 'redis:7', state: 'exited' }] },
+    ] } as unknown as InfraReport
+    envs = new SessionEnvs({
+      dataDir: dir, call: () => call, report: async () => stopped, now: () => now,
+      projects: () => ({ app: { path: repo, account: 'w', type: 'app', registered: '' }, shop: { path: '/nowhere', account: 'w', type: 'app', registered: '' }, blog: { path: repo + '-none', account: 'w', type: 'app', registered: '' } }),
+    })
+  })
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); rmSync(repo, { recursive: true, force: true }) })
+
+  it('says what each project needs', async () => {
+    expect((await envs.overview()).map(p => [p.project, p.state])).toEqual([['app', 'ready'], ['shop', 'stopped'], ['blog', 'none']])
+  })
+
+  it('starts a project\'s stopped Postgres and Redis, and refuses a project without one', async () => {
+    expect(await envs.startPostgres('shop')).toEqual({ started: ['shop_pg', 'shop_redis'] })
+    expect(started).toEqual(['9', '8'])
+    await expect(envs.startPostgres('blog')).rejects.toThrow(/No stopped Postgres/)
+  })
+
+  it('turns on with the container\'s database, the repo\'s variable names and a fresh base copy', async () => {
+    const r = await envs.turnOn('app')
+    expect(r.copy).toEqual({ template: 'orky_tpl_app', size: 4096 })
+    expect(r.files).toEqual(['.env.example'])
+    expect(r.config).toMatchObject({ enabled: true, postgres: { source: 'app_dev' }, vars: { DB_NAME: '{db}', DB_USER: '{pg.user}', DB_PASSWORD: '{pg.password}', REDIS_URL: DEFAULT_VARS.REDIS_URL }, copiedAt: '2026-12-01T00:00:00.000Z' })
+    expect((await envs.overview())[0]).toMatchObject({ project: 'app', state: 'on' })
+  })
+
+  it('keeps the setup switched off when the copy cannot be made yet', async () => {
+    docker.connections.app_dev = 1
+    const r = await envs.turnOn('app')
+    expect(r.copy).toBeNull()
+    expect(r.error).toMatch(/1 connection/)
+    expect(r.config.enabled).toBe(false)
+  })
+
+  it('makes an old base copy again, and leaves a recent one', async () => {
+    await envs.turnOn('app')
+    now += 2 * 86_400_000
+    expect(await envs.refreshStale()).toEqual([])
+    now += 6 * 86_400_000
+    expect(await envs.refreshStale()).toEqual([{ project: 'app', refreshed: true }])
+    expect(JSON.parse(readFileSync(join(dir, 'session-envs.json'), 'utf8')).app.copiedAt).toBe(new Date(now).toISOString())
+    docker.connections.app_dev = 2
+    now += 8 * 86_400_000
+    expect((await envs.refreshStale())[0]).toMatchObject({ project: 'app', refreshed: false })
   })
 })

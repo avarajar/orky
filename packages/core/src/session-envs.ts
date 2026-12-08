@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { CWProject } from './cw-types.js'
 import { dockerExec, type DockerCall } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
 
@@ -14,7 +15,12 @@ export interface EnvConfig {
   redis?: RedisTarget
   // name → template with {pg.user} {pg.password} {pg.port} {db} {redis.port} {redis.index}
   vars: Record<string, string>
+  // when the base copy was last made, and how many days it may age before it is made again on its own
+  copiedAt?: string
+  refreshDays?: number
 }
+
+export const DEFAULT_REFRESH_DAYS = 7
 
 export interface SessionEnv {
   project: string
@@ -98,17 +104,107 @@ export function checkConfig(input: unknown): { config?: EnvConfig; error?: strin
       ...(pg ? { postgres: { container: pg.container as string, user: pg.user as string, port: pg.port as number, source: pg.source as string } } : {}),
       ...(rd ? { redis: { container: rd.container as string, port: rd.port as number } } : {}),
       vars: vars as Record<string, string>,
+      ...(typeof c.copiedAt === 'string' && !Number.isNaN(Date.parse(c.copiedAt)) ? { copiedAt: c.copiedAt } : {}),
+      ...(typeof c.refreshDays === 'number' && c.refreshDays >= 0 && c.refreshDays <= 365 ? { refreshDays: c.refreshDays } : {}),
     },
   }
 }
 
+// The variables a project's own .env files name, read for their names only (values are never kept), mapped to pieces
+const ENV_FILES = ['.env.example', '.env.sample', '.env.template', '.env.local.example', '.env.dist', '.env']
+const PIECE_FOR: Array<[RegExp, string]> = [
+  [/^(DATABASE_URL|DB_URL|POSTGRES_URL|POSTGRESQL_URL|PG_URL)$/, 'postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}'],
+  [/^(DB_NAME|DATABASE_NAME|POSTGRES_DB|PGDATABASE|DB_DATABASE)$/, '{db}'],
+  [/^(DB_USER|DB_USERNAME|DATABASE_USER|POSTGRES_USER|PGUSER)$/, '{pg.user}'],
+  [/^(DB_PASSWORD|DB_PASS|DATABASE_PASSWORD|POSTGRES_PASSWORD|PGPASSWORD)$/, '{pg.password}'],
+  [/^(DB_PORT|DATABASE_PORT|POSTGRES_PORT|PGPORT)$/, '{pg.port}'],
+  [/^(DB_HOST|DATABASE_HOST|POSTGRES_HOST|PGHOST)$/, 'localhost'],
+  [/^(REDIS_URL|CACHE_URL|CELERY_BROKER_URL|CELERY_RESULT_BACKEND|BROKER_URL|RQ_REDIS_URL)$/, 'redis://localhost:{redis.port}/{redis.index}'],
+  [/^(REDIS_DB|REDIS_DATABASE)$/, '{redis.index}'],
+  [/^(REDIS_PORT)$/, '{redis.port}'],
+  [/^(REDIS_HOST)$/, 'localhost'],
+]
+
+export function envNames(text: string): string[] {
+  const names: string[] = []
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=/)
+    if (m && !names.includes(m[1])) names.push(m[1])
+  }
+  return names
+}
+
+export function suggestVars(names: string[], has: { redis: boolean }): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of names) {
+    const hit = PIECE_FOR.find(([re]) => re.test(name))
+    if (!hit) continue
+    if (!has.redis && hit[1].includes('{redis')) continue
+    out[name] = hit[1]
+  }
+  if (Object.keys(out).some(k => !k.startsWith('REDIS') && !/BROKER|CACHE|CELERY|RQ_/.test(k))) return out
+  // nothing the app names for Postgres: the common DATABASE_URL, plus REDIS_URL when there is a Redis
+  return { DATABASE_URL: DEFAULT_VARS.DATABASE_URL, ...(has.redis ? { REDIS_URL: DEFAULT_VARS.REDIS_URL } : {}), ...out }
+}
+
+export function readEnvNames(projectPath: string): { names: string[]; files: string[] } {
+  const names: string[] = []
+  const files: string[] = []
+  for (const f of ENV_FILES) {
+    try {
+      const text = readFileSync(join(projectPath, f), 'utf8')
+      files.push(f)
+      for (const n of envNames(text)) if (!names.includes(n)) names.push(n)
+    } catch { /* missing */ }
+  }
+  return { names, files }
+}
+
+const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml', 'docker-compose.local.yml', 'docker-compose.local.yaml', 'docker-compose.dev.yml', 'docker-compose.dev.yaml']
+
+// The first compose file of the project that runs a Postgres image, and the service's name when it can be read
+export function composeWithPostgres(projectPath: string): { file: string; service: string | null } | null {
+  for (const f of COMPOSE_FILES) {
+    let text: string
+    try { text = readFileSync(join(projectPath, f), 'utf8') } catch { continue }
+    const lines = text.split('\n')
+    const at = lines.findIndex(l => /^\s*image:\s*["']?[\w./-]*(postgres|postgis)[\w.:-]*/i.test(l))
+    if (at < 0) continue
+    let service: string | null = null
+    const indent = (l: string) => l.length - l.trimStart().length
+    const imgIndent = indent(lines[at])
+    for (let i = at - 1; i >= 0; i--) {
+      const l = lines[i]
+      if (l.trim() && indent(l) < imgIndent && /^\s*[\w.-]+:\s*$/.test(l)) { service = l.trim().replace(/:$/, ''); break }
+    }
+    return { file: f, service }
+  }
+  return null
+}
+
+export type ProjectEnvState = 'on' | 'off' | 'ready' | 'stopped' | 'compose' | 'none'
+export interface ProjectEnvStatus {
+  project: string
+  state: ProjectEnvState
+  // the Postgres container found in the project's stacks, running or not
+  postgres: { container: string; running: boolean } | null
+  // a compose file with a Postgres service nothing has started yet
+  compose: { file: string; service: string | null } | null
+}
+
 const sql = (s: string) => `"${s}"`
+
+const ORDER: Record<ProjectEnvState, number> = { on: 0, off: 1, ready: 2, stopped: 3, compose: 4, none: 5 }
 
 export interface SessionEnvsOptions {
   dataDir: string
   call: () => DockerCall | null
   report: () => Promise<InfraReport | null>
+  projects?: () => Record<string, CWProject>
+  now?: () => number
 }
+
+const isPostgresImage = (image: string) => /postgres|postgis/i.test(image)
 
 export class SessionEnvs {
   private readonly configFile: string
@@ -198,7 +294,75 @@ export class SessionEnvs {
     await this.psql(pg, `drop database if exists ${sql(tpl)} with (force)`)
     await this.psql(pg, `create database ${sql(tpl)} template ${sql(pg.source)}`)
     const size = Number(await this.psql(pg, `select pg_database_size('${tpl}')`))
+    this.saveConfig(project, { ...this.configs()[project], copiedAt: new Date((this.opts.now ?? Date.now)()).toISOString() })
     return { template: tpl, size }
+  }
+
+  // Every CW project and whether it can get session environments, and what is missing when it cannot
+  async overview(): Promise<ProjectEnvStatus[]> {
+    const report = await this.opts.report()
+    const configs = this.configs()
+    const projects = this.opts.projects?.() ?? {}
+    return Object.entries(projects).map(([project, p]) => {
+      const pg = report?.stacks.filter(s => s.project === project).flatMap(s => s.containers).filter(c => isPostgresImage(c.image))
+        .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running'))[0]
+      const postgres = pg ? { container: pg.name, running: pg.state === 'running' } : null
+      const compose = postgres ? null : (p?.path ? composeWithPostgres(p.path) : null)
+      const cfg = configs[project]
+      const state: ProjectEnvState = cfg ? (cfg.enabled ? 'on' : 'off') : postgres?.running ? 'ready' : postgres ? 'stopped' : compose ? 'compose' : 'none'
+      return { project, state, postgres, compose }
+    }).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.project.localeCompare(b.project))
+  }
+
+  // Starts a project's stopped Postgres container (and its Redis), only ones the project's stacks hold
+  async startPostgres(project: string): Promise<{ started: string[] }> {
+    const report = await this.opts.report()
+    const containers = report?.stacks.filter(s => s.project === project).flatMap(s => s.containers) ?? []
+    const targets = containers.filter(c => c.state !== 'running' && (isPostgresImage(c.image) || /redis|valkey/i.test(c.image)))
+    if (!targets.some(c => isPostgresImage(c.image))) throw new SessionEnvError(`No stopped Postgres in ${project}'s stacks`, 404)
+    for (const c of targets) await this.docker()({ method: 'POST', path: `/containers/${encodeURIComponent(c.id)}/start` })
+    return { started: targets.map(c => c.name) }
+  }
+
+  // One click: detect, pick the container's own database, name the variables the repo uses, make the base copy, switch on
+  async turnOn(project: string): Promise<{ config: EnvConfig; copy: { template: string; size: number } | null; error?: string; files: string[] }> {
+    const found = await this.detect(project)
+    if (!found.postgres) throw new SessionEnvError(`${project} has no running Postgres in Docker`, 409)
+    const source = found.postgres.defaultDb ?? found.postgres.databases[0]
+    if (!source) throw new SessionEnvError(`${found.postgres.container} has no database to copy yet`, 409)
+    const path = this.opts.projects?.()[project]?.path
+    const { names, files } = path ? readEnvNames(path) : { names: [], files: [] }
+    const existing = this.configs()[project]
+    const config = this.saveConfig(project, {
+      enabled: false,
+      postgres: { container: found.postgres.container, user: found.postgres.user, port: found.postgres.port, source },
+      ...(found.redis ? { redis: found.redis } : {}),
+      vars: existing?.vars ?? suggestVars(names, { redis: !!found.redis }),
+      ...(existing?.refreshDays !== undefined ? { refreshDays: existing.refreshDays } : {}),
+    })
+    try {
+      const copy = await this.createTemplate(project)
+      return { config: this.saveConfig(project, { ...this.configs()[project], enabled: true }), copy, files }
+    } catch (err) {
+      // the setup stays, switched off, so the person can make the copy once nothing uses the database
+      return { config, copy: null, error: err instanceof Error ? err.message : String(err), files }
+    }
+  }
+
+  // Makes again each switched-on project's base copy older than its refreshDays, skipping any whose source is in use
+  async refreshStale(): Promise<Array<{ project: string; refreshed: boolean; reason?: string }>> {
+    const now = (this.opts.now ?? Date.now)()
+    const out: Array<{ project: string; refreshed: boolean; reason?: string }> = []
+    for (const [project, cfg] of Object.entries(this.configs())) {
+      if (!cfg.enabled || !cfg.postgres) continue
+      const days = cfg.refreshDays ?? DEFAULT_REFRESH_DAYS
+      if (days === 0) continue
+      const age = cfg.copiedAt ? now - Date.parse(cfg.copiedAt) : Infinity
+      if (age < days * 86_400_000) continue
+      try { await this.createTemplate(project); out.push({ project, refreshed: true }) }
+      catch (err) { out.push({ project, refreshed: false, reason: err instanceof Error ? err.message : String(err) }) }
+    }
+    return out
   }
 
   async templateInfo(project: string): Promise<{ template: string; exists: boolean; size: number | null }> {

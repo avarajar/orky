@@ -68,8 +68,10 @@ export function infraRoutes(infra: Infra, envs?: SessionEnvs): Hono {
         template: await envs.templateInfo(p).catch(() => null),
         sizes: await envs.sizes(p).catch(() => ({})),
       })))
-      return c.json({ projects, sessions })
+      return c.json({ projects, sessions, overview: await envs.overview().catch(() => []) })
     })
+    app.post('/envs/:project/turn-on', async (c) => c.json(await envs.turnOn(project(c.req.param('project')))))
+    app.post('/envs/:project/start-postgres', async (c) => c.json(await envs.startPostgres(project(c.req.param('project')))))
     app.post('/envs/:project/detect', async (c) => c.json(await envs.detect(project(c.req.param('project')))))
     app.put('/envs/:project', async (c) => c.json(envs.saveConfig(project(c.req.param('project')), await c.req.json().catch(() => null))))
     app.post('/envs/:project/template', async (c) => c.json(await envs.createTemplate(project(c.req.param('project')))))
