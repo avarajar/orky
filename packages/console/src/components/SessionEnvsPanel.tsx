@@ -112,24 +112,29 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
       .catch(err => setError(errorText(err)))
   }, [project])
 
-  const redis = useRedis ? found?.redis ?? null : null
+  // a stopped Postgres is not detected; a configured project then shows its saved setup, and Orky starts it when needed
+  const saved = !found?.postgres && existing?.postgres ? existing.postgres : null
+  const pg = found?.postgres ?? (saved ? { ...saved, databases: [saved.source], defaultDb: saved.source } : null)
+  const redisTarget = found?.redis ?? (saved ? existing?.redis ?? null : null)
+  const redis = useRedis ? redisTarget : null
   const values: Record<string, string | number | null> = {
     db: sampleDb(project),
-    'pg.user': found?.postgres?.user ?? null,
-    'pg.password': found?.postgres ? 'hidden' : null,
-    'pg.port': found?.postgres?.port ?? null,
+    'pg.user': pg?.user ?? null,
+    'pg.password': pg ? 'hidden' : null,
+    'pg.port': pg?.port ?? null,
     'redis.index': redis ? 1 : null,
     'redis.port': redis?.port ?? null,
   }
   const parsed = rowsToVars(rows)
 
   const save = async () => {
-    if (!found?.postgres || parsed.error) return
+    if (!pg || parsed.error) return
     setSaving(true)
     try {
       await requestJson('PUT', `/api/infra/envs/${encodeURIComponent(project)}`, {
         enabled: existing?.enabled ?? true,
-        postgres: { container: found.postgres.container, user: found.postgres.user, port: found.postgres.port, source },
+        postgres: { container: pg.container, user: pg.user, port: pg.port, source },
+        ...(existing?.copiedAt ? { copiedAt: existing.copiedAt } : {}),
         ...(redis ? { redis } : {}),
         vars: parsed.vars,
       })
@@ -143,24 +148,25 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
     <div class="flex flex-col" style={{ gap: '14px', padding: '14px 16px', borderRadius: 'var(--r-md)', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>
       {!found && !error && <span style={muted}>Looking for {project}'s Postgres and Redis…</span>}
       {error && <span style={{ fontSize: '12.5px', color: 'var(--state-err)' }}>{error}</span>}
-      {found && !found.postgres && <span style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>No running Postgres in {project}'s stacks. Start it (for example <code>docker compose up -d postgres redis</code>) and try again.</span>}
-      {found?.postgres && (
+      {found && !pg && <span style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>No Postgres running in {project}'s stacks. Use Turn on in the list below; it starts the Postgres for you.</span>}
+      {saved && <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>The Postgres is stopped, so this shows the saved setup. Orky starts it on its own when the copy or a session needs it.</span>}
+      {pg && (
         <>
           <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px 14px' }}>
             <div class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Postgres</span>
-              <span class="mono" style={{ fontSize: '12.5px' }}>{found.postgres.container} · {found.postgres.user} · port {found.postgres.port}</span>
+              <span class="mono" style={{ fontSize: '12.5px' }}>{pg.container} · {pg.user} · port {pg.port}</span>
             </div>
             <label class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Copy which database for sessions</span>
               <select value={source} onChange={(e) => setSource((e.target as HTMLSelectElement).value)} style={input}>
-                {found.postgres.databases.map(d => <option key={d} value={d}>{d}</option>)}
+                {pg.databases.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
             </label>
             <div class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Redis</span>
-              {found.redis
-                ? <label class="flex items-center" style={{ gap: '8px', fontSize: '12.5px' }}><input type="checkbox" checked={useRedis} onChange={() => setUseRedis(!useRedis)} /> <span class="mono">{found.redis.container} · port {found.redis.port}</span>, an index per session</label>
+              {redisTarget
+                ? <label class="flex items-center" style={{ gap: '8px', fontSize: '12.5px' }}><input type="checkbox" checked={useRedis} onChange={() => setUseRedis(!useRedis)} /> <span class="mono">{redisTarget.container} · port {redisTarget.port}</span>, an index per session</label>
                 : <span style={muted}>none running</span>}
             </div>
           </div>
@@ -175,7 +181,7 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
           </div>
         </>
       )}
-      {(!found?.postgres) && <div class="flex justify-end"><ActionButton size="sm" label="Close" variant="secondary" onClick={onCancel} /></div>}
+      {found && !pg && <div class="flex justify-end"><ActionButton size="sm" label="Close" variant="secondary" onClick={onCancel} /></div>}
     </div>
   )
 }
@@ -227,7 +233,7 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
     try {
       const r = await postJson<{ template: string; size: number }>(`/api/infra/envs/${encodeURIComponent(project)}/template`, {})
       showToast(`Base copy ready · ${formatBytes(r.size)}`, 'success')
-      await load()
+      await Promise.all([load(), loadInfra(true)])
     } catch (err) { showToast(errorText(err), 'error') }
     setBusy(null)
   }
@@ -276,6 +282,7 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
                   <span style={muted}>made {daysAgo(p.config.copiedAt)}{(p.config.refreshDays ?? 7) > 0 ? ` · remade every ${p.config.refreshDays ?? 7} days when nothing uses ${pg.source}` : ''}</span>
                 )}
                 {p.config.redis && <span style={muted}>· Redis <span class="mono">{p.config.redis.container}</span></span>}
+                {overview.find(o => o.project === p.project)?.running === false && <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>· Postgres stopped, starts on its own when the copy or a session needs it</span>}
               </div>
                 <ActionButton size="sm" label={p.template?.exists ? 'Refresh copy' : 'Make base copy'} variant={p.template?.exists ? 'secondary' : 'primary'} loading={busy === p.project} onClick={() => makeTemplate(p.project)} />
               </div>

@@ -205,11 +205,12 @@ describe('turning a project on in one click', () => {
       const m = req.path.match(/^\/containers\/([^/]+)\/start$/)
       if (m) {
         started.push(m[1])
-        for (const st of stopped.stacks) for (const c of st.containers) if (c.id === m[1]) c.state = 'running'
+        for (const st of stopped.stacks) for (const c of st.containers) if (c.id === m[1] || c.name === m[1]) c.state = 'running'
         return null
       }
-      if (req.path === '/containers/shop_pg/json') return { Config: { Env: ['POSTGRES_USER=shop', 'POSTGRES_PASSWORD=x', 'POSTGRES_DB=app_dev'] }, State: { Running: true }, NetworkSettings: { Ports: { '5432/tcp': [{ HostPort: '5433' }] } } }
-      if (req.path === '/containers/shop_redis/json') return { Config: { Env: [] }, State: { Running: true }, NetworkSettings: { Ports: { '6379/tcp': [{ HostPort: '6380' }] } } }
+      const shopRunning = (n: string) => stopped.stacks.flatMap(st => st.containers).some(c => c.name === n && c.state === 'running')
+      if (req.path === '/containers/shop_pg/json') return { Config: { Env: ['POSTGRES_USER=shop', 'POSTGRES_PASSWORD=x', 'POSTGRES_DB=app_dev'] }, State: { Running: shopRunning('shop_pg') }, NetworkSettings: { Ports: { '5432/tcp': [{ HostPort: '5433' }] } } }
+      if (req.path === '/containers/shop_redis/json') return { Config: { Env: [] }, State: { Running: shopRunning('shop_redis') }, NetworkSettings: { Ports: { '6379/tcp': [{ HostPort: '6380' }] } } }
       return docker.call(req)
     }
     const stopped: { stacks: Array<{ project: string; containers: Array<{ id: string; name: string; image: string; state: string }> }> } = { stacks: [
@@ -241,6 +242,14 @@ describe('turning a project on in one click', () => {
     expect(started).toEqual(['9', '8'])
     expect(r.copy).toEqual({ template: 'orky_tpl_shop', size: 4096 })
     expect(r.config).toMatchObject({ enabled: true, postgres: { container: 'shop_pg', port: 5433 } })
+  })
+
+  it('starts a configured project\'s stopped Postgres when the copy or a session needs it', async () => {
+    envs.saveConfig('shop', { enabled: true, postgres: { container: 'shop_pg', user: 'shop', port: 5433, source: 'app_dev' }, redis: { container: 'shop_redis', port: 6380 }, vars: DEFAULT_VARS })
+    started.length = 0
+    expect(await envs.createTemplate('shop')).toEqual({ template: 'orky_tpl_shop', size: 4096 })
+    expect(started).toEqual(['shop_pg', 'shop_redis'])
+    expect((await envs.overview()).find(o => o.project === 'shop')).toMatchObject({ state: 'on', running: true })
   })
 
   it('starts a compose Postgres nothing has started, with its Redis', async () => {
