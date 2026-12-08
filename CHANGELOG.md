@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Session environments: a set-up project whose Postgres is stopped no longer gets stuck. Its Postgres and Redis start on their own when the base copy is made or a session starts, Settings shows the saved setup with the variable lists instead of asking to run `docker compose up`, and the card says the Postgres is stopped and starts when needed.
+
 ## 0.1.56 (2026-12-08)
 
 ### Changed

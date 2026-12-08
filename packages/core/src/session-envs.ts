@@ -208,6 +208,8 @@ export type ProjectEnvState = 'on' | 'off' | 'ready' | 'stopped' | 'compose' | '
 export interface ProjectEnvStatus {
   project: string
   state: ProjectEnvState
+  // for a configured project: whether its saved Postgres container runs right now
+  running?: boolean
   // the Postgres container found in the project's stacks, running or not
   postgres: { container: string; running: boolean } | null
   // a compose file with a Postgres service nothing has started yet
@@ -312,6 +314,7 @@ export class SessionEnvs {
   async createTemplate(project: string): Promise<{ template: string; size: number }> {
     const cfg = this.configs()[project]
     if (!cfg?.postgres) throw new SessionEnvError('Set up Postgres for this project first')
+    await this.ensurePostgres(project)
     const tpl = templateName(project)
     const pg = cfg.postgres
     const busy = await this.psql(pg, `select count(*) from pg_stat_activity where datname = '${pg.source}' and pid <> pg_backend_pid()`)
@@ -325,7 +328,8 @@ export class SessionEnvs {
 
   // Every CW project and whether it can get session environments, and what is missing when it cannot
   async overview(): Promise<ProjectEnvStatus[]> {
-    const report = await this.opts.report()
+    // read fresh: a Postgres started a moment ago must not show as stopped
+    const report = await this.opts.report(true)
     const configs = this.configs()
     const projects = this.opts.projects?.() ?? {}
     return Object.entries(projects).map(([project, p]) => {
@@ -335,7 +339,8 @@ export class SessionEnvs {
       const compose = postgres ? null : (p?.path ? composeWithPostgres(p.path) : null)
       const cfg = configs[project]
       const state: ProjectEnvState = cfg ? (cfg.enabled ? 'on' : 'off') : postgres?.running ? 'ready' : postgres ? 'stopped' : compose ? 'compose' : 'none'
-      return { project, state, postgres, compose }
+      const running = cfg?.postgres ? report?.stacks.flatMap(s => s.containers).some(c => c.name === cfg.postgres!.container && c.state === 'running') ?? false : undefined
+      return { project, state, postgres, compose, ...(running !== undefined ? { running } : {}) }
     }).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.project.localeCompare(b.project))
   }
 
@@ -360,6 +365,31 @@ export class SessionEnvs {
   }
 
   // Waits until the project's Postgres runs and takes connections
+  // A configured project's own Postgres (and Redis) are started when stopped, then waited for: a copy or a session needs them
+  async ensurePostgres(project: string): Promise<{ started: string[] }> {
+    const cfg = this.configs()[project]
+    if (!cfg?.postgres) return { started: [] }
+    const names = [cfg.postgres.container, ...(cfg.redis ? [cfg.redis.container] : [])]
+    const started: string[] = []
+    for (const name of names) {
+      const running = await this.inspect(name).then(i => i.running, () => null)
+      if (running === false) { await this.docker()({ method: 'POST', path: `/containers/${encodeURIComponent(name)}/start` }); started.push(name) }
+      else if (running === null && name === cfg.postgres.container) throw new SessionEnvError(`${name} no longer exists: press Turn on again in Infra`, 404)
+    }
+    if (started.includes(cfg.postgres.container)) await this.waitForContainer(cfg.postgres.container, project)
+    return { started }
+  }
+
+  private async waitForContainer(name: string, project: string): Promise<void> {
+    const until = (this.opts.now ?? Date.now)() + (this.opts.waitMs ?? 60_000)
+    while ((this.opts.now ?? Date.now)() < until) {
+      const r = await dockerExec(this.docker(), name, ['pg_isready', '-q']).catch(() => ({ code: -1 }))
+      if (r.code === 0) return
+      await new Promise(res => setTimeout(res, 1000))
+    }
+    throw new SessionEnvError(`${project}'s Postgres is not ready yet`, 504)
+  }
+
   private async waitForPostgres(project: string): Promise<void> {
     const until = (this.opts.now ?? Date.now)() + (this.opts.waitMs ?? 60_000)
     let last = 'it did not start'
@@ -452,6 +482,7 @@ export class SessionEnvs {
     if (!cfg?.enabled) return null
     const existing = this.sessions().find(s => s.project === project && s.sessionDir === sessionDir)
     if (existing) return existing
+    await this.ensurePostgres(project)
     const values: Record<string, string | number | null> = { db: null, 'redis.index': null }
     let db: string | null = null
     let redisIndex: number | null = null
