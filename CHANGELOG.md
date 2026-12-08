@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Session environments set themselves up. The Infra page lists every CW project with what it needs:
+  - **Turn on:** for a project whose Postgres runs in Docker. One click picks the database the container declares, names the variables from the project's `.env.example` or `.env` (names only, never values), makes the base copy and switches it on.
+  - **Start Postgres:** for one whose container is stopped.
+  - **The `docker compose … up -d` command to copy:** for one whose compose file has a Postgres nothing started.
+  - **Listed as having nothing to copy:** projects without a Postgres in Docker.
+
+  A base copy older than 7 days is made again on its own, hourly, whenever nothing is connected to the source database, so sessions do not clone stale data. Set up by hand stays for anything the guess gets wrong.
+
 ## 0.1.54 (2026-12-07)
 
 ### Changed

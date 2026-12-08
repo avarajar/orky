@@ -153,7 +153,14 @@ export function createForgeServer(options: ServerOptions) {
     dataDir,
     call: () => infra.docker(),
     report: async () => (await infra.status()).report,
+    projects: () => cwReader.getProjects(),
   }) : null
+  // a base copy older than its project's refreshDays is made again, hourly, whenever nothing uses the source
+  if (sessionEnvs) {
+    const refresh = () => { sessionEnvs.refreshStale().catch(() => {}) }
+    setTimeout(refresh, 120_000).unref?.()
+    setInterval(refresh, 3_600_000).unref?.()
+  }
 
   app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), killSession: (key) => ptyManager.kill(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))

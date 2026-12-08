@@ -1,14 +1,17 @@
 import { type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ActionButton, Modal, ToggleSwitch, showToast } from '@forge-dev/ui'
-import type { CWSession, Detected, EnvConfig, InfraReport } from '@forge-dev/core'
-import { errorText, postJson, requestJson } from '../config/api.js'
+import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus } from '@forge-dev/core'
+import { copyText, errorText, postJson, requestJson } from '../config/api.js'
+import { loadInfra } from '../hooks/useInfra.js'
 import { pageCard as card, projectHue, soft } from '../config/types.js'
 import { VAR_PIECES, formatBytes, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
 
 interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean; size: number | null } | null; sizes: Record<string, number> }
 interface EnvSession { project: string; sessionDir: string; db: string | null; redisIndex: number | null; created: string; vars: string[] }
-interface EnvsAnswer { projects: EnvProject[]; sessions: EnvSession[] }
+interface EnvsAnswer { projects: EnvProject[]; sessions: EnvSession[]; overview?: ProjectEnvStatus[] }
+
+const daysAgo = (iso: string) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` }
 
 const muted = { fontSize: '12px', color: 'var(--ink-3)' }
 const label = { fontSize: '11.5px', fontWeight: 500, color: 'var(--ink-3)' }
@@ -164,11 +167,37 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
   useEffect(() => { void load() }, [])
 
   if (!data) return null
-  const configured = new Set(data.projects.map(p => p.project))
-  // projects running a Postgres that have no setup yet
-  const candidates = [...new Set(report.stacks
-    .filter(s => s.project && !configured.has(s.project) && s.containers.some(c => c.state === 'running' && /postgres/i.test(c.image)))
-    .map(s => s.project!))]
+  void report
+  const overview = data.overview ?? []
+  const ready = overview.filter(o => o.state === 'ready')
+  const stopped = overview.filter(o => o.state === 'stopped')
+  const compose = overview.filter(o => o.state === 'compose')
+  const none = overview.filter(o => o.state === 'none')
+
+  // detect, copy and switch on in one go
+  const turnOn = async (project: string) => {
+    setBusy(project)
+    try {
+      const r = await postJson<{ config: EnvConfig; copy: { size: number } | null; error?: string; files: string[] }>(`/api/infra/envs/${encodeURIComponent(project)}/turn-on`, {})
+      const from = r.files.length ? `variables from ${r.files[0]}` : 'standard variables'
+      if (r.copy) showToast(`${project} is on · base copy ${formatBytes(r.copy.size)} · ${from}`, 'success')
+      else showToast(`${project} is set up but off: ${r.error ?? 'the base copy could not be made'}`, 'error')
+      await load()
+    } catch (err) { showToast(errorText(err), 'error') }
+    setBusy(null)
+  }
+
+  const startPostgres = async (project: string) => {
+    setBusy(project)
+    try {
+      const r = await postJson<{ started: string[] }>(`/api/infra/envs/${encodeURIComponent(project)}/start-postgres`, {})
+      showToast(`Started ${r.started.join(', ')}`, 'success')
+      await loadInfra(true)
+      await new Promise(res => setTimeout(res, 1500))
+      await load()
+    } catch (err) { showToast(errorText(err), 'error') }
+    setBusy(null)
+  }
 
   const status = (e: EnvSession) => {
     const s = sessions.find(x => x.project === e.project && x.sessionDir === e.sessionDir)
@@ -231,6 +260,9 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
                 {p.template?.exists
                   ? <span class="mono" style={muted} title={p.template.template}>{formatBytes(p.template.size ?? 0)}</span>
                   : <span style={{ fontSize: '12px', color: 'var(--state-wait)' }}>not made yet: sessions cannot get a database</span>}
+                {p.template?.exists && p.config.copiedAt && (
+                  <span style={muted}>made {daysAgo(p.config.copiedAt)}{(p.config.refreshDays ?? 7) > 0 ? ` · remade every ${p.config.refreshDays ?? 7} days when nothing uses ${pg.source}` : ''}</span>
+                )}
                 {p.config.redis && <span style={muted}>· Redis <span class="mono">{p.config.redis.container}</span></span>}
                 <span class="flex-1" />
                 <ActionButton size="sm" label={p.template?.exists ? 'Refresh copy' : 'Make base copy'} variant={p.template?.exists ? 'secondary' : 'primary'} loading={busy === p.project} onClick={() => makeTemplate(p.project)} />
@@ -263,21 +295,51 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
         )
       })}
 
-      {candidates.map(project => (
-        <div key={project} class="flex flex-col" style={{ ...card, padding: '14px 18px', gap: '10px', background: `linear-gradient(90deg, ${soft('--blue', 8)}, var(--card) 50%)` }}>
-          <div class="flex items-center" style={{ gap: '10px' }}>
-            <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(project) }} />
-            <span style={{ fontFamily: 'var(--serif)', fontSize: '18px', fontWeight: 600 }}>{project}</span>
-            <span style={muted}>runs a Postgres. Give each of its sessions its own database?</span>
+      {ready.map(o => (
+        <div key={o.project} class="flex flex-col" style={{ ...card, padding: '14px 18px', gap: '10px', background: `linear-gradient(90deg, ${soft('--blue', 8)}, var(--card) 50%)` }}>
+          <div class="flex items-center flex-wrap" style={{ gap: '10px' }}>
+            <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
+            <span style={{ fontFamily: 'var(--serif)', fontSize: '18px', fontWeight: 600 }}>{o.project}</span>
+            <span style={muted}>runs Postgres in <span class="mono">{o.postgres?.container}</span>. Ready to give each session its own database.</span>
             <span class="flex-1" />
-            {editing !== project && <ActionButton size="sm" label="Set up" variant="primary" onClick={() => setEditing(project)} />}
+            {editing !== o.project && <button type="button" style={linkBtn} onClick={() => setEditing(o.project)}>Set up by hand</button>}
+            <ActionButton size="sm" label="Turn on" variant="primary" loading={busy === o.project} onClick={() => turnOn(o.project)} />
           </div>
-          {editing === project && <SetupForm project={project} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
+          {editing === o.project && <SetupForm project={o.project} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
         </div>
       ))}
 
-      {data.projects.length === 0 && candidates.length === 0 && (
-        <p style={muted}>No project runs a Postgres right now. Start one, and it shows up here to set up.</p>
+      {stopped.map(o => (
+        <div key={o.project} class="flex items-center flex-wrap" style={{ ...card, padding: '12px 18px', gap: '10px' }}>
+          <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
+          <span style={{ fontFamily: 'var(--serif)', fontSize: '17px', fontWeight: 600 }}>{o.project}</span>
+          <span style={muted}>its Postgres <span class="mono">{o.postgres?.container}</span> is stopped. Start it to turn this on.</span>
+          <span class="flex-1" />
+          <ActionButton size="sm" label="Start Postgres" variant="secondary" loading={busy === o.project} onClick={() => startPostgres(o.project)} />
+        </div>
+      ))}
+
+      {compose.map(o => {
+        const cmd = `docker compose -f ${o.compose!.file} up -d${o.compose!.service ? ` ${o.compose!.service}` : ''}`
+        return (
+          <div key={o.project} class="flex items-center flex-wrap" style={{ ...card, padding: '12px 18px', gap: '10px' }}>
+            <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
+            <span style={{ fontFamily: 'var(--serif)', fontSize: '17px', fontWeight: 600 }}>{o.project}</span>
+            <span style={muted}>its compose file has a Postgres nothing has started. In the project's folder run</span>
+            <code class="mono" style={{ fontSize: '12px', padding: '3px 8px', borderRadius: '6px', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>{cmd}</code>
+            <button type="button" style={linkBtn} onClick={() => copyText(cmd, 'Command')}>Copy</button>
+          </div>
+        )
+      })}
+
+      {none.length > 0 && (
+        <p style={{ ...muted, lineHeight: 1.6 }}>
+          No Postgres in Docker, so nothing to copy: {none.map(o => o.project).join(', ')}. A project gets its turn once its Postgres runs in Docker.
+        </p>
+      )}
+
+      {data.projects.length === 0 && overview.length === 0 && (
+        <p style={muted}>No CW project yet.</p>
       )}
 
       <Modal
