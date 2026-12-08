@@ -248,6 +248,10 @@ export class Infra {
     return this.call
   }
 
+  socketPath(): string | null {
+    return this.socket?.path ?? null
+  }
+
   settings(): InfraSettings {
     try {
       const { settings } = checkSettings(JSON.parse(readFileSync(this.opts.settingsFile, 'utf8')))

@@ -27,7 +27,7 @@ import { liveframeRoutes } from './liveframe-routes.js'
 import { kiokuRoutes } from './kioku-routes.js'
 import { infraRoutes } from './infra-routes.js'
 import { Infra } from './docker-infra.js'
-import { SessionEnvs } from './session-envs.js'
+import { SessionEnvs, composeUpWith } from './session-envs.js'
 import { voiceRoutes } from './voice-routes.js'
 import { Voice } from './voice.js'
 import { ModuleHost, type LoadedModule } from './module-host.js'
@@ -152,8 +152,9 @@ export function createForgeServer(options: ServerOptions) {
   const sessionEnvs = infra ? new SessionEnvs({
     dataDir,
     call: () => infra.docker(),
-    report: async () => (await infra.status()).report,
+    report: async (fresh?: boolean) => (await infra.status(fresh)).report,
     projects: () => cwReader.getProjects(),
+    composeUp: composeUpWith(() => infra.socketPath()),
   }) : null
   // a base copy older than its project's refreshDays is made again, hourly, whenever nothing uses the source
   if (sessionEnvs) {

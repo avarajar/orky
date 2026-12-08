@@ -246,3 +246,18 @@ export function rowsToVars(rows: VarRow[]): { vars: Record<string, string>; erro
   }
   return { vars }
 }
+
+// What a session variable holds, in words; Custom lets the person write the value with pieces
+export const VAR_KINDS: Array<{ id: string; label: string; template: string }> = [
+  { id: 'db-url', label: "Session's database URL", template: 'postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}' },
+  { id: 'db-name', label: "Session's database name", template: '{db}' },
+  { id: 'db-user', label: 'Database user', template: '{pg.user}' },
+  { id: 'db-password', label: 'Database password', template: '{pg.password}' },
+  { id: 'db-port', label: 'Database port', template: '{pg.port}' },
+  { id: 'db-host', label: 'Database host (localhost)', template: 'localhost' },
+  { id: 'redis-url', label: "Session's Redis URL", template: 'redis://localhost:{redis.port}/{redis.index}' },
+  { id: 'redis-index', label: "Session's Redis index", template: '{redis.index}' },
+  { id: 'redis-port', label: 'Redis port', template: '{redis.port}' },
+]
+
+export const kindOf = (template: string): string => VAR_KINDS.find(k => k.template === template.trim())?.id ?? 'custom'

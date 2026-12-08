@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Session environments take one button. Any project with a Postgres in Docker shows a compact row with Turn on, whether its Postgres runs, is stopped or only sits in its compose file: Orky starts it (the containers, or the project's `docker compose up -d` for the Postgres and Redis services), waits until it takes connections, then copies and switches on. Projects without a Postgres fold into one line. In Settings each variable is a name plus what it holds, picked from a list (the session's database URL, its database name, user, password, port, host, the session's Redis URL or index); only Custom shows a value to write, with the pieces to insert.
+
 ## 0.1.55 (2026-12-08)
 
 ### Added

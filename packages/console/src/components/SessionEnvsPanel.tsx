@@ -2,14 +2,20 @@ import { type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ActionButton, Modal, ToggleSwitch, showToast } from '@forge-dev/ui'
 import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus } from '@forge-dev/core'
-import { copyText, errorText, postJson, requestJson } from '../config/api.js'
+import { errorText, postJson, requestJson } from '../config/api.js'
 import { loadInfra } from '../hooks/useInfra.js'
 import { pageCard as card, projectHue, soft } from '../config/types.js'
-import { VAR_PIECES, formatBytes, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
+import { VAR_KINDS, VAR_PIECES, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
 
 interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean; size: number | null } | null; sizes: Record<string, number> }
 interface EnvSession { project: string; sessionDir: string; db: string | null; redisIndex: number | null; created: string; vars: string[] }
 interface EnvsAnswer { projects: EnvProject[]; sessions: EnvSession[]; overview?: ProjectEnvStatus[] }
+
+const AVAILABLE_NOTE: Record<'ready' | 'stopped' | 'compose', (o: ProjectEnvStatus) => string> = {
+  ready: o => `Postgres runs in ${o.postgres?.container}. Turn on copies its database and gives each session its own.`,
+  stopped: o => `Postgres ${o.postgres?.container} is stopped. Turn on starts it, then sets everything up.`,
+  compose: o => `Postgres is in ${o.compose?.file} but never started. Turn on starts it (with an empty database), then sets everything up.`,
+}
 
 const daysAgo = (iso: string) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` }
 
@@ -18,54 +24,71 @@ const label = { fontSize: '11.5px', fontWeight: 500, color: 'var(--ink-3)' }
 const input = { height: '32px', padding: '0 10px', borderRadius: 'var(--r-sm)', border: 0, background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair-2)', color: 'var(--ink)', fontSize: '12.5px' }
 const linkBtn = { fontSize: '12px', color: 'var(--blue-2)', background: 'none', border: 0, padding: 0, cursor: 'pointer' }
 
-// One row per variable: its name, what it is built from, and what a sample session would get
+// One row per variable: the name the app reads, what it holds (chosen in words), and what a sample session would get.
+// Only Custom shows a value to write, with buttons that insert the pieces at the cursor.
 const VarsEditor: FunctionComponent<{ rows: VarRow[]; onChange: (rows: VarRow[]) => void; values: Record<string, string | number | null>; sample: string }> = ({ rows, onChange, values, sample }) => {
-  const focused = useRef<{ row: number; el: HTMLInputElement } | null>(null)
+  const [custom, setCustom] = useState<Set<number>>(() => new Set(rows.map((r, i) => (kindOf(r.value) === 'custom' ? i : -1)).filter(i => i >= 0)))
+  const fields = useRef<Record<number, HTMLInputElement | null>>({})
   const set = (i: number, patch: Partial<VarRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  // a piece goes where the cursor is in the value last focused, or at the end of the last row
-  const insert = (key: string) => {
+  const choose = (i: number, kind: string) => {
+    const next = new Set(custom)
+    if (kind === 'custom') { next.add(i); setCustom(next); return }
+    next.delete(i); setCustom(next)
+    set(i, { value: VAR_KINDS.find(k => k.id === kind)!.template })
+  }
+  const insert = (i: number, key: string) => {
     const token = `{${key}}`
-    const f = focused.current
-    const i = f ? f.row : rows.length - 1
-    if (i < 0) { onChange([{ name: '', value: token }]); return }
+    const el = fields.current[i]
     const value = rows[i].value
-    const at = f ? (f.el.selectionStart ?? value.length) : value.length
-    set(i, { value: value.slice(0, at) + token + value.slice(f ? (f.el.selectionEnd ?? at) : at) })
-    requestAnimationFrame(() => { if (f) { f.el.focus(); f.el.setSelectionRange(at + token.length, at + token.length) } })
+    const at = el?.selectionStart ?? value.length
+    const to = el?.selectionEnd ?? at
+    set(i, { value: value.slice(0, at) + token + value.slice(to) })
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + token.length, at + token.length) })
+  }
+  const remove = (i: number) => {
+    onChange(rows.filter((_, j) => j !== i))
+    setCustom(new Set([...custom].filter(j => j !== i).map(j => (j > i ? j - 1 : j))))
   }
   return (
-    <div class="flex flex-col" style={{ gap: '8px' }}>
-      <div class="flex items-center flex-wrap" style={{ gap: '6px' }}>
-        <span style={label}>Insert:</span>
-        {VAR_PIECES.map(p => (
-          <button key={p.key} type="button" title={p.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(p.key)}
-            class="mono cursor-pointer" style={{ fontSize: '11.5px', padding: '3px 8px', borderRadius: '6px', border: 0, background: soft('--blue', 14), color: 'var(--blue-2)' }}>
-            {`{${p.key}}`}
-          </button>
-        ))}
-      </div>
+    <div class="flex flex-col" style={{ gap: '10px' }}>
       {rows.map((r, i) => {
+        const kind = custom.has(i) ? 'custom' : kindOf(r.value)
         const preview = previewVar(r.value, values)
         return (
-          <div key={i} class="grid" style={{ gridTemplateColumns: 'minmax(120px, 0.6fr) minmax(0, 1.6fr) auto', gap: '4px 8px', alignItems: 'center' }}>
-            <input aria-label="Variable name" class="mono" value={r.name} placeholder="NAME" onInput={(e) => set(i, { name: (e.target as HTMLInputElement).value.toUpperCase() })} style={input} />
-            <input aria-label={`Value of ${r.name || 'the variable'}`} class="mono" value={r.value} placeholder="postgres://…/{db}"
-              onFocus={(e) => { focused.current = { row: i, el: e.target as HTMLInputElement } }}
-              onSelect={(e) => { focused.current = { row: i, el: e.target as HTMLInputElement } }}
-              onInput={(e) => set(i, { value: (e.target as HTMLInputElement).value })} style={input} />
-            <button type="button" aria-label={`Remove ${r.name || 'this variable'}`} title="Remove" onClick={() => onChange(rows.filter((_, j) => j !== i))}
-              class="grid place-items-center cursor-pointer" style={{ width: '28px', height: '28px', border: 0, background: 'none', color: 'var(--ink-3)' }}>
-              <span class="i-lucide-x" style={{ width: '13px', height: '13px' }} />
-            </button>
-            <span />
-            <span class="mono truncate" title={preview.text} style={{ fontSize: '11.5px', color: preview.missing.length ? 'var(--state-wait)' : 'var(--state-work)' }}>
-              {preview.missing.length ? `needs ${preview.missing.map(m => `{${m}}`).join(', ')}, not set up` : `${sample} gets: ${preview.text || '(empty)'}`}
+          <div key={i} class="flex flex-col" style={{ gap: '5px' }}>
+            <div class="grid" style={{ gridTemplateColumns: 'minmax(140px, 0.8fr) minmax(0, 1.2fr) auto', gap: '8px', alignItems: 'center' }}>
+              <input aria-label="Variable name" class="mono" value={r.name} placeholder="NAME" onInput={(e) => set(i, { name: (e.target as HTMLInputElement).value.toUpperCase() })} style={input} />
+              <select aria-label={`What ${r.name || 'the variable'} holds`} value={kind} onChange={(e) => choose(i, (e.target as HTMLSelectElement).value)} style={input}>
+                {VAR_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                <option value="custom">Custom…</option>
+              </select>
+              <button type="button" aria-label={`Remove ${r.name || 'this variable'}`} title="Remove" onClick={() => remove(i)}
+                class="grid place-items-center cursor-pointer" style={{ width: '28px', height: '28px', border: 0, background: 'none', color: 'var(--ink-3)' }}>
+                <span class="i-lucide-x" style={{ width: '13px', height: '13px' }} />
+              </button>
+            </div>
+            {kind === 'custom' && (
+              <div class="flex flex-col" style={{ gap: '5px', paddingLeft: '2px' }}>
+                <input ref={(el) => { fields.current[i] = el }} aria-label={`Value of ${r.name || 'the variable'}`} class="mono" value={r.value} placeholder="postgres://…/{db}"
+                  onInput={(e) => set(i, { value: (e.target as HTMLInputElement).value })} style={input} />
+                <div class="flex items-center flex-wrap" style={{ gap: '5px' }}>
+                  <span style={label}>Insert:</span>
+                  {VAR_PIECES.map(p => (
+                    <button key={p.key} type="button" title={p.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(i, p.key)}
+                      class="mono cursor-pointer" style={{ fontSize: '11px', padding: '2px 7px', borderRadius: '6px', border: 0, background: soft('--blue', 14), color: 'var(--blue-2)' }}>
+                      {`{${p.key}}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <span class="mono truncate" title={preview.text} style={{ fontSize: '11.5px', paddingLeft: '2px', color: preview.missing.length ? 'var(--state-wait)' : 'var(--state-work)' }}>
+              {preview.missing.length ? `needs ${preview.missing.map(m => `{${m}}`).join(', ')}, not set up` : `${sample} gets ${r.name || 'it'}=${preview.text || '(empty)'}`}
             </span>
-            <span />
           </div>
         )
       })}
-      <button type="button" style={{ ...linkBtn, alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', value: '' }])}>+ Add a variable</button>
+      <button type="button" style={{ ...linkBtn, alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', value: VAR_KINDS[1].template }])}>+ Add a variable</button>
     </div>
   )
 }
@@ -142,7 +165,7 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
             </div>
           </div>
           <div class="flex flex-col" style={{ gap: '6px' }}>
-            <span style={{ ...label, fontSize: '12px' }}>Variables each session's terminal gets. The app and the agent read them, so each session uses its own database.</span>
+            <span style={{ ...label, fontSize: '12px' }}>Variables each session's terminal gets: the name your app reads, and what it holds. Your .env keeps everything else.</span>
             <VarsEditor rows={rows} onChange={setRows} values={values} sample="Sample session ABC-123" />
           </div>
           {parsed.error && <span style={{ fontSize: '12px', color: 'var(--state-err)' }}>{parsed.error}</span>}
@@ -169,9 +192,8 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
   if (!data) return null
   void report
   const overview = data.overview ?? []
-  const ready = overview.filter(o => o.state === 'ready')
-  const stopped = overview.filter(o => o.state === 'stopped')
-  const compose = overview.filter(o => o.state === 'compose')
+  // a project with a Postgres somewhere in Docker: running, stopped, or only in its compose file; Turn on starts it when needed
+  const available = overview.filter(o => o.state === 'ready' || o.state === 'stopped' || o.state === 'compose')
   const none = overview.filter(o => o.state === 'none')
 
   // detect, copy and switch on in one go
@@ -182,22 +204,11 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
       const from = r.files.length ? `variables from ${r.files[0]}` : 'standard variables'
       if (r.copy) showToast(`${project} is on · base copy ${formatBytes(r.copy.size)} · ${from}`, 'success')
       else showToast(`${project} is set up but off: ${r.error ?? 'the base copy could not be made'}`, 'error')
-      await load()
+      await Promise.all([load(), loadInfra(true)])
     } catch (err) { showToast(errorText(err), 'error') }
     setBusy(null)
   }
 
-  const startPostgres = async (project: string) => {
-    setBusy(project)
-    try {
-      const r = await postJson<{ started: string[] }>(`/api/infra/envs/${encodeURIComponent(project)}/start-postgres`, {})
-      showToast(`Started ${r.started.join(', ')}`, 'success')
-      await loadInfra(true)
-      await new Promise(res => setTimeout(res, 1500))
-      await load()
-    } catch (err) { showToast(errorText(err), 'error') }
-    setBusy(null)
-  }
 
   const status = (e: EnvSession) => {
     const s = sessions.find(x => x.project === e.project && x.sessionDir === e.sessionDir)
@@ -253,7 +264,8 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
             </div>
             {editing === p.project && <SetupForm project={p.project} existing={p.config} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
             {pg && (
-              <div class="flex items-center flex-wrap" style={{ gap: '8px 14px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
+              <div class="flex items-center" style={{ gap: '14px' }}>
+              <div class="flex items-center flex-wrap flex-1" style={{ gap: '6px 14px', fontSize: '12.5px', color: 'var(--ink-2)', minWidth: 0 }}>
                 <span class="mono">{pg.container}</span>
                 <span>base copy of</span>
                 <span class="mono" style={{ color: 'var(--ink)' }}>{pg.source}</span>
@@ -264,7 +276,7 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
                   <span style={muted}>made {daysAgo(p.config.copiedAt)}{(p.config.refreshDays ?? 7) > 0 ? ` · remade every ${p.config.refreshDays ?? 7} days when nothing uses ${pg.source}` : ''}</span>
                 )}
                 {p.config.redis && <span style={muted}>· Redis <span class="mono">{p.config.redis.container}</span></span>}
-                <span class="flex-1" />
+              </div>
                 <ActionButton size="sm" label={p.template?.exists ? 'Refresh copy' : 'Make base copy'} variant={p.template?.exists ? 'secondary' : 'primary'} loading={busy === p.project} onClick={() => makeTemplate(p.project)} />
               </div>
             )}
@@ -295,47 +307,28 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
         )
       })}
 
-      {ready.map(o => (
-        <div key={o.project} class="flex flex-col" style={{ ...card, padding: '14px 18px', gap: '10px', background: `linear-gradient(90deg, ${soft('--blue', 8)}, var(--card) 50%)` }}>
-          <div class="flex items-center flex-wrap" style={{ gap: '10px' }}>
-            <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
-            <span style={{ fontFamily: 'var(--serif)', fontSize: '18px', fontWeight: 600 }}>{o.project}</span>
-            <span style={muted}>runs Postgres in <span class="mono">{o.postgres?.container}</span>. Ready to give each session its own database.</span>
-            <span class="flex-1" />
-            {editing !== o.project && <button type="button" style={linkBtn} onClick={() => setEditing(o.project)}>Set up by hand</button>}
-            <ActionButton size="sm" label="Turn on" variant="primary" loading={busy === o.project} onClick={() => turnOn(o.project)} />
-          </div>
-          {editing === o.project && <SetupForm project={o.project} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
+      {available.length > 0 && (
+        <div class="flex flex-col" style={{ ...card, padding: '4px 18px' }}>
+          {available.map((o, idx) => (
+            <div key={o.project} class="flex flex-col" style={{ borderTop: idx ? '1px solid var(--hair)' : 0, padding: '10px 0', gap: '8px' }}>
+              <div class="flex items-center flex-wrap" style={{ gap: '10px' }}>
+                <i style={{ width: '4px', height: '18px', borderRadius: '2px', background: projectHue(o.project) }} />
+                <span style={{ fontSize: '15px', fontWeight: 600, minWidth: '120px' }}>{o.project}</span>
+                <span class="flex-1" style={{ ...muted, minWidth: '200px' }}>{AVAILABLE_NOTE[o.state as 'ready' | 'stopped' | 'compose'](o)}</span>
+                {editing !== o.project && o.state === 'ready' && <button type="button" style={linkBtn} onClick={() => setEditing(o.project)}>Set up by hand</button>}
+                <ActionButton size="sm" label="Turn on" variant="primary" loading={busy === o.project} onClick={() => turnOn(o.project)} />
+              </div>
+              {editing === o.project && <SetupForm project={o.project} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
+            </div>
+          ))}
         </div>
-      ))}
-
-      {stopped.map(o => (
-        <div key={o.project} class="flex items-center flex-wrap" style={{ ...card, padding: '12px 18px', gap: '10px' }}>
-          <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
-          <span style={{ fontFamily: 'var(--serif)', fontSize: '17px', fontWeight: 600 }}>{o.project}</span>
-          <span style={muted}>its Postgres <span class="mono">{o.postgres?.container}</span> is stopped. Start it to turn this on.</span>
-          <span class="flex-1" />
-          <ActionButton size="sm" label="Start Postgres" variant="secondary" loading={busy === o.project} onClick={() => startPostgres(o.project)} />
-        </div>
-      ))}
-
-      {compose.map(o => {
-        const cmd = `docker compose -f ${o.compose!.file} up -d${o.compose!.service ? ` ${o.compose!.service}` : ''}`
-        return (
-          <div key={o.project} class="flex items-center flex-wrap" style={{ ...card, padding: '12px 18px', gap: '10px' }}>
-            <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(o.project) }} />
-            <span style={{ fontFamily: 'var(--serif)', fontSize: '17px', fontWeight: 600 }}>{o.project}</span>
-            <span style={muted}>its compose file has a Postgres nothing has started. In the project's folder run</span>
-            <code class="mono" style={{ fontSize: '12px', padding: '3px 8px', borderRadius: '6px', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>{cmd}</code>
-            <button type="button" style={linkBtn} onClick={() => copyText(cmd, 'Command')}>Copy</button>
-          </div>
-        )
-      })}
+      )}
 
       {none.length > 0 && (
-        <p style={{ ...muted, lineHeight: 1.6 }}>
-          No Postgres in Docker, so nothing to copy: {none.map(o => o.project).join(', ')}. A project gets its turn once its Postgres runs in Docker.
-        </p>
+        <details style={muted}>
+          <summary class="cursor-pointer" style={{ fontSize: '12.5px', color: 'var(--ink-3)' }}>{none.length} {none.length === 1 ? 'project has' : 'projects have'} no Postgres in Docker</summary>
+          <p style={{ margin: '6px 0 0', lineHeight: 1.6 }}>{none.map(o => o.project).join(', ')}. Each shows up above once its Postgres runs in Docker.</p>
+        </details>
       )}
 
       {data.projects.length === 0 && overview.length === 0 && (
