@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.55 (2026-12-08)
+
 ### Added
 
 - Session environments set themselves up. The Infra page lists every CW project with what it needs:
