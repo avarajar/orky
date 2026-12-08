@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import type { CWProject } from './cw-types.js'
 import { dockerExec, type DockerCall } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
@@ -38,7 +39,7 @@ export interface Detected {
 }
 
 export class SessionEnvError extends Error {
-  constructor(message: string, readonly status: 400 | 404 | 409 | 502 = 400) {
+  constructor(message: string, readonly status: 400 | 404 | 409 | 502 | 504 = 400) {
     super(message)
   }
 }
@@ -162,24 +163,45 @@ export function readEnvNames(projectPath: string): { names: string[]; files: str
 
 const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml', 'docker-compose.local.yml', 'docker-compose.local.yaml', 'docker-compose.dev.yml', 'docker-compose.dev.yaml']
 
-// The first compose file of the project that runs a Postgres image, and the service's name when it can be read
-export function composeWithPostgres(projectPath: string): { file: string; service: string | null } | null {
+// The first compose file of the project that runs a Postgres image, with the Postgres service and, when there is one, the Redis service
+export function composeWithPostgres(projectPath: string): { file: string; service: string | null; redis?: string } | null {
   for (const f of COMPOSE_FILES) {
     let text: string
     try { text = readFileSync(join(projectPath, f), 'utf8') } catch { continue }
     const lines = text.split('\n')
-    const at = lines.findIndex(l => /^\s*image:\s*["']?[\w./-]*(postgres|postgis)[\w.:-]*/i.test(l))
-    if (at < 0) continue
-    let service: string | null = null
     const indent = (l: string) => l.length - l.trimStart().length
-    const imgIndent = indent(lines[at])
-    for (let i = at - 1; i >= 0; i--) {
-      const l = lines[i]
-      if (l.trim() && indent(l) < imgIndent && /^\s*[\w.-]+:\s*$/.test(l)) { service = l.trim().replace(/:$/, ''); break }
+    const owner = (at: number): string | null => {
+      for (let i = at - 1; i >= 0; i--) {
+        const l = lines[i]
+        if (l.trim() && indent(l) < indent(lines[at]) && /^\s*[\w.-]+:\s*$/.test(l)) return l.trim().replace(/:$/, '')
+      }
+      return null
     }
-    return { file: f, service }
+    const pg = lines.findIndex(l => /^\s*image:\s*["']?[\w./-]*(postgres|postgis)[\w.:-]*/i.test(l))
+    if (pg < 0) continue
+    const rd = lines.findIndex(l => /^\s*image:\s*["']?[\w./-]*(redis|valkey)[\w.:-]*/i.test(l))
+    const redis = rd >= 0 ? owner(rd) : null
+    return { file: f, service: owner(pg), ...(redis ? { redis } : {}) }
   }
   return null
+}
+
+export type ComposeUp = (cwd: string, file: string, services: string[]) => Promise<{ code: number; output: string }>
+
+// docker compose up -d on the runtime Orky reads (DOCKER_HOST set to its socket), as the project's own folder would run it
+export function composeUpWith(socketPath: () => string | null): ComposeUp {
+  return (cwd, file, services) => new Promise((resolve) => {
+    const socket = socketPath()
+    const env = { ...process.env, ...(socket ? { DOCKER_HOST: `unix://${socket}` } : {}) }
+    const child = spawn('docker', ['compose', '-f', file, 'up', '-d', ...services], { cwd, env })
+    let output = ''
+    const keep = (b: Buffer) => { output = (output + b.toString()).slice(-4000) }
+    child.stdout.on('data', keep)
+    child.stderr.on('data', keep)
+    const timer = setTimeout(() => child.kill('SIGTERM'), 300_000)
+    child.on('error', (err) => { clearTimeout(timer); resolve({ code: -1, output: err.message }) })
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, output }) })
+  })
 }
 
 export type ProjectEnvState = 'on' | 'off' | 'ready' | 'stopped' | 'compose' | 'none'
@@ -189,7 +211,7 @@ export interface ProjectEnvStatus {
   // the Postgres container found in the project's stacks, running or not
   postgres: { container: string; running: boolean } | null
   // a compose file with a Postgres service nothing has started yet
-  compose: { file: string; service: string | null } | null
+  compose: { file: string; service: string | null; redis?: string } | null
 }
 
 const sql = (s: string) => `"${s}"`
@@ -199,9 +221,12 @@ const ORDER: Record<ProjectEnvState, number> = { on: 0, off: 1, ready: 2, stoppe
 export interface SessionEnvsOptions {
   dataDir: string
   call: () => DockerCall | null
-  report: () => Promise<InfraReport | null>
+  report: (fresh?: boolean) => Promise<InfraReport | null>
   projects?: () => Record<string, CWProject>
   now?: () => number
+  composeUp?: ComposeUp
+  // how long Turn on waits for a Postgres it started to take connections
+  waitMs?: number
 }
 
 const isPostgresImage = (image: string) => /postgres|postgis/i.test(image)
@@ -260,8 +285,8 @@ export class SessionEnvs {
   }
 
   // The project's running Postgres and Redis, from the Infra report's stacks
-  async detect(project: string): Promise<Detected> {
-    const report = await this.opts.report()
+  async detect(project: string, fresh = false): Promise<Detected> {
+    const report = await this.opts.report(fresh)
     if (!report) throw new SessionEnvError('Docker is not reachable', 502)
     const containers = report.stacks.filter(s => s.project === project).flatMap(s => s.containers).filter(c => c.state === 'running')
     const pgC = containers.find(c => /(^|\/)(postgres|postgis|supabase\/postgres)/.test(c.image) || /postgres/i.test(c.image))
@@ -314,19 +339,49 @@ export class SessionEnvs {
     }).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.project.localeCompare(b.project))
   }
 
-  // Starts a project's stopped Postgres container (and its Redis), only ones the project's stacks hold
+  // Starts a project's Postgres (and its Redis): the stopped containers its stacks hold, or its compose file's services
   async startPostgres(project: string): Promise<{ started: string[] }> {
-    const report = await this.opts.report()
+    const report = await this.opts.report(true)
     const containers = report?.stacks.filter(s => s.project === project).flatMap(s => s.containers) ?? []
+    if (containers.some(c => c.state === 'running' && isPostgresImage(c.image))) return { started: [] }
     const targets = containers.filter(c => c.state !== 'running' && (isPostgresImage(c.image) || /redis|valkey/i.test(c.image)))
-    if (!targets.some(c => isPostgresImage(c.image))) throw new SessionEnvError(`No stopped Postgres in ${project}'s stacks`, 404)
-    for (const c of targets) await this.docker()({ method: 'POST', path: `/containers/${encodeURIComponent(c.id)}/start` })
-    return { started: targets.map(c => c.name) }
+    if (targets.some(c => isPostgresImage(c.image))) {
+      for (const c of targets) await this.docker()({ method: 'POST', path: `/containers/${encodeURIComponent(c.id)}/start` })
+      return { started: targets.map(c => c.name) }
+    }
+    const path = this.opts.projects?.()[project]?.path
+    const compose = path ? composeWithPostgres(path) : null
+    if (!path || !compose?.service) throw new SessionEnvError(`${project} has no Postgres in Docker to start`, 404)
+    const services = [compose.service, ...(compose.redis ? [compose.redis] : [])]
+    const up = this.opts.composeUp ?? composeUpWith(() => null)
+    const r = await up(path, compose.file, services)
+    if (r.code !== 0) throw new SessionEnvError(`docker compose up failed: ${r.output.trim().split('\n').slice(-3).join(' ') || `exit ${r.code}`}`, 502)
+    return { started: services }
+  }
+
+  // Waits until the project's Postgres runs and takes connections
+  private async waitForPostgres(project: string): Promise<void> {
+    const until = (this.opts.now ?? Date.now)() + (this.opts.waitMs ?? 60_000)
+    let last = 'it did not start'
+    while ((this.opts.now ?? Date.now)() < until) {
+      const report = await this.opts.report(true)
+      const pg = report?.stacks.filter(s => s.project === project).flatMap(s => s.containers).find(c => c.state === 'running' && isPostgresImage(c.image))
+      if (pg) {
+        const r = await dockerExec(this.docker(), pg.name, ['pg_isready', '-q']).catch((e: Error) => ({ code: -1, stdout: '', stderr: e.message }))
+        if (r.code === 0) return
+        last = 'it does not take connections yet'
+      }
+      await new Promise(res => setTimeout(res, 1000))
+    }
+    throw new SessionEnvError(`${project}'s Postgres is not ready: ${last}`, 504)
   }
 
   // One click: detect, pick the container's own database, name the variables the repo uses, make the base copy, switch on
   async turnOn(project: string): Promise<{ config: EnvConfig; copy: { template: string; size: number } | null; error?: string; files: string[] }> {
-    const found = await this.detect(project)
+    // a stopped container or a compose service nobody started is started first
+    const started = await this.startPostgres(project)
+    if (started.started.length) await this.waitForPostgres(project)
+    const found = await this.detect(project, true)
     if (!found.postgres) throw new SessionEnvError(`${project} has no running Postgres in Docker`, 409)
     const source = found.postgres.defaultDb ?? found.postgres.databases[0]
     if (!source) throw new SessionEnvError(`${found.postgres.container} has no database to copy yet`, 409)

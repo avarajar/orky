@@ -181,7 +181,7 @@ describe('reading a project for its variables and its Postgres', () => {
   it('finds a compose file with a Postgres service and names the service', () => {
     const dir = mkdtempSync(join(tmpdir(), 'compose-'))
     writeFileSync(join(dir, 'docker-compose.local.yaml'), 'services:\n  db:\n    image: docker.io/postgres:16-alpine\n  redis:\n    image: redis:7\n')
-    expect(composeWithPostgres(dir)).toEqual({ file: 'docker-compose.local.yaml', service: 'db' })
+    expect(composeWithPostgres(dir)).toEqual({ file: 'docker-compose.local.yaml', service: 'db', redis: 'redis' })
     rmSync(dir, { recursive: true, force: true })
     expect(composeWithPostgres(dir)).toBeNull()
   })
@@ -194,6 +194,7 @@ describe('turning a project on in one click', () => {
   let envs: SessionEnvs
   let now = Date.parse('2026-12-01T00:00:00Z')
   const started: string[] = []
+  const composed: Array<{ cwd: string; file: string; services: string[] }> = []
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'envs-'))
@@ -202,28 +203,50 @@ describe('turning a project on in one click', () => {
     docker = fakeDocker()
     const call = async (req: DockerRequest) => {
       const m = req.path.match(/^\/containers\/([^/]+)\/start$/)
-      if (m) { started.push(m[1]); return null }
+      if (m) {
+        started.push(m[1])
+        for (const st of stopped.stacks) for (const c of st.containers) if (c.id === m[1]) c.state = 'running'
+        return null
+      }
+      if (req.path === '/containers/shop_pg/json') return { Config: { Env: ['POSTGRES_USER=shop', 'POSTGRES_PASSWORD=x', 'POSTGRES_DB=app_dev'] }, State: { Running: true }, NetworkSettings: { Ports: { '5432/tcp': [{ HostPort: '5433' }] } } }
+      if (req.path === '/containers/shop_redis/json') return { Config: { Env: [] }, State: { Running: true }, NetworkSettings: { Ports: { '6379/tcp': [{ HostPort: '6380' }] } } }
       return docker.call(req)
     }
-    const stopped = { stacks: [
+    const stopped: { stacks: Array<{ project: string; containers: Array<{ id: string; name: string; image: string; state: string }> }> } = { stacks: [
       { project: 'app', containers: [{ id: '1', name: 'app_pg', image: 'postgres:16', state: 'running' }, { id: '2', name: 'app_redis', image: 'redis:6-alpine', state: 'running' }] },
       { project: 'shop', containers: [{ id: '9', name: 'shop_pg', image: 'postgres:15', state: 'exited' }, { id: '8', name: 'shop_redis', image: 'redis:7', state: 'exited' }] },
-    ] } as unknown as InfraReport
+    ] }
+    composed.length = 0
     envs = new SessionEnvs({
-      dataDir: dir, call: () => call, report: async () => stopped, now: () => now,
-      projects: () => ({ app: { path: repo, account: 'w', type: 'app', registered: '' }, shop: { path: '/nowhere', account: 'w', type: 'app', registered: '' }, blog: { path: repo + '-none', account: 'w', type: 'app', registered: '' } }),
+      dataDir: dir, call: () => call, report: async () => stopped as unknown as InfraReport, now: () => now, waitMs: 5000,
+      composeUp: async (cwd, file, services) => { composed.push({ cwd, file, services }); return { code: 0, output: '' } },
+      projects: () => ({ app: { path: repo, account: 'w', type: 'app', registered: '' }, 'app-two': { path: repo, account: 'w', type: 'app', registered: '' }, shop: { path: '/nowhere', account: 'w', type: 'app', registered: '' }, blog: { path: repo + '-none', account: 'w', type: 'app', registered: '' } }),
     })
   })
   afterEach(() => { rmSync(dir, { recursive: true, force: true }); rmSync(repo, { recursive: true, force: true }) })
 
   it('says what each project needs', async () => {
-    expect((await envs.overview()).map(p => [p.project, p.state])).toEqual([['app', 'ready'], ['shop', 'stopped'], ['blog', 'none']])
+    expect((await envs.overview()).map(p => [p.project, p.state])).toEqual([['app', 'ready'], ['shop', 'stopped'], ['app-two', 'none'], ['blog', 'none']])
   })
 
   it('starts a project\'s stopped Postgres and Redis, and refuses a project without one', async () => {
     expect(await envs.startPostgres('shop')).toEqual({ started: ['shop_pg', 'shop_redis'] })
     expect(started).toEqual(['9', '8'])
-    await expect(envs.startPostgres('blog')).rejects.toThrow(/No stopped Postgres/)
+    await expect(envs.startPostgres('blog')).rejects.toThrow(/no Postgres in Docker/)
+  })
+
+  it('turns on a project whose Postgres is stopped, starting it first', async () => {
+    started.length = 0
+    const r = await envs.turnOn('shop')
+    expect(started).toEqual(['9', '8'])
+    expect(r.copy).toEqual({ template: 'orky_tpl_shop', size: 4096 })
+    expect(r.config).toMatchObject({ enabled: true, postgres: { container: 'shop_pg', port: 5433 } })
+  })
+
+  it('starts a compose Postgres nothing has started, with its Redis', async () => {
+    writeFileSync(join(repo, 'compose.yaml'), 'services:\n  db:\n    image: postgres:16\n  cache:\n    image: redis:7\n')
+    expect(await envs.startPostgres('app-two')).toEqual({ started: ['db', 'cache'] })
+    expect(composed).toEqual([{ cwd: repo, file: 'compose.yaml', services: ['db', 'cache'] }])
   })
 
   it('turns on with the container\'s database, the repo\'s variable names and a fresh base copy', async () => {

@@ -135,3 +135,14 @@ describe('session variables', () => {
     expect(rowsToVars([{ name: 'A', value: '1' }, { name: 'A', value: '2' }]).error).toMatch(/twice/)
   })
 })
+
+describe('variable kinds', () => {
+  it('names what a template holds, or calls it custom', async () => {
+    const { kindOf, VAR_KINDS } = await import('./infra.js')
+    expect(kindOf('postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}')).toBe('db-url')
+    expect(kindOf(' {db} ')).toBe('db-name')
+    expect(kindOf('redis://localhost:{redis.port}/{redis.index}')).toBe('redis-url')
+    expect(kindOf('postgres://other')).toBe('custom')
+    expect(new Set(VAR_KINDS.map(k => k.id)).size).toBe(VAR_KINDS.length)
+  })
+})
