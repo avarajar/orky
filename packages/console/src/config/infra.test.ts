@@ -205,7 +205,13 @@ describe('stacks holding session environments', () => {
     const { heldWarning, stackPlan } = await import('./infra.js')
     const s = { key: 'k', name: 'triton', folder: '/w/triton', project: 'triton', session: null, containers: [{ id: 'c1', name: 'triton_pg', image: 'postgres', state: 'exited' }], volumes: [], running: 0, verdict: 'stopped', reason: '', holds: ['BE-15', 'MOB-207'], reclaimable: 0 } as unknown as InfraStack
     expect(heldWarning(s, 'stop')).toMatch(/^Sessions BE-15, MOB-207 keep their database and Redis here/)
-    expect(stackPlan(s).warning).toMatch(/Turn on again/)
+    // no volume: the databases live in the containers, so removing them deletes the sessions' data
+    expect(stackPlan(s).warning).toMatch(/deletes those sessions' databases and the base copy for good/)
+    const withVolume = { ...s, volumes: [{ name: 'triton_pg_data', size: 100, protected: false }] } as unknown as InfraStack
+    expect(stackPlan(withVolume).warning).toMatch(/data is kept.*Turn on again/)
+    // ticking a volume would delete their databases, so none is offered
+    expect(stackPlan(withVolume).optionalVolumes).toEqual([])
+    expect(stackPlan({ ...withVolume, holds: undefined }).optionalVolumes).toEqual([{ name: 'triton_pg_data', size: 100 }])
     expect(heldWarning({ ...s, holds: undefined }, 'stop')).toBeUndefined()
     expect(stackPlan({ ...s, holds: undefined }).warning).toBeUndefined()
   })

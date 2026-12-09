@@ -385,9 +385,10 @@ const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean;
     {plan && (
       <div class="flex flex-col" style={{ gap: '12px' }}>
         {plan.warning && <p style={{ fontSize: '13px', color: 'var(--state-wait)' }}>{plan.warning}</p>}
-        <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
+        {/* the warning says what removal does to the sessions in it; the generic line would contradict it */}
+        {!plan.warning && <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
           {plan.optionalVolumes ? 'Containers come back with the next compose up. Volumes stay unless you tick them.' : 'This cannot be undone. Data in these volumes is lost.'}
-        </p>
+        </p>}
         <div class="flex flex-col" style={{ gap: '3px', maxHeight: '300px', overflowY: 'auto', padding: '10px 12px', borderRadius: 'var(--r-sm)', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>
           {plan.lines.map((l, i) => (
             <div key={i} class="flex items-center" style={{ gap: '10px', fontSize: '12.5px', opacity: l.kept ? 0.6 : 1 }}>

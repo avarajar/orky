@@ -34,9 +34,10 @@ export function heldWarning(stack: InfraStack, action: 'stop' | 'remove'): strin
   const holds = stack.holds ?? []
   if (!holds.length) return undefined
   const who = holds.length === 1 ? `Session ${holds[0]} keeps` : `Sessions ${holds.join(', ')} keep`
-  return action === 'stop'
-    ? `${who} their database and Redis here. While it is stopped, their tests, migrations and servers cannot connect. Nothing is lost: it comes back with docker compose up, or when a new session of the project starts.`
-    : `${who} their database and Redis here. After removing the containers, Session environments cannot find them and new sessions get no database until you Turn on again.`
+  if (action === 'stop') return `${who} their database and Redis here. While it is stopped, their tests, migrations and servers cannot connect. Nothing is lost: it comes back with docker compose up, or when a new session of the project starts.`
+  // without a volume the data lives in the containers' own layer, so removing them is removing the databases
+  if (!stack.volumes.length) return `${who} their database and Redis here, inside the containers themselves (no volume). Removing them deletes those sessions' databases and the base copy for good.`
+  return `${who} their database and Redis here. The volumes stay, so their data is kept, but Session environments cannot find the containers and new sessions get no database until you Turn on again. Its volumes cannot be removed from here while those sessions are open.`
 }
 
 // A stack's removal. An orphan (its session done, its folder gone) goes whole, protected volumes kept.
@@ -55,7 +56,8 @@ export function stackPlan(stack: InfraStack): RemovePlan {
         ...stack.volumes.filter(v => v.protected).map(v => ({ label: `volume ${v.name}`, size: v.size, kept: true })),
       ],
       size: Math.max(containerSize, 0),
-      optionalVolumes: optional.map(v => ({ name: v.name, size: v.size })),
+      // a stack holding open sessions' environments never offers its volumes: ticking one would delete their databases
+      optionalVolumes: stack.holds?.length ? [] : optional.map(v => ({ name: v.name, size: v.size })),
       ...(stack.holds?.length ? { warning: heldWarning(stack, 'remove') } : {}),
     }
   }
