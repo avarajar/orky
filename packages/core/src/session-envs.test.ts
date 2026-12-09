@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SessionEnvs, dbName, resolveVars, templateName, checkConfig, DEFAULT_VARS, envNames, suggestVars, composeWithPostgres } from './session-envs.js'
+import { SessionEnvs, envHolders, dbName, resolveVars, templateName, checkConfig, DEFAULT_VARS, envNames, suggestVars, composeWithPostgres } from './session-envs.js'
 import { DockerApiError, demux, type DockerRequest } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
 
@@ -154,6 +154,16 @@ describe('SessionEnvs', () => {
     await envs.createTemplate('app')
     await envs.provision('app', 'task-a"b; drop')
     expect(docker.statements.every(s => !s.includes('; drop'))).toBe(true)
+  })
+})
+
+describe('envHolders', () => {
+  it('names the containers that hold open sessions\' databases and Redis indexes', () => {
+    const env = (sessionDir: string, db: string | null, redisIndex: number | null) => ({ project: 'app', sessionDir, db, redisIndex, created: '', vars: {} })
+    const open = [{ project: 'app', sessionDir: 'task-a', label: 'A' }, { project: 'app', sessionDir: 'task-b', label: 'B' }]
+    expect(envHolders([env('task-a', 'app_a', 1), env('task-b', 'app_b', null), env('task-done', 'app_d', 3)], { app: CONFIG }, open))
+      .toEqual({ app_pg: ['A', 'B'], app_redis: ['A'] })
+    expect(envHolders([env('task-a', 'app_a', 1)], {}, open)).toEqual({})
   })
 })
 

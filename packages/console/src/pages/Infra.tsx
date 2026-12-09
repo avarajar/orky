@@ -5,7 +5,7 @@ import type { ActionResult, InfraReport, InfraSettings, InfraStack, InfraStatus,
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { pageCard as card, pageNote as note, projectHue, soft } from '../config/types.js'
 import {
-  CAN_GO, VERDICT, byProject, cleanupSteps, diskSegments, formatBytes, headline, meterCells, orphansPlan, pickedPlan, stackPlan,
+  CAN_GO, VERDICT, byProject, cleanupSteps, diskSegments, formatBytes, headline, heldWarning, meterCells, orphansPlan, pickedPlan, stackPlan,
   type CleanupStep, type ProjectGroup, type RemovePlan,
 } from '../config/infra.js'
 import { infra, loadInfra, watchInfraPage } from '../hooks/useInfra.js'
@@ -384,9 +384,11 @@ const ConfirmRemove: FunctionComponent<{ plan: RemovePlan | null; busy: boolean;
   >
     {plan && (
       <div class="flex flex-col" style={{ gap: '12px' }}>
-        <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
+        {plan.warning && <p style={{ fontSize: '13px', color: 'var(--state-wait)' }}>{plan.warning}</p>}
+        {/* the warning says what removal does to the sessions in it; the generic line would contradict it */}
+        {!plan.warning && <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
           {plan.optionalVolumes ? 'Containers come back with the next compose up. Volumes stay unless you tick them.' : 'This cannot be undone. Data in these volumes is lost.'}
-        </p>
+        </p>}
         <div class="flex flex-col" style={{ gap: '3px', maxHeight: '300px', overflowY: 'auto', padding: '10px 12px', borderRadius: 'var(--r-sm)', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)' }}>
           {plan.lines.map((l, i) => (
             <div key={i} class="flex items-center" style={{ gap: '10px', fontSize: '12.5px', opacity: l.kept ? 0.6 : 1 }}>
@@ -433,7 +435,11 @@ export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }
 
   const refresh = () => loadInfra(true)
 
+  const [stopAsk, setStopAsk] = useState<InfraStack | null>(null)
+  // a stack holding open sessions' environments asks first: stopping it cuts those sessions off their databases
+  const askStop = (stack: InfraStack) => { if (stack.holds?.length) setStopAsk(stack); else void stop(stack) }
   const stop = async (stack: InfraStack) => {
+    setStopAsk(null)
     try {
       const { results } = await postJson<{ results: ActionResult[] }>('/api/infra/stop', { containers: stack.containers.filter(c => c.state === 'running').map(c => c.id) })
       showToast(`Stopped ${stack.name}${failures(results)}`, results.every(r => r.ok) ? 'success' : 'error')
@@ -541,7 +547,7 @@ export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }
           </div>
           {steps.map((step, i) => (
             <StepRow key={step.kind === 'orphan' || step.kind === 'idle' ? step.stack.key : step.kind} n={i + 1} step={step} report={report}
-              onStop={stop} onRemove={setPlan} onPrune={pruneCache} onProtect={protect} onOpenSession={onOpenSession} />
+              onStop={askStop} onRemove={setPlan} onPrune={pruneCache} onProtect={protect} onOpenSession={onOpenSession} />
           ))}
         </section>
       )}
@@ -558,7 +564,7 @@ export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }
           </div>
           {groups.map(g => (
             <ProjectBlock key={g.project ?? '-'} group={g}>
-              {g.stacks.map(s => <StackLine key={s.key} stack={s} onStop={stop} onRemove={setPlan} onProtect={protect} onOpenSession={onOpenSession} />)}
+              {g.stacks.map(s => <StackLine key={s.key} stack={s} onStop={askStop} onRemove={setPlan} onProtect={protect} onOpenSession={onOpenSession} />)}
             </ProjectBlock>
           ))}
         </section>
@@ -567,6 +573,19 @@ export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }
       {report && <SessionEnvsPanel report={report} sessions={sessions} onOpenSession={onOpenSession} />}
 
       <ConfirmRemove plan={plan} busy={busy} runtime={runtime} onCancel={() => setPlan(null)} onConfirm={remove} />
+      <Modal
+        open={!!stopAsk}
+        title={`Stop ${stopAsk?.name ?? ''}?`}
+        onClose={() => setStopAsk(null)}
+        footer={(
+          <div class="flex items-center justify-end" style={{ gap: '8px' }}>
+            <ActionButton label="Cancel" variant="secondary" onClick={() => setStopAsk(null)} />
+            <ActionButton label="Stop anyway" variant="destructive" onClick={() => { if (stopAsk) void stop(stopAsk) }} />
+          </div>
+        )}
+      >
+        {stopAsk && <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.5 }}>{heldWarning(stopAsk, 'stop')}</p>}
+      </Modal>
     </div>
   )
 }

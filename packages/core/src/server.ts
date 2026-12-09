@@ -27,7 +27,7 @@ import { liveframeRoutes } from './liveframe-routes.js'
 import { kiokuRoutes } from './kioku-routes.js'
 import { infraRoutes } from './infra-routes.js'
 import { Infra } from './docker-infra.js'
-import { SessionEnvs, composeUpWith } from './session-envs.js'
+import { SessionEnvs, composeUpWith, envHolders } from './session-envs.js'
 import { voiceRoutes } from './voice-routes.js'
 import { Voice } from './voice.js'
 import { ModuleHost, type LoadedModule } from './module-host.js'
@@ -144,10 +144,19 @@ export function createForgeServer(options: ServerOptions) {
   const generalSessions = new GeneralSessions(join(dataDir, 'general-sessions.json'))
   const loginManager = new LoginManager(resolveCwBin(cwReader.cwHome))
   // The Docker socket belongs to this machine, so a server reachable from others does not expose it
+  // set once SessionEnvs exists below; Infra needs it and SessionEnvs needs Infra
+  let envsRef: SessionEnvs | null = null
   const infra = localOnly ? new Infra({
     settingsFile: join(dataDir, 'infra.json'),
     sessions: () => cwReader.getSpaces(),
     projects: () => cwReader.getProjects(),
+    // a project's Postgres and Redis that hold open sessions' environments are in use, not idle
+    holders: () => {
+      const envs = envsRef
+      if (!envs) return {}
+      const open = cwReader.getSpaces().flatMap(s => (s.status === 'active' && s.sessionDir ? [{ project: s.project, sessionDir: s.sessionDir, label: s.task || (s.pr ? `PR #${s.pr}` : '') || s.sessionDir }] : []))
+      return envHolders(envs.sessions(), envs.configs(), open)
+    },
   }) : null
   const sessionEnvs = infra ? new SessionEnvs({
     dataDir,
@@ -156,6 +165,7 @@ export function createForgeServer(options: ServerOptions) {
     projects: () => cwReader.getProjects(),
     composeUp: composeUpWith(() => infra.socketPath()),
   }) : null
+  envsRef = sessionEnvs
   // a base copy older than its project's refreshDays is made again, hourly, whenever nothing uses the source
   if (sessionEnvs) {
     const refresh = () => { sessionEnvs.refreshStale().catch(() => {}) }
