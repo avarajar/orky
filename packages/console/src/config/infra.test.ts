@@ -145,4 +145,57 @@ describe('variable kinds', () => {
     expect(kindOf('postgres://other')).toBe('custom')
     expect(new Set(VAR_KINDS.map(k => k.id)).size).toBe(VAR_KINDS.length)
   })
+
+  it('tells per-session kinds from the ones that are the same everywhere', async () => {
+    const { VAR_KINDS, isPerSession } = await import('./infra.js')
+    for (const k of VAR_KINDS) expect(isPerSession(k.template)).toBe(k.group === 'session')
+    expect(isPerSession('postgresql://u@h/{db}?ssl=1')).toBe(true)
+    expect(isPerSession('postgres://u@h/app_dev')).toBe(false)
+  })
+})
+
+describe('base copy state', () => {
+  const now = Date.parse('2026-12-09T20:00:00Z')
+  const base = { enabled: true, source: 'triton', container: 'triton_pg', copiedAt: '2026-12-08T00:34:44Z' }
+
+  it('does not call a copy missing while Postgres is stopped', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ ...base, template: { exists: null, size: null, postgres: 'stopped' } }, now)
+    expect(s).toMatchObject({ headlineTone: 'ok', copyTone: 'muted', action: 'refresh' })
+    expect(s.copy).toMatch(/^made yesterday · Postgres stopped/)
+  })
+
+  it('says it cannot check a copy it never made while Postgres is stopped', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ enabled: true, source: 'triton', template: { exists: null, size: null, postgres: 'stopped' } }, now)
+    expect(s).toMatchObject({ headlineTone: 'wait', action: 'make' })
+    expect(s.headline).toMatch(/cannot be checked/)
+  })
+
+  it('never says stopped for a running Postgres that failed, a gone container or no answer', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const failed = baseCopyState({ ...base, template: { exists: null, size: null, postgres: 'running', error: 'role "x" does not exist' } }, now)
+    expect(failed).toMatchObject({ headlineTone: 'wait', copyTone: 'wait', copy: 'could not check the base copy: role "x" does not exist' })
+    const gone = baseCopyState({ ...base, template: { exists: null, size: null, postgres: 'gone' } }, now)
+    expect(gone).toMatchObject({ headlineTone: 'wait', copyTone: 'wait' })
+    expect(gone.copy).toMatch(/^triton_pg no longer exists/)
+    const none = baseCopyState({ ...base, template: null }, now)
+    expect(none).toMatchObject({ headlineTone: 'wait', copy: 'could not check the base copy' })
+    for (const s of [failed, gone, none]) expect(s.copy).not.toMatch(/stopped|on its own/)
+  })
+
+  it('warns in the header when an enabled project has no copy', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ enabled: true, source: 'triton', template: { exists: false, size: null, postgres: 'running' } }, now)
+    expect(s).toMatchObject({ headlineTone: 'wait', copyTone: 'wait', action: 'make' })
+    expect(s.headline).toMatch(/no database until the base copy/)
+  })
+
+  it('shows size, age and refresh for a copy that is there', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ ...base, template: { exists: true, size: 2048, postgres: 'running' } }, now)
+    expect(s).toMatchObject({ headlineTone: 'ok', copyTone: 'ok', action: 'refresh' })
+    expect(s.copy).toBe('2.0 KB · made yesterday · remade every 7 days when nothing uses triton')
+    expect(baseCopyState({ ...base, enabled: false, template: { exists: true, size: 2048 } }, now).headlineTone).toBe('off')
+  })
 })

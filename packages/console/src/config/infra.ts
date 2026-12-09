@@ -247,17 +247,83 @@ export function rowsToVars(rows: VarRow[]): { vars: Record<string, string>; erro
   return { vars }
 }
 
-// What a session variable holds, in words; Custom lets the person write the value with pieces
-export const VAR_KINDS: Array<{ id: string; label: string; template: string }> = [
-  { id: 'db-url', label: "Session's database URL", template: 'postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}' },
-  { id: 'db-name', label: "Session's database name", template: '{db}' },
-  { id: 'db-user', label: 'Database user', template: '{pg.user}' },
-  { id: 'db-password', label: 'Database password', template: '{pg.password}' },
-  { id: 'db-port', label: 'Database port', template: '{pg.port}' },
-  { id: 'db-host', label: 'Database host (localhost)', template: 'localhost' },
-  { id: 'redis-url', label: "Session's Redis URL", template: 'redis://localhost:{redis.port}/{redis.index}' },
-  { id: 'redis-index', label: "Session's Redis index", template: '{redis.index}' },
-  { id: 'redis-port', label: 'Redis port', template: '{redis.port}' },
+// What a session variable holds, in words. "session" kinds differ in every session (that is what keeps sessions apart);
+// "fixed" kinds are the same everywhere and only matter for apps that read the connection in pieces
+export type VarGroup = 'session' | 'fixed'
+export const VAR_KINDS: Array<{ id: string; label: string; template: string; group: VarGroup; hint: string }> = [
+  { id: 'db-url', label: "Session's database URL", template: 'postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}', group: 'session', hint: "The whole connection in one URL, pointing at this session's own database. For apps that read DATABASE_URL or similar." },
+  { id: 'db-name', label: "Session's database name", template: '{db}', group: 'session', hint: "Only the name of this session's own database. For apps that read the connection in pieces (DB_NAME, POSTGRES_DB…)." },
+  { id: 'redis-url', label: "Session's Redis URL", template: 'redis://localhost:{redis.port}/{redis.index}', group: 'session', hint: "The whole Redis address with this session's own index. For apps that read REDIS_URL or similar." },
+  { id: 'redis-index', label: "Session's Redis index", template: '{redis.index}', group: 'session', hint: "Only this session's own Redis index (a number). For apps that read REDIS_DB or similar." },
+  { id: 'db-user', label: 'Database user', template: '{pg.user}', group: 'fixed', hint: 'The same in every session. Only add it if your app reads the connection in pieces and your .env does not already set it.' },
+  { id: 'db-password', label: 'Database password', template: '{pg.password}', group: 'fixed', hint: 'The same in every session, read from the container. Only add it if your .env does not already set it.' },
+  { id: 'db-port', label: 'Database port', template: '{pg.port}', group: 'fixed', hint: 'The same in every session. Only add it if your .env does not already set it.' },
+  { id: 'db-host', label: 'Database host (localhost)', template: 'localhost', group: 'fixed', hint: 'Always localhost. Only add it if your .env does not already set it.' },
+  { id: 'redis-port', label: 'Redis port', template: '{redis.port}', group: 'fixed', hint: 'The same in every session. Only add it if your .env does not already set it.' },
 ]
+export const CUSTOM_HINT = 'Write the value yourself. The buttons insert pieces Orky fills in for each session; use {db} or {redis.index} so the value differs per session.'
+
+// whether a template gives each session something of its own; without one, sessions still share your database and Redis
+export const isPerSession = (template: string): boolean => /\{(db|redis\.index)\}/.test(template)
 
 export const kindOf = (template: string): string => VAR_KINDS.find(k => k.template === template.trim())?.id ?? 'custom'
+
+export const daysAgo = (iso: string, now = Date.now()): string => {
+  const d = Math.floor((now - Date.parse(iso)) / 86_400_000)
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+}
+
+export interface BaseCopyInput {
+  enabled: boolean
+  source: string
+  container?: string
+  // exists null: the copy could not be read, postgres says why (stopped, gone) or error does; template null: the server could not answer
+  template: { exists: boolean | null; size: number | null; postgres?: 'running' | 'stopped' | 'gone'; error?: string } | null
+  copiedAt?: string
+  refreshDays?: number
+}
+export interface BaseCopyState {
+  headline: string
+  headlineTone: 'ok' | 'wait' | 'off'
+  copy: string
+  copyTone: 'ok' | 'wait' | 'muted'
+  // Make base copy (primary) when there is none known, Refresh copy otherwise
+  action: 'make' | 'refresh'
+}
+
+// What a configured project's card says about its base copy. Only a container Docker reports stopped is called stopped;
+// a gone container or a psql error is said as such, never covered by "starts on its own"
+export function baseCopyState(p: BaseCopyInput, now = Date.now()): BaseCopyState {
+  const t = p.template
+  const refresh = (p.refreshDays ?? 7) > 0 ? ` · remade every ${p.refreshDays ?? 7} days when nothing uses ${p.source}` : ''
+  const made = p.copiedAt ? `made ${daysAgo(p.copiedAt, now)}` : null
+  const off = { headline: 'off: sessions use the shared database', headlineTone: 'off' as const }
+  const on = { headline: 'new task and review sessions get their own environment', headlineTone: 'ok' as const }
+  const warn = (headline: string) => (p.enabled ? { headline, headlineTone: 'wait' as const } : off)
+
+  if (t?.exists === true) {
+    const size = t.size ? formatBytes(t.size) : null
+    return { ...(p.enabled ? on : off), copy: [size, made ? `${made}${refresh}` : null].filter(Boolean).join(' · '), copyTone: 'ok', action: 'refresh' }
+  }
+  if (t?.exists === false) {
+    return { ...warn('on, but sessions get no database until the base copy is made'), copy: 'not made yet: sessions cannot get a database', copyTone: 'wait', action: 'make' }
+  }
+  if (t?.postgres === 'gone') {
+    return {
+      ...warn('on, but its Postgres container is gone'),
+      copy: `${p.container ?? 'the Postgres container'} no longer exists: sessions cannot get a database until it is back (docker compose up) or Settings points at another`,
+      copyTone: 'wait', action: made ? 'refresh' : 'make',
+    }
+  }
+  if (t?.postgres === 'stopped') {
+    return made
+      ? { ...(p.enabled ? on : off), copy: `${made} · Postgres stopped, so its size is not shown; it starts on its own when a session needs it`, copyTone: 'muted', action: 'refresh' }
+      : { ...warn('on, but the base copy cannot be checked while Postgres is stopped'), copy: 'Postgres stopped: Make base copy starts it and makes the copy', copyTone: 'wait', action: 'make' }
+  }
+  // running but psql failed, Docker unreachable, or no answer from the server
+  return {
+    ...warn('on, but the base copy could not be checked'),
+    copy: `could not check the base copy${t?.error ? `: ${t.error}` : ''}`,
+    copyTone: 'wait', action: made ? 'refresh' : 'make',
+  }
+}

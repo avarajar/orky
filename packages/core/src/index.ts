@@ -53,4 +53,4 @@ export type { InfraReport, InfraStack, InfraStatus, InfraImage, InfraVolume, Inf
 export { infraRoutes } from './infra-routes.js'
 export { SessionEnvs, SessionEnvError, dbName, templateName, DEFAULT_VARS } from './session-envs.js'
 export type { EnvConfig, SessionEnv, Detected, PostgresTarget, RedisTarget } from './session-envs.js'
-export type { ProjectEnvStatus, ProjectEnvState } from './session-envs.js'
+export type { ProjectEnvStatus, ProjectEnvState, TemplateInfo } from './session-envs.js'
