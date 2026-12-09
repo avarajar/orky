@@ -199,3 +199,14 @@ describe('base copy state', () => {
     expect(baseCopyState({ ...base, enabled: false, template: { exists: true, size: 2048 } }, now).headlineTone).toBe('off')
   })
 })
+
+describe('stacks holding session environments', () => {
+  it('warns before stopping or removing a stack that open sessions use', async () => {
+    const { heldWarning, stackPlan } = await import('./infra.js')
+    const s = { key: 'k', name: 'triton', folder: '/w/triton', project: 'triton', session: null, containers: [{ id: 'c1', name: 'triton_pg', image: 'postgres', state: 'exited' }], volumes: [], running: 0, verdict: 'stopped', reason: '', holds: ['BE-15', 'MOB-207'], reclaimable: 0 } as unknown as InfraStack
+    expect(heldWarning(s, 'stop')).toMatch(/^Sessions BE-15, MOB-207 keep their database and Redis here/)
+    expect(stackPlan(s).warning).toMatch(/Turn on again/)
+    expect(heldWarning({ ...s, holds: undefined }, 'stop')).toBeUndefined()
+    expect(stackPlan({ ...s, holds: undefined }).warning).toBeUndefined()
+  })
+})

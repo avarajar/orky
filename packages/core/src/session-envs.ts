@@ -158,6 +158,25 @@ export function suggestVars(names: string[], has: { redis: boolean }): Record<st
   return { DATABASE_URL: DEFAULT_VARS.DATABASE_URL, ...(has.redis ? { REDIS_URL: DEFAULT_VARS.REDIS_URL } : {}), ...out }
 }
 
+// Container name → open sessions whose environment lives in it: a project's Postgres and Redis hold every open session's
+// database and index, so the Infra page must not call them idle (their sessions run from worktrees, not the project's folder)
+export function envHolders(envs: SessionEnv[], configs: Record<string, EnvConfig>, open: Array<{ project: string; sessionDir: string; label: string }>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  const add = (container: string | undefined, label: string) => {
+    if (!container) return
+    const list = out[container] ?? (out[container] = [])
+    if (!list.includes(label)) list.push(label)
+  }
+  for (const e of envs) {
+    const s = open.find(o => o.project === e.project && o.sessionDir === e.sessionDir)
+    const cfg = configs[e.project]
+    if (!s || !cfg) continue
+    if (e.db) add(cfg.postgres?.container, s.label)
+    if (e.redisIndex !== null) add(cfg.redis?.container, s.label)
+  }
+  return out
+}
+
 export function readEnvNames(projectPath: string): { names: string[]; files: string[] } {
   const names: string[] = []
   const files: string[] = []

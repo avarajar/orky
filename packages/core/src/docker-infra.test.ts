@@ -94,6 +94,16 @@ describe('buildReport', () => {
     expect(stack('buildkit').verdict).toBe('in-use')
   })
 
+  it('calls the project\'s own stack in use while it holds open sessions\' environments', () => {
+    const r = buildReport(df, ctx({ holders: { 'atlas-db': ['A-1', 'A-3'] } }))
+    const atlas = r.stacks.find(s => s.name === 'atlas')!
+    expect(atlas).toMatchObject({ verdict: 'in-use', reason: 'holds the databases of 2 open sessions (A-1, A-3)', holds: ['A-1', 'A-3'] })
+    expect(r.totals.suggestions).toBe(report.totals.suggestions - 1)
+    const stopped = buildReport({ ...df, Containers: df.Containers!.map(c => (c.Id === 'c-root' ? { ...c, State: 'exited' } : c)) }, ctx({ holders: { 'atlas-db': ['A-1'] } }))
+    expect(stopped.stacks.find(s => s.name === 'atlas')!).toMatchObject({ verdict: 'stopped', reason: 'stopped, the databases of 1 open session (A-1) are in it' })
+    expect(stack('atlas').holds).toBeUndefined()
+  })
+
   it('never calls an active session\'s stack orphaned, even when its folder is gone', () => {
     const r = buildReport(df, ctx({ sessions: [session({ worktree: '/w/atlas/.tasks/gone', sessionDir: 'task-gone', task: 'gone' })] }))
     expect(r.stacks.find(s => s.name === 'old')!).toMatchObject({ verdict: 'stopped', reason: 'stopped, its session is still open' })

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Infra: a project's own Postgres and Redis that hold open sessions' environments are no longer called idle or suggested to stop. They show as in use, with the sessions that rely on them, and Stop or Remove first warns that those sessions lose their database and Redis.
+
 ## 0.1.59 (2026-12-09)
 
 ### Fixed

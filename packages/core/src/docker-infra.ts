@@ -35,6 +35,8 @@ export interface InfraStack {
   running: number
   verdict: StackVerdict
   reason: string
+  // open sessions whose session environment (database, Redis index) lives in this stack's containers
+  holds?: string[]
   // disk a removal frees: containers' writable layers plus unprotected volumes
   reclaimable: number
 }
@@ -54,6 +56,8 @@ export interface ReportContext {
   projects: Record<string, CWProject>
   protectedVolumes: string[]
   exists: (path: string) => boolean
+  // container name → open sessions whose database or Redis index lives in it (session environments)
+  holders?: Record<string, string[]>
 }
 
 const STATE_ORDER: Record<StackVerdict, number> = { orphan: 0, idle: 1, 'in-use': 2, stopped: 3 }
@@ -113,12 +117,20 @@ export function buildReport(df: SystemDf, ctx: ReportContext): InfraReport {
     const volumes = [...names].map(name => ({ name, size: sizeOf(name), protected: isProtected.has(name) }))
     for (const v of volumes) stackVolumes.add(v.name)
 
+    const holds = [...new Set(g.items.flatMap(c => ctx.holders?.[containerName(c)] ?? []))]
+    const held = holds.length === 1 ? `1 open session (${holds[0]})` : `${holds.length} open sessions (${holds.join(', ')})`
+
     let verdict: StackVerdict
     let reason: string
     // an active session is never orphaned: closing its tab in Orky leaves it active, and CW recreates a missing worktree
     if (session?.status === 'active') {
       if (running) { verdict = 'in-use'; reason = 'its session is open' }
       else { verdict = 'stopped'; reason = 'stopped, its session is still open' }
+    }
+    // the project's own Postgres or Redis holding open sessions' environments: those sessions live in it, from their worktrees
+    else if (holds.length) {
+      if (running) { verdict = 'in-use'; reason = `holds the databases of ${held}` }
+      else { verdict = 'stopped'; reason = `stopped, the databases of ${held} are in it` }
     }
     // Mark done means finished, so what a done session left can go, volumes included
     else if (session?.status === 'done') { verdict = 'orphan'; reason = 'its session is done' }
@@ -142,6 +154,7 @@ export function buildReport(df: SystemDf, ctx: ReportContext): InfraReport {
       running,
       verdict,
       reason,
+      ...(holds.length ? { holds } : {}),
       reclaimable,
     })
   }
@@ -228,6 +241,8 @@ export interface InfraOptions {
   exists?: (path: string) => boolean
   cacheMs?: number
   now?: () => number
+  // container name → open sessions whose session environment lives in it
+  holders?: () => Record<string, string[]>
   readContext?: () => { current: string; host: string | null; contexts: Array<{ name: string; host: string }> }
   useContext?: (socketPath: string) => string
 }
@@ -323,6 +338,7 @@ export class Infra {
         projects: this.opts.projects(),
         protectedVolumes: settings.protectedVolumes,
         exists: this.opts.exists ?? existsSync,
+        holders: this.opts.holders?.() ?? {},
       })
       this.cached = { ...base, reachable: true, report }
     } catch (err) {
