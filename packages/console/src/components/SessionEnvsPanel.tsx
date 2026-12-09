@@ -5,9 +5,9 @@ import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus } fr
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { loadInfra } from '../hooks/useInfra.js'
 import { pageCard as card, projectHue, soft } from '../config/types.js'
-import { VAR_KINDS, VAR_PIECES, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
+import { VAR_KINDS, VAR_PIECES, baseCopyState, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
 
-interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean; size: number | null } | null; sizes: Record<string, number> }
+interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean | null; size: number | null } | null; sizes: Record<string, number> }
 interface EnvSession { project: string; sessionDir: string; db: string | null; redisIndex: number | null; created: string; vars: string[] }
 interface EnvsAnswer { projects: EnvProject[]; sessions: EnvSession[]; overview?: ProjectEnvStatus[] }
 
@@ -16,8 +16,6 @@ const AVAILABLE_NOTE: Record<'ready' | 'stopped' | 'compose', (o: ProjectEnvStat
   stopped: o => `Postgres ${o.postgres?.container} is stopped. Turn on starts it, then sets everything up.`,
   compose: o => `Postgres is in ${o.compose?.file} but never started. Turn on starts it (with an empty database), then sets everything up.`,
 }
-
-const daysAgo = (iso: string) => { const d = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` }
 
 const muted = { fontSize: '12px', color: 'var(--ink-3)' }
 const label = { fontSize: '11.5px', fontWeight: 500, color: 'var(--ink-3)' }
@@ -155,7 +153,8 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
           <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px 14px' }}>
             <div class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Postgres</span>
-              <span class="mono" style={{ fontSize: '12.5px' }}>{pg.container} · {pg.user} · port {pg.port}</span>
+              <span class="mono" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>{pg.container}</span>
+              <span style={muted}>user <span class="mono">{pg.user}</span> · port <span class="mono">{pg.port}</span></span>
             </div>
             <label class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Copy which database for sessions</span>
@@ -166,7 +165,13 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
             <div class="flex flex-col" style={{ gap: '4px' }}>
               <span style={label}>Redis</span>
               {redisTarget
-                ? <label class="flex items-center" style={{ gap: '8px', fontSize: '12.5px' }}><input type="checkbox" checked={useRedis} onChange={() => setUseRedis(!useRedis)} /> <span class="mono">{redisTarget.container} · port {redisTarget.port}</span>, an index per session</label>
+                ? <label class="flex items-start cursor-pointer" style={{ gap: '8px' }}>
+                    <input type="checkbox" checked={useRedis} onChange={() => setUseRedis(!useRedis)} style={{ marginTop: '3px' }} />
+                    <span class="flex flex-col" style={{ gap: '4px', minWidth: 0 }}>
+                      <span class="mono" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>{redisTarget.container}</span>
+                      <span style={muted}>port <span class="mono">{redisTarget.port}</span> · an index per session</span>
+                    </span>
+                  </label>
                 : <span style={muted}>none running</span>}
             </div>
           </div>
@@ -258,50 +263,46 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
       {data.projects.map(p => {
         const envs = data.sessions.filter(e => e.project === p.project)
         const pg = p.config.postgres
+        const copy = baseCopyState({ enabled: p.config.enabled, source: pg?.source ?? '', template: p.template, copiedAt: p.config.copiedAt, refreshDays: p.config.refreshDays, running: overview.find(o => o.project === p.project)?.running })
         return (
           <div key={p.project} class="flex flex-col" style={{ ...card, padding: '14px 18px', gap: '12px' }}>
             <div class="flex items-center flex-wrap" style={{ gap: '10px' }}>
               <i style={{ width: '4px', height: '20px', borderRadius: '2px', background: projectHue(p.project) }} />
               <span style={{ fontFamily: 'var(--serif)', fontSize: '18px', fontWeight: 600 }}>{p.project}</span>
-              <span style={muted}>{p.config.enabled ? 'new task and review sessions get their own environment' : 'off: sessions use the shared database'}</span>
+              <span style={{ ...muted, color: copy.headlineTone === 'wait' ? 'var(--state-wait)' : muted.color }}>{copy.headline}</span>
               <span class="flex-1" />
               <button type="button" class="cursor-pointer" style={{ fontSize: '12.5px', color: 'var(--blue-2)', background: 'none', border: 0 }} onClick={() => setEditing(p.project)}>Settings</button>
               <ToggleSwitch checked={p.config.enabled} label={`Session environments for ${p.project}`} onChange={(on) => void toggle(p, on)} />
             </div>
-            {editing === p.project && <SetupForm project={p.project} existing={p.config} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
             {pg && (
               <div class="flex items-center" style={{ gap: '14px' }}>
               <div class="flex items-center flex-wrap flex-1" style={{ gap: '6px 14px', fontSize: '12.5px', color: 'var(--ink-2)', minWidth: 0 }}>
                 <span class="mono">{pg.container}</span>
                 <span>base copy of</span>
                 <span class="mono" style={{ color: 'var(--ink)' }}>{pg.source}</span>
-                {p.template?.exists
-                  ? <span class="mono" style={muted} title={p.template.template}>{formatBytes(p.template.size ?? 0)}</span>
-                  : <span style={{ fontSize: '12px', color: 'var(--state-wait)' }}>not made yet: sessions cannot get a database</span>}
-                {p.template?.exists && p.config.copiedAt && (
-                  <span style={muted}>made {daysAgo(p.config.copiedAt)}{(p.config.refreshDays ?? 7) > 0 ? ` · remade every ${p.config.refreshDays ?? 7} days when nothing uses ${pg.source}` : ''}</span>
-                )}
+                <span title={p.template?.template} style={{ fontSize: '12px', color: copy.copyTone === 'wait' ? 'var(--state-wait)' : 'var(--ink-3)' }}>{copy.copy}</span>
                 {p.config.redis && <span style={muted}>· Redis <span class="mono">{p.config.redis.container}</span></span>}
-                {overview.find(o => o.project === p.project)?.running === false && <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>· Postgres stopped, starts on its own when the copy or a session needs it</span>}
               </div>
-                <ActionButton size="sm" label={p.template?.exists ? 'Refresh copy' : 'Make base copy'} variant={p.template?.exists ? 'secondary' : 'primary'} loading={busy === p.project} onClick={() => makeTemplate(p.project)} />
+                <ActionButton size="sm" label={copy.action === 'refresh' ? 'Refresh copy' : 'Make base copy'} variant={copy.action === 'refresh' ? 'secondary' : 'primary'} loading={busy === p.project} onClick={() => makeTemplate(p.project)} />
               </div>
             )}
             <div class="flex flex-wrap" style={{ gap: '5px' }}>
               {Object.keys(p.config.vars).map(v => <span key={v} class="mono" style={{ fontSize: '11.5px', padding: '2px 7px', borderRadius: '6px', background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair)', color: 'var(--ink-2)' }}>{v}</span>)}
             </div>
+            {editing === p.project && <SetupForm project={p.project} existing={p.config} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); void load() }} />}
             {envs.length > 0 && (
               <div class="flex flex-col" style={{ borderTop: '1px solid var(--hair)' }}>
                 {envs.map(e => {
                   const st = status(e)
-                  const size = (e.db ? (p.sizes[e.db] ?? 0) + (p.sizes[`test_${e.db}`] ?? 0) : 0)
+                  // no size when Postgres could not be asked (stopped): unknown, not empty
+                  const size = e.db && p.sizes[e.db] !== undefined ? p.sizes[e.db] + (p.sizes[`test_${e.db}`] ?? 0) : null
                   return (
                     <div key={e.sessionDir} class="grid items-center" style={{ gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr) 80px 70px 90px auto', gap: '12px', padding: '8px 0', borderBottom: '1px solid var(--hair-soft)', fontSize: '12.5px' }}>
                       {st === 'gone'
                         ? <span class="mono truncate" style={{ color: 'var(--ink-2)' }}>{e.sessionDir}</span>
                         : <button type="button" class="mono truncate text-left cursor-pointer" style={{ color: 'var(--blue-2)', background: 'none', border: 0, padding: 0, fontSize: '12.5px' }} onClick={() => onOpenSession(e.project, e.sessionDir)}>{e.sessionDir}</button>}
                       <span class="mono truncate" style={{ color: 'var(--ink)' }}>{e.db ?? '—'}</span>
-                      <span class="mono" style={muted}>{formatBytes(size)}</span>
+                      <span class="mono" style={muted} title={size === null ? 'Postgres stopped: size unknown' : undefined}>{size === null ? '—' : formatBytes(size)}</span>
                       <span class="mono" style={muted}>{e.redisIndex !== null ? `redis ${e.redisIndex}` : ''}</span>
                       <span style={{ fontSize: '11.5px', fontWeight: 600, color: st === 'active' ? 'var(--state-work)' : 'var(--state-err)' }}>{st === 'active' ? 'open' : st === 'done' ? 'done' : 'session gone'}</span>
                       <button type="button" class="cursor-pointer" style={{ fontSize: '12px', color: st === 'active' ? 'var(--ink-3)' : 'var(--state-err)', background: 'none', border: 0 }} onClick={() => setRemoving(e)}>Drop…</button>

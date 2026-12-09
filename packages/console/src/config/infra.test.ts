@@ -146,3 +146,38 @@ describe('variable kinds', () => {
     expect(new Set(VAR_KINDS.map(k => k.id)).size).toBe(VAR_KINDS.length)
   })
 })
+
+describe('base copy state', () => {
+  const now = Date.parse('2026-12-09T20:00:00Z')
+  const base = { enabled: true, source: 'triton', copiedAt: '2026-12-08T00:34:44Z' }
+
+  it('does not call a copy missing while Postgres is stopped', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ ...base, template: { exists: null, size: null }, running: false }, now)
+    expect(s).toMatchObject({ headlineTone: 'ok', copyTone: 'muted', action: 'refresh' })
+    expect(s.copy).toMatch(/^made yesterday · Postgres stopped/)
+    expect(baseCopyState({ ...base, template: null }, now).copy).not.toMatch(/not made/)
+  })
+
+  it('says it cannot check a copy it never made while Postgres is stopped', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ enabled: true, source: 'triton', template: { exists: null, size: null }, running: false }, now)
+    expect(s).toMatchObject({ headlineTone: 'wait', action: 'make' })
+    expect(s.headline).toMatch(/cannot be checked/)
+  })
+
+  it('warns in the header when an enabled project has no copy', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ enabled: true, source: 'triton', template: { exists: false, size: null }, running: true }, now)
+    expect(s).toMatchObject({ headlineTone: 'wait', copyTone: 'wait', action: 'make' })
+    expect(s.headline).toMatch(/no database until the base copy/)
+  })
+
+  it('shows size, age and refresh for a copy that is there', async () => {
+    const { baseCopyState } = await import('./infra.js')
+    const s = baseCopyState({ ...base, template: { exists: true, size: 2048 }, running: true }, now)
+    expect(s).toMatchObject({ headlineTone: 'ok', copyTone: 'ok', action: 'refresh' })
+    expect(s.copy).toBe('2.0 KB · made yesterday · remade every 7 days when nothing uses triton')
+    expect(baseCopyState({ ...base, enabled: false, template: { exists: true, size: 2048 } }, now).headlineTone).toBe('off')
+  })
+})

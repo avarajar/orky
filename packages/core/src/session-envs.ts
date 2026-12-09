@@ -450,11 +450,14 @@ export class SessionEnvs {
     return out
   }
 
-  async templateInfo(project: string): Promise<{ template: string; exists: boolean; size: number | null }> {
+  // exists is null when Postgres cannot be asked (stopped, gone): the copy may well be there, so it is not reported missing
+  async templateInfo(project: string): Promise<{ template: string; exists: boolean | null; size: number | null }> {
     const cfg = this.configs()[project]
     const tpl = templateName(project)
     if (!cfg?.postgres) return { template: tpl, exists: false, size: null }
-    const size = await this.psql(cfg.postgres, `select pg_database_size(datname) from pg_database where datname = '${tpl}'`).catch(() => '')
+    let size: string
+    try { size = await this.psql(cfg.postgres, `select pg_database_size(datname) from pg_database where datname = '${tpl}'`) }
+    catch { return { template: tpl, exists: null, size: null } }
     return { template: tpl, exists: size !== '', size: size ? Number(size) : null }
   }
 

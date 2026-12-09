@@ -209,6 +209,8 @@ describe('turning a project on in one click', () => {
         return null
       }
       const shopRunning = (n: string) => stopped.stacks.flatMap(st => st.containers).some(c => c.name === n && c.state === 'running')
+      // Docker refuses an exec in a stopped container
+      if (req.path === '/containers/shop_pg/exec' && !shopRunning('shop_pg')) throw new Error('container shop_pg is not running')
       if (req.path === '/containers/shop_pg/json') return { Config: { Env: ['POSTGRES_USER=shop', 'POSTGRES_PASSWORD=x', 'POSTGRES_DB=app_dev'] }, State: { Running: shopRunning('shop_pg') }, NetworkSettings: { Ports: { '5432/tcp': [{ HostPort: '5433' }] } } }
       if (req.path === '/containers/shop_redis/json') return { Config: { Env: [] }, State: { Running: shopRunning('shop_redis') }, NetworkSettings: { Ports: { '6379/tcp': [{ HostPort: '6380' }] } } }
       return docker.call(req)
@@ -250,6 +252,13 @@ describe('turning a project on in one click', () => {
     expect(await envs.createTemplate('shop')).toEqual({ template: 'orky_tpl_shop', size: 4096 })
     expect(started).toEqual(['shop_pg', 'shop_redis'])
     expect((await envs.overview()).find(o => o.project === 'shop')).toMatchObject({ state: 'on', running: true })
+  })
+
+  it('does not call a base copy missing while its Postgres is stopped', async () => {
+    envs.saveConfig('shop', { enabled: true, postgres: { container: 'shop_pg', user: 'shop', port: 5433, source: 'app_dev' }, vars: DEFAULT_VARS, copiedAt: '2026-11-30T00:00:00Z' })
+    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: null, size: null })
+    await envs.createTemplate('shop')
+    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: true, size: 4096 })
   })
 
   it('starts a compose Postgres nothing has started, with its Redis', async () => {

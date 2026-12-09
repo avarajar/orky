@@ -261,3 +261,56 @@ export const VAR_KINDS: Array<{ id: string; label: string; template: string }> =
 ]
 
 export const kindOf = (template: string): string => VAR_KINDS.find(k => k.template === template.trim())?.id ?? 'custom'
+
+export const daysAgo = (iso: string, now = Date.now()): string => {
+  const d = Math.floor((now - Date.parse(iso)) / 86_400_000)
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+}
+
+export interface BaseCopyInput {
+  enabled: boolean
+  source: string
+  // exists null: Postgres could not be asked (stopped); template null: the server could not read it at all
+  template: { exists: boolean | null; size: number | null } | null
+  copiedAt?: string
+  refreshDays?: number
+  // false when the project's Postgres container is stopped
+  running?: boolean
+}
+export interface BaseCopyState {
+  headline: string
+  headlineTone: 'ok' | 'wait' | 'off'
+  copy: string
+  copyTone: 'ok' | 'wait' | 'muted'
+  // Make base copy (primary) when there is none known, Refresh copy otherwise
+  action: 'make' | 'refresh'
+}
+
+// What a configured project's card says about its base copy: a stopped Postgres is never read as a missing copy
+export function baseCopyState(p: BaseCopyInput, now = Date.now()): BaseCopyState {
+  const exists = p.template?.exists ?? null
+  const stopped = p.running === false || exists === null
+  const refresh = (p.refreshDays ?? 7) > 0 ? ` · remade every ${p.refreshDays ?? 7} days when nothing uses ${p.source}` : ''
+  const made = p.copiedAt ? `made ${daysAgo(p.copiedAt, now)}` : null
+  const off = { headline: 'off: sessions use the shared database', headlineTone: 'off' as const }
+  const on = { headline: 'new task and review sessions get their own environment', headlineTone: 'ok' as const }
+
+  if (exists === true) {
+    const size = p.template?.size ? formatBytes(p.template.size) : null
+    const copy = [size, made ? `${made}${refresh}` : null].filter(Boolean).join(' · ')
+    return { ...(p.enabled ? on : off), copy: stopped ? `${copy} · Postgres stopped, starts on its own when a session needs it` : copy, copyTone: 'ok', action: 'refresh' }
+  }
+  if (exists === null && made) {
+    return { ...(p.enabled ? on : off), copy: `${made} · Postgres stopped, so its size is not shown; it starts on its own when a session needs it`, copyTone: 'muted', action: 'refresh' }
+  }
+  if (exists === null) {
+    return {
+      ...(p.enabled ? { headline: 'on, but the base copy cannot be checked while Postgres is stopped', headlineTone: 'wait' as const } : off),
+      copy: 'Postgres stopped: Make base copy starts it and makes the copy', copyTone: 'wait', action: 'make',
+    }
+  }
+  return {
+    ...(p.enabled ? { headline: 'on, but sessions get no database until the base copy is made', headlineTone: 'wait' as const } : off),
+    copy: 'not made yet: sessions cannot get a database', copyTone: 'wait', action: 'make',
+  }
+}
