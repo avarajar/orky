@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.58 (2026-12-09)
+
 ### Added
 
 - Every session's terminal gets `DOCKER_HOST` pointing to the runtime the Infra page reads (Kiri), so `docker` and `docker compose` run by an agent go there even when another runtime is the docker CLI's current context.
