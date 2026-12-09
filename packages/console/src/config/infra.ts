@@ -276,12 +276,11 @@ export const daysAgo = (iso: string, now = Date.now()): string => {
 export interface BaseCopyInput {
   enabled: boolean
   source: string
-  // exists null: Postgres could not be asked (stopped); template null: the server could not read it at all
-  template: { exists: boolean | null; size: number | null } | null
+  container?: string
+  // exists null: the copy could not be read, postgres says why (stopped, gone) or error does; template null: the server could not answer
+  template: { exists: boolean | null; size: number | null; postgres?: 'running' | 'stopped' | 'gone'; error?: string } | null
   copiedAt?: string
   refreshDays?: number
-  // false when the project's Postgres container is stopped
-  running?: boolean
 }
 export interface BaseCopyState {
   headline: string
@@ -292,31 +291,39 @@ export interface BaseCopyState {
   action: 'make' | 'refresh'
 }
 
-// What a configured project's card says about its base copy: a stopped Postgres is never read as a missing copy
+// What a configured project's card says about its base copy. Only a container Docker reports stopped is called stopped;
+// a gone container or a psql error is said as such, never covered by "starts on its own"
 export function baseCopyState(p: BaseCopyInput, now = Date.now()): BaseCopyState {
-  const exists = p.template?.exists ?? null
-  const stopped = p.running === false || exists === null
+  const t = p.template
   const refresh = (p.refreshDays ?? 7) > 0 ? ` · remade every ${p.refreshDays ?? 7} days when nothing uses ${p.source}` : ''
   const made = p.copiedAt ? `made ${daysAgo(p.copiedAt, now)}` : null
   const off = { headline: 'off: sessions use the shared database', headlineTone: 'off' as const }
   const on = { headline: 'new task and review sessions get their own environment', headlineTone: 'ok' as const }
+  const warn = (headline: string) => (p.enabled ? { headline, headlineTone: 'wait' as const } : off)
 
-  if (exists === true) {
-    const size = p.template?.size ? formatBytes(p.template.size) : null
-    const copy = [size, made ? `${made}${refresh}` : null].filter(Boolean).join(' · ')
-    return { ...(p.enabled ? on : off), copy: stopped ? `${copy} · Postgres stopped, starts on its own when a session needs it` : copy, copyTone: 'ok', action: 'refresh' }
+  if (t?.exists === true) {
+    const size = t.size ? formatBytes(t.size) : null
+    return { ...(p.enabled ? on : off), copy: [size, made ? `${made}${refresh}` : null].filter(Boolean).join(' · '), copyTone: 'ok', action: 'refresh' }
   }
-  if (exists === null && made) {
-    return { ...(p.enabled ? on : off), copy: `${made} · Postgres stopped, so its size is not shown; it starts on its own when a session needs it`, copyTone: 'muted', action: 'refresh' }
+  if (t?.exists === false) {
+    return { ...warn('on, but sessions get no database until the base copy is made'), copy: 'not made yet: sessions cannot get a database', copyTone: 'wait', action: 'make' }
   }
-  if (exists === null) {
+  if (t?.postgres === 'gone') {
     return {
-      ...(p.enabled ? { headline: 'on, but the base copy cannot be checked while Postgres is stopped', headlineTone: 'wait' as const } : off),
-      copy: 'Postgres stopped: Make base copy starts it and makes the copy', copyTone: 'wait', action: 'make',
+      ...warn('on, but its Postgres container is gone'),
+      copy: `${p.container ?? 'the Postgres container'} no longer exists: sessions cannot get a database until it is back (docker compose up) or Settings points at another`,
+      copyTone: 'wait', action: made ? 'refresh' : 'make',
     }
   }
+  if (t?.postgres === 'stopped') {
+    return made
+      ? { ...(p.enabled ? on : off), copy: `${made} · Postgres stopped, so its size is not shown; it starts on its own when a session needs it`, copyTone: 'muted', action: 'refresh' }
+      : { ...warn('on, but the base copy cannot be checked while Postgres is stopped'), copy: 'Postgres stopped: Make base copy starts it and makes the copy', copyTone: 'wait', action: 'make' }
+  }
+  // running but psql failed, Docker unreachable, or no answer from the server
   return {
-    ...(p.enabled ? { headline: 'on, but sessions get no database until the base copy is made', headlineTone: 'wait' as const } : off),
-    copy: 'not made yet: sessions cannot get a database', copyTone: 'wait', action: 'make',
+    ...warn('on, but the base copy could not be checked'),
+    copy: `could not check the base copy${t?.error ? `: ${t.error}` : ''}`,
+    copyTone: 'wait', action: made ? 'refresh' : 'make',
   }
 }

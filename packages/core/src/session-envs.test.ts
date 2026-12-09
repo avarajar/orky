@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SessionEnvs, dbName, resolveVars, templateName, checkConfig, DEFAULT_VARS, envNames, suggestVars, composeWithPostgres } from './session-envs.js'
-import { demux, type DockerRequest } from './docker-api.js'
+import { DockerApiError, demux, type DockerRequest } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
 
 // a Postgres and a Redis that answer the commands SessionEnvs sends through docker exec
@@ -194,6 +194,7 @@ describe('turning a project on in one click', () => {
   let envs: SessionEnvs
   let now = Date.parse('2026-12-01T00:00:00Z')
   const started: string[] = []
+  let failPsql: string | null = null
   const composed: Array<{ cwd: string; file: string; services: string[] }> = []
 
   beforeEach(() => {
@@ -209,6 +210,10 @@ describe('turning a project on in one click', () => {
         return null
       }
       const shopRunning = (n: string) => stopped.stacks.flatMap(st => st.containers).some(c => c.name === n && c.state === 'running')
+      if (req.path === '/containers/gone_pg/json') throw new DockerApiError('No such container: gone_pg', 404)
+      if (failPsql && req.path === '/containers/app_pg/exec') return { Id: 'bad' }
+      if (failPsql && req.path === '/exec/bad/start') { const body = Buffer.from(failPsql); const head = Buffer.alloc(8); head[0] = 2; head.writeUInt32BE(body.length, 4); return Buffer.concat([head, body]) }
+      if (failPsql && req.path === '/exec/bad/json') return { ExitCode: 2 }
       // Docker refuses an exec in a stopped container
       if (req.path === '/containers/shop_pg/exec' && !shopRunning('shop_pg')) throw new Error('container shop_pg is not running')
       if (req.path === '/containers/shop_pg/json') return { Config: { Env: ['POSTGRES_USER=shop', 'POSTGRES_PASSWORD=x', 'POSTGRES_DB=app_dev'] }, State: { Running: shopRunning('shop_pg') }, NetworkSettings: { Ports: { '5432/tcp': [{ HostPort: '5433' }] } } }
@@ -256,9 +261,18 @@ describe('turning a project on in one click', () => {
 
   it('does not call a base copy missing while its Postgres is stopped', async () => {
     envs.saveConfig('shop', { enabled: true, postgres: { container: 'shop_pg', user: 'shop', port: 5433, source: 'app_dev' }, vars: DEFAULT_VARS, copiedAt: '2026-11-30T00:00:00Z' })
-    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: null, size: null })
+    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: null, size: null, postgres: 'stopped' })
     await envs.createTemplate('shop')
-    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: true, size: 4096 })
+    expect(await envs.templateInfo('shop')).toEqual({ template: 'orky_tpl_shop', exists: true, size: 4096, postgres: 'running' })
+  })
+
+  it('tells a gone Postgres container and a failing psql apart from a stopped one', async () => {
+    envs.saveConfig('gone', { enabled: true, postgres: { container: 'gone_pg', user: 'x', port: 5432, source: 'app_dev' }, vars: DEFAULT_VARS })
+    expect(await envs.templateInfo('gone')).toEqual({ template: 'orky_tpl_gone', exists: null, size: null, postgres: 'gone' })
+    envs.saveConfig('app', { enabled: true, postgres: { container: 'app_pg', user: 'nobody', port: 5432, source: 'app_dev' }, vars: DEFAULT_VARS })
+    failPsql = 'FATAL:  role "nobody" does not exist'
+    expect(await envs.templateInfo('app')).toEqual({ template: 'orky_tpl_app', exists: null, size: null, postgres: 'running', error: 'FATAL:  role "nobody" does not exist' })
+    failPsql = null
   })
 
   it('starts a compose Postgres nothing has started, with its Redis', async () => {

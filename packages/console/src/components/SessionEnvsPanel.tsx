@@ -1,13 +1,13 @@
 import { type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ActionButton, Modal, ToggleSwitch, showToast } from '@forge-dev/ui'
-import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus } from '@forge-dev/core'
+import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus, TemplateInfo } from '@forge-dev/core'
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { loadInfra } from '../hooks/useInfra.js'
 import { pageCard as card, projectHue, soft } from '../config/types.js'
 import { CUSTOM_HINT, VAR_KINDS, VAR_PIECES, baseCopyState, isPerSession, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
 
-interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean | null; size: number | null } | null; sizes: Record<string, number> }
+interface EnvProject { project: string; config: EnvConfig; template: TemplateInfo | null; sizes: Record<string, number> }
 interface EnvSession { project: string; sessionDir: string; db: string | null; redisIndex: number | null; created: string; vars: string[] }
 interface EnvsAnswer { projects: EnvProject[]; sessions: EnvSession[]; overview?: ProjectEnvStatus[] }
 
@@ -299,7 +299,7 @@ export const SessionEnvsPanel: FunctionComponent<{ report: InfraReport; sessions
       {data.projects.map(p => {
         const envs = data.sessions.filter(e => e.project === p.project)
         const pg = p.config.postgres
-        const copy = baseCopyState({ enabled: p.config.enabled, source: pg?.source ?? '', template: p.template, copiedAt: p.config.copiedAt, refreshDays: p.config.refreshDays, running: overview.find(o => o.project === p.project)?.running })
+        const copy = baseCopyState({ enabled: p.config.enabled, source: pg?.source ?? '', container: pg?.container, template: p.template, copiedAt: p.config.copiedAt, refreshDays: p.config.refreshDays })
         return (
           <div key={p.project} class="flex flex-col" style={{ ...card, padding: '14px 18px', gap: '12px' }}>
             <div class="flex items-center flex-wrap" style={{ gap: '10px' }}>

@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, wr
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import type { CWProject } from './cw-types.js'
-import { dockerExec, type DockerCall } from './docker-api.js'
+import { DockerApiError, dockerExec, type DockerCall } from './docker-api.js'
 import type { InfraReport } from './docker-infra.js'
 
 // One database per session on the project's own Postgres, and one Redis index; spec: phase 2, first cut
@@ -43,6 +43,16 @@ export class SessionEnvError extends Error {
     super(message)
   }
 }
+
+export interface TemplateInfo {
+  template: string
+  exists: boolean | null
+  size: number | null
+  postgres?: 'running' | 'stopped' | 'gone'
+  error?: string
+}
+
+const shortError = (err: unknown): string => (err instanceof Error ? err.message : String(err)).split('\n')[0].slice(0, 160)
 
 export const DEFAULT_VARS: Record<string, string> = {
   DATABASE_URL: 'postgres://{pg.user}:{pg.password}@localhost:{pg.port}/{db}',
@@ -450,15 +460,25 @@ export class SessionEnvs {
     return out
   }
 
-  // exists is null when Postgres cannot be asked (stopped, gone): the copy may well be there, so it is not reported missing
-  async templateInfo(project: string): Promise<{ template: string; exists: boolean | null; size: number | null }> {
+  // The base copy and the state of the Postgres that holds it. exists is null when it cannot be read: the container is
+  // stopped (the copy is likely there and Postgres starts when needed), gone (Turn on again), or psql failed (error says why)
+  async templateInfo(project: string): Promise<TemplateInfo> {
     const cfg = this.configs()[project]
     const tpl = templateName(project)
     if (!cfg?.postgres) return { template: tpl, exists: false, size: null }
-    let size: string
-    try { size = await this.psql(cfg.postgres, `select pg_database_size(datname) from pg_database where datname = '${tpl}'`) }
-    catch { return { template: tpl, exists: null, size: null } }
-    return { template: tpl, exists: size !== '', size: size ? Number(size) : null }
+    let running: boolean
+    try { running = (await this.inspect(cfg.postgres.container)).running }
+    catch (err) {
+      if (err instanceof DockerApiError && err.status === 404) return { template: tpl, exists: null, size: null, postgres: 'gone' }
+      return { template: tpl, exists: null, size: null, error: shortError(err) }
+    }
+    if (!running) return { template: tpl, exists: null, size: null, postgres: 'stopped' }
+    try {
+      const size = await this.psql(cfg.postgres, `select pg_database_size(datname) from pg_database where datname = '${tpl}'`)
+      return { template: tpl, exists: size !== '', size: size ? Number(size) : null, postgres: 'running' }
+    } catch (err) {
+      return { template: tpl, exists: null, size: null, postgres: 'running', error: shortError(err) }
+    }
   }
 
   private file(project: string, sessionDir: string): string {
