@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Every session's terminal gets `DOCKER_HOST` pointing to the runtime the Infra page reads (Kiri), so `docker` and `docker compose` run by an agent go there even when another runtime is the docker CLI's current context.
+- The Infra page warns when the `docker` command on this Mac points somewhere else (for example OrbStack after it started and took the context back), with Use Kiri to switch the context.
+
 ## 0.1.57 (2026-12-08)
 
 ### Fixed

@@ -185,6 +185,8 @@ export function createForgeServer(options: ServerOptions) {
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
   if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
+  // every session's docker commands go to the runtime Infra reads, whatever the CLI's current context is
+  if (infra) ptyManager.baseEnv = () => { const p = infra.socketPath(); return p ? { DOCKER_HOST: `unix://${p}` } : null }
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
 
   app.route('/api/liveframe', liveframeRoutes())
