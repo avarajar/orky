@@ -497,6 +497,21 @@ export const Infra: FunctionComponent<InfraProps> = ({ sessions, onOpenSession }
         <button type="button" class="infra-btn sm" onClick={refresh}><span class="i-lucide-refresh-cw" style={{ width: '13px', height: '13px' }} />Refresh</button>
       </div>
 
+      {status?.cli && !status.cli.matches && (
+        <div class="flex items-center flex-wrap" style={{ gap: '10px 14px', padding: '12px 16px', borderRadius: 'var(--r-md)', background: soft('--state-wait', 12), boxShadow: `inset 0 0 0 1px ${soft('--state-wait', 45)}` }}>
+          <span class="i-lucide-alert-triangle" style={{ width: '16px', height: '16px', color: 'var(--state-wait)', flexShrink: 0 }} />
+          <span class="flex-1" style={{ fontSize: '13px', color: 'var(--ink)', minWidth: '240px' }}>
+            The <code>docker</code> command on this Mac points to <b>{status.cli.current}</b>, not {runtime}. Orky's sessions still use {runtime}, but anything typed in another terminal goes to {status.cli.current}.
+          </span>
+          {status.cli.fixable && (
+            <button type="button" class="infra-btn warm sm" onClick={async () => {
+              try { const r = await postJson<{ context: string }>('/api/infra/use-context', {}); showToast(`docker now points to ${r.context}`, 'success') } catch (err) { showToast(errorText(err), 'error') }
+              await refresh()
+            }}>Use {runtime}</button>
+          )}
+        </div>
+      )}
+
       {!status && <p style={muted}>Reading Docker…</p>}
 
       {status && !status.reachable && (

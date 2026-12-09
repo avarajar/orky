@@ -25,6 +25,8 @@ export function infraRoutes(infra: Infra, envs?: SessionEnvs): Hono {
 
   app.get('/status', async (c) => c.json(await infra.status(c.req.query('fresh') === '1')))
 
+  app.post('/use-context', (c) => c.json(infra.useContext()))
+
   app.get('/settings', (c) => c.json(infra.settings()))
   app.put('/settings', async (c) => c.json(infra.saveSettings(await c.req.json().catch(() => null))))
 

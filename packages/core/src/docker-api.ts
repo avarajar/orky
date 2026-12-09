@@ -1,5 +1,5 @@
 import { request } from 'node:http'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -93,4 +93,38 @@ export async function dockerExec(call: DockerCall, container: string, cmd: strin
   const bytes = await call({ method: 'POST', path: `/exec/${encodeURIComponent(created.Id)}/start`, body: { Detach: false, Tty: false }, raw: true, timeoutMs: opts.timeoutMs ?? 120_000 }) as Buffer
   const info = await call({ path: `/exec/${encodeURIComponent(created.Id)}/json` }) as { ExitCode?: number | null }
   return { code: info.ExitCode ?? -1, ...demux(bytes) }
+}
+
+// The docker CLI's current context and where it points, read from ~/.docker like `docker context show` does
+export interface DockerContextInfo { current: string; host: string | null; contexts: Array<{ name: string; host: string }> }
+
+export function readDockerContext(home = homedir(), env: NodeJS.ProcessEnv = process.env): DockerContextInfo {
+  const dir = join(home, '.docker')
+  const contexts: Array<{ name: string; host: string }> = []
+  try {
+    for (const id of readdirSync(join(dir, 'contexts', 'meta'))) {
+      try {
+        const meta = JSON.parse(readFileSync(join(dir, 'contexts', 'meta', id, 'meta.json'), 'utf8')) as { Name?: string; Endpoints?: { docker?: { Host?: string } } }
+        if (meta.Name && meta.Endpoints?.docker?.Host) contexts.push({ name: meta.Name, host: meta.Endpoints.docker.Host })
+      } catch { /* a broken context */ }
+    }
+  } catch { /* no contexts */ }
+  let current = env.DOCKER_CONTEXT?.trim() || ''
+  if (!current) { try { current = (JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as { currentContext?: string }).currentContext ?? '' } catch { /* none */ } }
+  if (!current) current = 'default'
+  const host = current === 'default' ? 'unix:///var/run/docker.sock' : contexts.find(c => c.name === current)?.host ?? null
+  return { current, host, contexts }
+}
+
+// Makes the context that points at this socket the docker CLI's current one, like `docker context use <name>`
+export function useDockerContextFor(socketPath: string, home = homedir()): string {
+  const want = `unix://${socketPath}`
+  const ctx = readDockerContext(home, {}).contexts.find(c => c.host === want)
+  if (!ctx) throw new DockerApiError(`No docker context points at ${socketPath}`, 404)
+  const file = join(home, '.docker', 'config.json')
+  let config: Record<string, unknown> = {}
+  try { config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown> } catch { /* start fresh */ }
+  config.currentContext = ctx.name
+  writeFileSync(file, JSON.stringify(config, null, '\t'))
+  return ctx.name
 }

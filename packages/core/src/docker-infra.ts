@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, sep } from 'node:path'
 import type { CWProject, CWSession } from './cw-types.js'
-import { DockerApiError, dockerClient, findDockerSocket, type DockerCall, type DockerSocket } from './docker-api.js'
+import { DockerApiError, dockerClient, findDockerSocket, readDockerContext, useDockerContextFor, type DockerCall, type DockerSocket } from './docker-api.js'
 
 // What /system/df answers, only the fields read here
 export interface DfContainer {
@@ -202,7 +202,11 @@ export function checkSettings(input: unknown): { settings?: InfraSettings; error
 
 export interface RuntimeInfo { cpus: number | null; memory: number | null; version: string | null }
 
+// Where the docker CLI on this Mac points, against the runtime Infra reads: a mismatch sends commands typed outside Orky elsewhere
+export interface CliContext { current: string; host: string | null; matches: boolean; fixable: boolean }
+
 export interface InfraStatus {
+  cli?: CliContext
   runtime: DockerSocket['runtime'] | null
   info: RuntimeInfo | null
   socket: string | null
@@ -224,6 +228,8 @@ export interface InfraOptions {
   exists?: (path: string) => boolean
   cacheMs?: number
   now?: () => number
+  readContext?: () => { current: string; host: string | null; contexts: Array<{ name: string; host: string }> }
+  useContext?: (socketPath: string) => string
 }
 
 export class InfraError extends Error {
@@ -250,6 +256,21 @@ export class Infra {
 
   socketPath(): string | null {
     return this.socket?.path ?? null
+  }
+
+  cliContext(): CliContext | undefined {
+    if (!this.socket) return undefined
+    const ctx = (this.opts.readContext ?? readDockerContext)()
+    const want = `unix://${this.socket.path}`
+    return { current: ctx.current, host: ctx.host, matches: ctx.host === want, fixable: ctx.contexts.some(c => c.host === want) }
+  }
+
+  // Points the docker CLI at the runtime Infra reads (docker context use)
+  useContext(): { context: string } {
+    if (!this.socket) throw new InfraError('No Docker socket found', 503)
+    const context = (this.opts.useContext ?? useDockerContextFor)(this.socket.path)
+    this.cached = null
+    return { context }
   }
 
   settings(): InfraSettings {
@@ -279,7 +300,7 @@ export class Infra {
   private async read(): Promise<InfraStatus> {
     const now = (this.opts.now ?? Date.now)()
     const settings = this.settings()
-    const base = { runtime: this.socket?.runtime ?? null, info: null as RuntimeInfo | null, socket: this.socket?.path ?? null, warnBytes: settings.warnBytes, readAt: now }
+    const base = { cli: this.cliContext(), runtime: this.socket?.runtime ?? null, info: null as RuntimeInfo | null, socket: this.socket?.path ?? null, warnBytes: settings.warnBytes, readAt: now }
     if (!this.call) {
       this.cached = { ...base, reachable: false, error: 'No Docker socket found: install Kiri, or set FORGE_DOCKER_SOCKET', report: null }
       return this.cached

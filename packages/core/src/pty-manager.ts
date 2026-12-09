@@ -191,6 +191,8 @@ export class PTYManager {
   onLifecycle?: (event: 'started' | 'ended', session: CWSession) => void
   // a session's own variables (its database, its Redis index), added to its terminal's environment
   sessionEnv?: (project: string, sessionDir: string) => Record<string, string> | null
+  // variables every session's terminal gets, such as DOCKER_HOST for the runtime Infra reads
+  baseEnv?: () => Record<string, string> | null
 
   constructor(
     private readonly states: StateTracker | null = null,
@@ -214,6 +216,8 @@ export class PTYManager {
     const hookLaunch = wantsHook ? this.hooks?.launch(key) ?? null : null
     const { command, env } = buildLaunch(session, options.isNew ?? false, hookLaunch ? { ...hookLaunch, key } : undefined)
     const cwd = launchCwd(session, { home: process.env.HOME ?? process.cwd(), generalDir: this.generalDir })
+    const base = this.baseEnv?.()
+    if (base) Object.assign(env, base)
     const own = session.type === 'task' || session.type === 'review' ? this.sessionEnv?.(project, sessionDir) : null
     if (own) Object.assign(env, own)
 
