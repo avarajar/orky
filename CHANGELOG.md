@@ -6,6 +6,7 @@
 
 - Session environments: a project whose Postgres is stopped no longer says its base copy is "not made yet". The card shows when the copy was made and that Postgres starts when a session needs it. A session database whose size cannot be read shows "—" instead of "0 B".
 - Session environments: the card's header warns when the project is on but sessions get no database yet, instead of saying they get their own environment.
+- Session environments: the variables editor explains itself. It says what goes in each column and that Orky fills in every value. The options are grouped into "different in every session" and "same in every session", each row says what its choice is for, a warning shows when no variable differs per session, and an Examples section shows the rows a URL-style app and a pieces-style app need.
 - Session environments: Settings opens below the project's status line instead of pushing it down. The Postgres user is labelled, and the Redis line no longer breaks apart.
 
 ## 0.1.58 (2026-12-09)

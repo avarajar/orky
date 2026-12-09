@@ -5,7 +5,7 @@ import type { CWSession, Detected, EnvConfig, InfraReport, ProjectEnvStatus } fr
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { loadInfra } from '../hooks/useInfra.js'
 import { pageCard as card, projectHue, soft } from '../config/types.js'
-import { VAR_KINDS, VAR_PIECES, baseCopyState, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
+import { CUSTOM_HINT, VAR_KINDS, VAR_PIECES, baseCopyState, isPerSession, formatBytes, kindOf, previewVar, rowsToVars, sampleDb, varRows, type VarRow } from '../config/infra.js'
 
 interface EnvProject { project: string; config: EnvConfig; template: { template: string; exists: boolean | null; size: number | null } | null; sizes: Record<string, number> }
 interface EnvSession { project: string; sessionDir: string; db: string | null; redisIndex: number | null; created: string; vars: string[] }
@@ -22,8 +22,13 @@ const label = { fontSize: '11.5px', fontWeight: 500, color: 'var(--ink-3)' }
 const input = { height: '32px', padding: '0 10px', borderRadius: 'var(--r-sm)', border: 0, background: 'var(--well)', boxShadow: 'inset 0 0 0 1px var(--hair-2)', color: 'var(--ink)', fontSize: '12.5px' }
 const linkBtn = { fontSize: '12px', color: 'var(--blue-2)', background: 'none', border: 0, padding: 0, cursor: 'pointer' }
 
-// One row per variable: the name the app reads, what it holds (chosen in words), and what a sample session would get.
+// One row per variable: the name the app reads, what it holds (chosen in words), what that choice is for, and what a sample session would get.
 // Only Custom shows a value to write, with buttons that insert the pieces at the cursor.
+const KIND_GROUPS: Array<{ group: 'session' | 'fixed'; label: string }> = [
+  { group: 'session', label: 'Different in every session: pick one of these' },
+  { group: 'fixed', label: 'Same in every session: only if your app reads the connection in pieces' },
+]
+const example = { fontSize: '11.5px', lineHeight: 1.7, padding: '8px 12px', borderRadius: 'var(--r-sm)', background: 'var(--card)', boxShadow: 'inset 0 0 0 1px var(--hair)' }
 const VarsEditor: FunctionComponent<{ rows: VarRow[]; onChange: (rows: VarRow[]) => void; values: Record<string, string | number | null>; sample: string }> = ({ rows, onChange, values, sample }) => {
   const [custom, setCustom] = useState<Set<number>>(() => new Set(rows.map((r, i) => (kindOf(r.value) === 'custom' ? i : -1)).filter(i => i >= 0)))
   const fields = useRef<Record<number, HTMLInputElement | null>>({})
@@ -47,24 +52,39 @@ const VarsEditor: FunctionComponent<{ rows: VarRow[]; onChange: (rows: VarRow[])
     onChange(rows.filter((_, j) => j !== i))
     setCustom(new Set([...custom].filter(j => j !== i).map(j => (j > i ? j - 1 : j))))
   }
+  const shared = rows.length > 0 && !rows.some(r => isPerSession(r.value))
   return (
     <div class="flex flex-col" style={{ gap: '10px' }}>
+      {rows.length > 0 && (
+        <div class="grid" style={{ gridTemplateColumns: 'minmax(140px, 0.8fr) minmax(0, 1.2fr) 28px', gap: '8px' }}>
+          <span style={label}>Variable your app reads</span>
+          <span style={label}>What Orky puts in it, for each session</span>
+        </div>
+      )}
       {rows.map((r, i) => {
         const kind = custom.has(i) ? 'custom' : kindOf(r.value)
         const preview = previewVar(r.value, values)
+        const hint = kind === 'custom' ? CUSTOM_HINT : VAR_KINDS.find(k => k.id === kind)?.hint
         return (
           <div key={i} class="flex flex-col" style={{ gap: '5px' }}>
             <div class="grid" style={{ gridTemplateColumns: 'minmax(140px, 0.8fr) minmax(0, 1.2fr) auto', gap: '8px', alignItems: 'center' }}>
               <input aria-label="Variable name" class="mono" value={r.name} placeholder="NAME" onInput={(e) => set(i, { name: (e.target as HTMLInputElement).value.toUpperCase() })} style={input} />
               <select aria-label={`What ${r.name || 'the variable'} holds`} value={kind} onChange={(e) => choose(i, (e.target as HTMLSelectElement).value)} style={input}>
-                {VAR_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
-                <option value="custom">Custom…</option>
+                {KIND_GROUPS.map(g => (
+                  <optgroup key={g.group} label={g.label}>
+                    {VAR_KINDS.filter(k => k.group === g.group).map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                  </optgroup>
+                ))}
+                <optgroup label="Something else">
+                  <option value="custom">Custom… (write it with pieces)</option>
+                </optgroup>
               </select>
               <button type="button" aria-label={`Remove ${r.name || 'this variable'}`} title="Remove" onClick={() => remove(i)}
                 class="grid place-items-center cursor-pointer" style={{ width: '28px', height: '28px', border: 0, background: 'none', color: 'var(--ink-3)' }}>
                 <span class="i-lucide-x" style={{ width: '13px', height: '13px' }} />
               </button>
             </div>
+            {hint && <span style={{ fontSize: '11.5px', color: 'var(--ink-3)', paddingLeft: '2px' }}>{hint}</span>}
             {kind === 'custom' && (
               <div class="flex flex-col" style={{ gap: '5px', paddingLeft: '2px' }}>
                 <input ref={(el) => { fields.current[i] = el }} aria-label={`Value of ${r.name || 'the variable'}`} class="mono" value={r.value} placeholder="postgres://…/{db}"
@@ -86,7 +106,22 @@ const VarsEditor: FunctionComponent<{ rows: VarRow[]; onChange: (rows: VarRow[])
           </div>
         )
       })}
-      <button type="button" style={{ ...linkBtn, alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', value: VAR_KINDS[1].template }])}>+ Add a variable</button>
+      {shared && <span style={{ fontSize: '12px', color: 'var(--state-wait)' }}>None of these differs per session, so sessions would still use your database and Redis. Pick a "Session's…" option for the variable that says which database or Redis to use.</span>}
+      <button type="button" style={{ ...linkBtn, alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', value: VAR_KINDS.find(k => k.id === 'db-name')!.template }])}>+ Add a variable</button>
+      <details style={{ fontSize: '12px', color: 'var(--ink-2)' }}>
+        <summary class="cursor-pointer" style={{ color: 'var(--blue-2)' }}>Examples: which rows does my app need?</summary>
+        <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px', marginTop: '8px' }}>
+          <div class="flex flex-col" style={{ gap: '6px' }}>
+            <span>An app that reads one URL (most Django, Rails, Node apps):</span>
+            <div class="mono" style={example}>DATABASE_URL → Session's database URL<br />REDIS_URL → Session's Redis URL</div>
+          </div>
+          <div class="flex flex-col" style={{ gap: '6px' }}>
+            <span>An app that reads pieces (common in Laravel): only the name must change, the rest can stay in .env.</span>
+            <div class="mono" style={example}>DB_DATABASE → Session's database name<br />REDIS_DB → Session's Redis index</div>
+          </div>
+        </div>
+        <span style={{ display: 'block', marginTop: '8px', color: 'var(--ink-3)' }}>Use the exact name your code reads: check its settings file. Some frameworks add a prefix, such as DJANGO_ in DJANGO_REDIS_URL.</span>
+      </details>
     </div>
   )
 }
@@ -176,7 +211,8 @@ const SetupForm: FunctionComponent<{ project: string; existing?: EnvConfig; onDo
             </div>
           </div>
           <div class="flex flex-col" style={{ gap: '6px' }}>
-            <span style={{ ...label, fontSize: '12px' }}>Variables each session's terminal gets: the name your app reads, and what it holds. Your .env keeps everything else.</span>
+            <span style={{ fontSize: '13px', fontWeight: 600 }}>Variables</span>
+            <span style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.5 }}>Your app finds its database and Redis through variables such as DATABASE_URL. List the ones it reads, and Orky sets them in each session's terminal so that session uses its own copy. You never paste a value: pick what each one holds and Orky fills it in. Everything else stays in your .env.</span>
             <VarsEditor rows={rows} onChange={setRows} values={values} sample="Sample session ABC-123" />
           </div>
           {parsed.error && <span style={{ fontSize: '12px', color: 'var(--state-err)' }}>{parsed.error}</span>}

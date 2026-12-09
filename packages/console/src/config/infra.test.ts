@@ -145,6 +145,13 @@ describe('variable kinds', () => {
     expect(kindOf('postgres://other')).toBe('custom')
     expect(new Set(VAR_KINDS.map(k => k.id)).size).toBe(VAR_KINDS.length)
   })
+
+  it('tells per-session kinds from the ones that are the same everywhere', async () => {
+    const { VAR_KINDS, isPerSession } = await import('./infra.js')
+    for (const k of VAR_KINDS) expect(isPerSession(k.template)).toBe(k.group === 'session')
+    expect(isPerSession('postgresql://u@h/{db}?ssl=1')).toBe(true)
+    expect(isPerSession('postgres://u@h/app_dev')).toBe(false)
+  })
 })
 
 describe('base copy state', () => {
