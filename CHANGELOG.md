@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.59 (2026-12-09)
+
 ### Fixed
 
 - Session environments: a project whose Postgres is stopped no longer says its base copy is "not made yet". The card shows when the copy was made and that Postgres starts when a session needs it. A session database whose size cannot be read shows "—" instead of "0 B". A Postgres container that was removed, or a running one that refuses the query, is reported as such, with the reason, instead of as stopped.
