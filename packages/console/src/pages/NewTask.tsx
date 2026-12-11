@@ -2,7 +2,11 @@ import { type FunctionComponent } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, Drawer, Tabs, ToggleSwitch, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { CLAUDE_MODELS, findCell, getHarnessStyle, resolveHarness, soft } from '../config/types.js'
+import { findCell, getHarnessStyle, soft } from '../config/types.js'
+import { modelApplies, pickHarness, pickModel, profileSummary, readyProfiles } from '../config/models.js'
+import { agentConfig } from '../hooks/useModels.js'
+import { ModelPicker } from '../components/ModelPicker.js'
+import { Dot } from '../components/Dot.js'
 import { effectiveType, inferTask, slugOf } from '../config/inference.js'
 import { startInput, setStartInput, startAccount, startProject, typeOverride } from '../state/startTask.js'
 import { harnesses, loadHarnesses, missingTicketToken, supportsIn, ticketSourceOf } from '../hooks/useHarnesses.js'
@@ -115,28 +119,31 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
     }
   }
 
-  const defaultHarness = doctor ? resolveHarness(project || undefined, selectedAccount, projects, doctor) : 'claude'
+  const config = agentConfig.value
+  const defaultHarness = pickHarness(type, project || undefined, selectedAccount, projects, doctor, config)
+
+  // the harness and the model change together, so a pick never resets the other
+  const choose = (h: string, m = pickModel(type, h, config)) => {
+    setHarness(h)
+    setModel(m)
+  }
 
   useEffect(() => {
     if (!doctor || !selectedAccount) return
-    setHarness(isLoop ? 'claude' : defaultHarness)
-  }, [response?.available, selectedAccount, project, isLoop])
+    choose(defaultHarness)
+  }, [response?.available, selectedAccount, project, type, config])
 
   const cell = doctor ? findCell(doctor, selectedAccount, harness) : undefined
   const canSkipPermissions = !doctor || supportsIn(response, harness, 'skip_permissions')
-  const usesClaudeModels = !doctor || harness === 'claude'
-  const showModel = usesClaudeModels || !isGeneral
+  const showModel = !doctor || modelApplies(type, harness)
   const harnessBlocked = doctor ? harnessUnavailableReason(harness, cell, isLoop) : null
   const harnessName = getHarnessStyle(harness).label
 
   useEffect(() => {
     if (!canSkipPermissions) setSkipPermissions(false)
-    setModel(usesClaudeModels ? '' : (cell?.model ?? ''))
   }, [harness])
 
-  useEffect(() => {
-    if (!usesClaudeModels) setModel(cell?.model ?? '')
-  }, [selectedAccount])
+  const profiles = readyProfiles(type, selectedAccount, doctor, config)
 
   const ticketSource = ticketSourceOf(task)
   const missingToken = missingTicketToken(response, harness, task)
@@ -267,6 +274,29 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         </Field>
       )}
 
+      {profiles.length > 0 && (
+        <Field plain label="Agent">
+          <div class="flex flex-wrap" style={{ gap: '6px' }} role="group" aria-label="Agent profiles">
+            {profiles.map((p) => {
+              const on = harness === p.harness && model === (p.model ?? '')
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={on}
+                  title={profileSummary(p)}
+                  class="cursor-pointer"
+                  style={{ padding: '5px 10px', borderRadius: '999px', fontSize: '12.5px', border: `1px solid ${on ? 'var(--ink)' : 'var(--hair)'}`, background: on ? 'var(--elev)' : 'var(--card)', color: 'var(--ink)' }}
+                  onClick={() => choose(p.harness, p.model ?? '')}
+                >
+                  <span class="inline-flex items-center" style={{ gap: '6px' }}><Dot size={7} color={getHarnessStyle(p.harness).color} />{p.name}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Field>
+      )}
+
       {doctor && (
         <HarnessPicker
           doctor={doctor}
@@ -274,7 +304,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
           value={harness}
           defaultHarness={defaultHarness}
           isLoop={isLoop}
-          onChange={setHarness}
+          onChange={(h) => choose(h)}
           onOpenAccounts={onOpenAccounts}
         />
       )}
@@ -287,18 +317,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         <div class="grid" style={{ gridTemplateColumns: type === 'dev' ? '1fr 1fr' : '1fr', gap: '10px' }}>
           <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
               <span style={labelStyle}>Model</span>
-              {usesClaudeModels ? (
-                <Tabs fill size="sm" label="Model" tabs={CLAUDE_MODELS.map(m => ({ id: m.id, label: m.label }))} active={model} onChange={setModel} />
-              ) : (
-                <input
-                  class="field mono"
-                  style={{ height: '32px', fontSize: '12.5px' }}
-                  value={model}
-                  placeholder="the account's model"
-                  aria-label="Model"
-                  onInput={(e) => setModel((e.target as HTMLInputElement).value)}
-                />
-              )}
+              <ModelPicker size="md" width="100%" account={selectedAccount} harness={harness} accountModel={cell?.model ?? null} value={model} onChange={setModel} />
           </div>
           {type === 'dev' && (
             <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>

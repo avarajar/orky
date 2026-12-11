@@ -1286,3 +1286,53 @@ describe('MCP defaults routes', () => {
     expect((await put({ names: ['a;b'] })).status).toBe(400)
   })
 })
+
+describe('GET /api/cw/models', () => {
+  const DIR = join(import.meta.dirname, '../.test-cw-models')
+  const FIXTURE = join(import.meta.dirname, '__fixtures__/cw-0.3.0/doctor-two-accounts.json')
+  let app: Hono
+
+  beforeAll(() => {
+    mkdirSync(join(DIR, 'bin'), { recursive: true })
+    writeFileSync(join(DIR, 'bin/cw'), `#!/bin/sh\ncat '${FIXTURE}'\n`)
+    chmodSync(join(DIR, 'bin/cw'), 0o755)
+    app = new Hono()
+    app.route('/api/cw', cwRoutes(new CWReader(DIR), {
+      models: { callAppServer: async () => ({ data: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna', isDefault: true }] }) },
+    }))
+  })
+
+  afterAll(() => rmSync(DIR, { recursive: true, force: true }))
+
+  it('lists the models of an account on a harness', async () => {
+    const res = await app.request('/api/cw/models?account=work&harness=codex')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ harness: 'codex', source: 'live', models: [{ id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: true }] })
+  })
+
+  it('refuses a missing or unknown account or harness', async () => {
+    expect((await app.request('/api/cw/models?harness=codex')).status).toBe(400)
+    expect((await app.request('/api/cw/models?account=nobody&harness=codex')).status).toBe(404)
+  })
+})
+
+describe('agent profile routes', () => {
+  const dir = join(tmpdir(), `forge-agents-${process.pid}`)
+  const file = join(dir, 'agent-profiles.json')
+  const app = new Hono()
+  app.route('/api/cw', cwRoutes(new CWReader(join(dir, 'cw')), { agentsFile: file }))
+  const put = (body: unknown) => app.request('/api/cw/agents', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const reviewer = { id: 'codex-reviewer', name: 'Codex reviewer', harness: 'codex' }
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('answers no profiles, then the saved ones', async () => {
+    expect(await (await app.request('/api/cw/agents')).json()).toEqual({ profiles: [], defaults: {} })
+    expect((await put({ profiles: [reviewer], defaults: { review: 'codex-reviewer' } })).status).toBe(200)
+    expect(await (await app.request('/api/cw/agents')).json()).toEqual({ profiles: [reviewer], defaults: { review: 'codex-reviewer' } })
+  })
+
+  it('drops a default it cannot keep and refuses a broken profile', async () => {
+    expect(await (await put({ profiles: [reviewer], defaults: { loop: 'codex-reviewer', task: 'ghost' } })).json()).toEqual({ profiles: [reviewer], defaults: {} })
+    expect((await put({ profiles: [{ ...reviewer, id: 'Bad Id' }] })).status).toBe(400)
+  })
+})

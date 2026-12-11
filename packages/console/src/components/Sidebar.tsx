@@ -15,12 +15,13 @@ import { moduleCounts } from '../hooks/useModuleNotifications.js'
 import { infra, watchInfra } from '../hooks/useInfra.js'
 import { formatBytes, infraBadge } from '../config/infra.js'
 
-export type BuiltinView = 'list' | 'accounts' | 'skills' | 'prototypes' | 'qa' | 'memory' | 'infra'
+export type BuiltinView = 'list' | 'accounts' | 'agents' | 'skills' | 'prototypes' | 'qa' | 'memory' | 'infra'
 export type View = BuiltinView | `module:${string}`
 
 export const NAV: Array<{ view: BuiltinView; label: string; glyph: string }> = [
   { view: 'list', label: 'Tasks', glyph: 'T' },
   { view: 'accounts', label: 'Accounts', glyph: 'A' },
+  { view: 'agents', label: 'Agents', glyph: 'G' },
   { view: 'skills', label: 'Skills', glyph: 'S' },
   { view: 'prototypes', label: 'Prototypes', glyph: 'P' },
   { view: 'qa', label: 'QA', glyph: 'Q' },
@@ -59,6 +60,7 @@ const tile = (on: boolean) => ({
 const NAV_ICON: Record<BuiltinView, string> = {
   list: 'i-lucide-list',
   accounts: 'i-lucide-users',
+  agents: 'i-lucide-bot',
   skills: 'i-lucide-star',
   prototypes: 'i-lucide-monitor',
   qa: 'i-lucide-shield-check',

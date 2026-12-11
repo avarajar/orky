@@ -1,4 +1,6 @@
 import { MAX_DEFAULT_MCPS, checkMcpDefaults, readMcpDefaults, writeMcpDefaults } from './mcp-defaults.js'
+import { MAX_PROFILES, checkAgentConfig, readAgentConfig, writeAgentConfig } from './agent-profiles.js'
+import { createModelLister, type ModelListDeps } from './harness-models.js'
 import { Hono, type Context } from 'hono'
 import { CWReader, sessionFolder } from './cw-reader.js'
 import { ACCOUNT_NAME_RE, HARNESS_NAME_RE, PROVIDER_NAME_RE, MODEL_NAME_RE, type CWSession } from './cw-types.js'
@@ -62,7 +64,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; sessionEnv?: SessionEnvHooks } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -110,6 +112,19 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     const result = await doctor.get()
     if (!result.available) return c.json(result)
     return c.json({ available: true, usage: await usage.get(result.doctor, c.req.query('fresh') === '1') })
+  })
+
+  const models = createModelLister(options.models)
+
+  // the models an account can pick on a harness, read from the harness itself
+  app.get('/models', async (c) => {
+    const account = c.req.query('account') ?? ''
+    const harness = c.req.query('harness') ?? ''
+    if (!ACCOUNT_NAME_RE.test(account) || !HARNESS_NAME_RE.test(harness)) return c.json({ error: 'account and harness are required' }, 400)
+    const result = await doctor.get()
+    if (!result.available) return c.json({ error: result.reason }, 503)
+    const list = await models.list(result.doctor, account, harness, c.req.query('fresh') === '1')
+    return list ? c.json(list) : c.json({ error: 'Unknown account or harness' }, 404)
   })
 
   app.get('/projects', (c) => {
@@ -356,6 +371,17 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     if (body.names !== null && !names) return c.json({ error: `names takes up to ${MAX_DEFAULT_MCPS} MCP names, or null for all` }, 400)
     writeMcpDefaults(options.mcpDefaultsFile, names)
     return c.json({ names })
+  })
+
+  // named harness and model profiles, and the one each session type starts on
+  app.get('/agents', (c) => c.json(options.agentsFile ? readAgentConfig(options.agentsFile) : { profiles: [], defaults: {} }))
+
+  app.put('/agents', async (c) => {
+    if (!options.agentsFile) return c.json({ error: 'Agent profiles are not kept here' }, 404)
+    const config = checkAgentConfig(await c.req.json().catch(() => null))
+    if (!config) return c.json({ error: `Up to ${MAX_PROFILES} profiles with a unique id, a name, a harness and an optional model; and defaults that name a profile` }, 400)
+    writeAgentConfig(options.agentsFile, config)
+    return c.json(config)
   })
 
   app.get('/editors', (c) => c.json({

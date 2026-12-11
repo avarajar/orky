@@ -62,7 +62,7 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 │
 ├── TopBar → page pill, session tabs with state glyphs, + menu, need/working/idle counters, budget pill (tightest limit, popover with pace)
 ├── Sidebar → nav, projects, appearance (limits live in the TopBar budget pill)
-├── Views (view: list | accounts | skills | prototypes | qa | memory | infra | module:<id>)
+├── Views (view: list | accounts | agents | skills | prototypes | qa | memory | infra | module:<id>)
 │   ├── TaskList → Lane (sessions that need you, J/K/Enter/R) beside the board: ModuleBanners, StartCard, ProjectBanner, Today list (TaskRow with MemoryPill, DoneRow folded under D)
 │   ├── Accounts → AccountCell, AccountLimits, AddAccountForm, DeviceLoginPanel
 │   ├── Skills (rail with Skills | Plugins tabs + editor/create/explore pane, plugin/propose/add-plugin pane)
@@ -103,6 +103,8 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 - `packages/core/src/cw-doctor.ts` — Shared `cw doctor --json` client, `CW_HARNESS` stripping, context tokens
 - `packages/core/src/usage.ts` — Usage limit windows per account and harness: normalisation, severity, 45 s cache, stale fallback (`usage-claude.ts` reads the keychain and Claude's OAuth usage endpoint, `usage-codex.ts` asks the Codex app server over JSON-RPC)
 - `packages/core/src/harness-capabilities.ts` — Capability table (CW does not expose it)
+- `packages/core/src/harness-models.ts` — `createModelLister`: an account's models on a harness, read live (Claude: `GET https://api.anthropic.com/v1/models` with the account's OAuth token plus the `opus`/`sonnet`/`haiku`/`fable` aliases; Codex: the app server's `model/list`; OpenCode: `opencode models` under the account's config env), 10 min cache, 1 min after a failure, last good list kept, the aliases (Claude) or nothing (others) as fallback
+- `packages/core/src/agent-profiles.ts` — Agent profiles (id, name, harness, optional model; up to 32) and the profile each session type (task, review, loop, general) starts on, `<dataDir>/agent-profiles.json`; a loop's profile runs on Claude Code
 - `packages/core/src/login-manager.ts` — Hidden PTYs for headless logins
 - `packages/core/src/api-key-login.ts` — API key import over stdin
 - `packages/core/src/origin-guard.ts` — Same-machine check for HTTP and terminal WebSockets, `FORGE_HOST` bind address
@@ -144,6 +146,9 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 - `packages/console/src/components/CommandPalette.tsx` — ⌘K palette
 - `packages/console/src/hooks/useTerminalMetrics.ts` — Status line parsing for context, tokens and cost
 - `packages/console/src/components/HarnessPicker.tsx` — Harness selector and unavailable reasons
+- `packages/console/src/components/ModelPicker.tsx` — Model combobox over `/api/cw/models` (Default first, any typed name through `Combobox`'s `allowCustom`), used by New task and the start card; `hooks/useModels.ts` holds the model lists and the agent profiles store (`agentConfig`, loaded at app start), `config/models.ts` `pickHarness`/`pickModel` (the pick, then the type's default profile, a model only on its own harness), `harnessReady`, `modelApplies`, `readyProfiles`, `modelOptions` and `reviewerHarnesses`
+- `packages/console/src/pages/Agents.tsx` — The Agents page: the Starts on table (a default profile per session type), profiles to add, edit and remove with the live model list, suggested profiles; the start card's Agent pick (`startProfile`, `CUSTOM_AGENT` in `state/startTask.ts`) and New task's profile chips use them
+- `packages/console/src/components/SecondOpinion.tsx` — TaskDetail's Second opinion: a review of the task's pull request on another ready harness (the review default first), 409 opens the open review
 - `packages/console/src/pages/TaskList.tsx` — Main task list page
 - `packages/console/src/pages/NewTask.tsx` — New task drawer (type, account, project, harness)
 - `packages/console/src/pages/TaskDetail.tsx` — Terminal + git stats + MCP info
@@ -207,6 +212,8 @@ pnpm test             # Run all tests (packages/core, packages/console, and modu
 - `POST /accounts/:name/login`, `GET|DELETE /accounts/:name/login/:harness` — Headless device login (codex)
 - `POST /accounts/:name/api-key` — Import an API key over stdin (codex)
 - `GET /harnesses` — `cw doctor --json`, per-harness capabilities, Linear/Notion token presence
+- `GET /models?account=&harness=` — `{ harness, source: live|fallback, models: [{ id, label, description?, group?, isDefault? }], detail }` (`?fresh=1`); never a credential
+- `GET|PUT /agents` — `{ profiles: [{ id, name, harness, model? }], defaults: { task|review|loop|general: profileId } }`
 - `GET /usage` — Usage limit windows per account and harness (45 s cache, `?fresh=1`); percentages only, never a credential
 - `GET /tools?project=X&account=Y`, `GET /mcps` — MCPs + plugins Claude Code loads for a project under an account (the project's by default); `/tools` adds `claudeAi` (`{ state, detail, connectors: [{ name, status, tools }] }`, `?fresh=1`)
 - `GET /detect/:project` — Stack detection (framework, test runner, tools)

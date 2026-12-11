@@ -23,6 +23,7 @@ import { VoiceButton } from '../components/VoiceButton.js'
 import { AgentRooms } from '../components/AgentRooms.js'
 import { SubagentDrawer } from '../components/SubagentDrawer.js'
 import { useSubagents } from '../hooks/useSubagents.js'
+import { SecondOpinion } from '../components/SecondOpinion.js'
 
 
 interface TaskDetailProps {
@@ -429,6 +430,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
 
           <span class="flex-1" />
           <div class="flex flex-col" style={{ gap: '8px' }}>
+            {session.type === 'task' && session.status === 'active' && <SecondOpinion session={session} pr={review?.state?.pr ?? null} />}
             {session.status === 'active' && <ActionButton label="Mark done" variant="primary" block onClick={onDone} />}
           </div>
         </aside>

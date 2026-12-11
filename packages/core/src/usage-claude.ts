@@ -10,7 +10,7 @@ import { severityFrom, windowLabel, obj, num, str, type Json, type UsageProbe } 
 const execFileAsync = promisify(execFile)
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
-const OAUTH_BETA = 'oauth-2025-04-20'
+export const OAUTH_BETA = 'oauth-2025-04-20'
 const TIMEOUT_MS = 10_000
 
 const KEYCHAIN_SERVICE = 'Claude Code-credentials'

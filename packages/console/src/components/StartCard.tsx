@@ -2,13 +2,17 @@ import { type FunctionComponent } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { ActionButton } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { QUICK_TYPES, getTypeStyle, quickLabel, sessionTypeOf, soft, getHarnessStyle, type QuickType } from '../config/types.js'
+import { QUICK_TYPES, findCell, getTypeStyle, quickLabel, sessionTypeOf, soft, getHarnessStyle, type QuickType } from '../config/types.js'
 import { effectiveType, inferTask, startSummary, type StartContext } from '../config/inference.js'
-import { startInput, typeOverride, setStartInput, startProject, startAccount } from '../state/startTask.js'
+import { startInput, typeOverride, setStartInput, startProject, startAccount, startHarness, startModel, startProfile, CUSTOM_AGENT } from '../state/startTask.js'
 import { Combobox, projectOptions } from './Combobox.js'
 import { FIELD_MIC_PAD, FieldVoice } from './VoiceButton.js'
 import { appendText } from '../config/voice.js'
-import { quickHarness, quickStart, type ProjectMap } from '../config/quickStart.js'
+import { quickHarness, quickModel, quickStart, type ProjectMap } from '../config/quickStart.js'
+import { harnesses } from '../hooks/useHarnesses.js'
+import { harnessReady, modelApplies, readyProfiles, startTypeOf } from '../config/models.js'
+import { agentConfig } from '../hooks/useModels.js'
+import { ModelPicker } from './ModelPicker.js'
 
 export type { ProjectMap } from '../config/quickStart.js'
 
@@ -88,7 +92,27 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
     ? startAccount.value || projects[project]?.account || accounts[0] || ''
     : projects[project]?.account ?? ''
   const generalProjects = projectNames.filter(n => projects[n].account === account)
-  const harness = quickHarness({ type, project, account, projects })
+  const doctor = harnesses.value?.available ? harnesses.value.doctor : null
+  const config = agentConfig.value
+  const profiles = readyProfiles(type, account, doctor, config)
+  const picked = profiles.find(p => p.id === startProfile.value)
+  // with profiles, harness and model are picked by hand only under Custom
+  const byHand = profiles.length === 0 || startProfile.value === CUSTOM_AGENT
+  const pickedHarness = picked?.harness ?? (byHand ? startHarness.value : '')
+  const harness = quickHarness({ type, project, account, projects, harness: pickedHarness })
+  const pickedModel = picked ? picked.model ?? '' : byHand && startModel.value?.harness === harness ? startModel.value.id : undefined
+  const model = quickModel({ type, model: pickedModel }, harness)
+  const harnessOptions = !doctor || type === 'loop' ? [] : doctor.harnesses
+    .filter(h => harnessReady(doctor, account, h.name))
+    .map(h => ({ value: h.name, label: getHarnessStyle(h.name).label }))
+  const canPickModel = Boolean(doctor && account) && modelApplies(type, harness)
+  const fallback = profiles.find(p => p.id === config.defaults[startTypeOf(type)])
+  const unpicked = pickedHarness ? quickHarness({ type, project, account, projects }) : harness
+  const agentOptions = [
+    { value: '', label: `Default · ${fallback?.name ?? getHarnessStyle(unpicked).label}` },
+    ...profiles.map(p => ({ value: p.id, label: p.name, group: 'Profiles' })),
+    { value: CUSTOM_AGENT, label: 'Custom…', group: 'By hand' },
+  ]
   const value = startInput.value.trim()
   const disabled = starting || (isGeneral ? !account : !value || !project)
 
@@ -96,9 +120,13 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
     if (disabled) return
     setStarting(true)
     try {
-      const outcome = await quickStart({ type, project, account, value, projects })
+      const outcome = await quickStart({ type, project, account, value, projects, harness: pickedHarness, model: pickedModel })
       if (outcome.kind === 'drawer') onOpenDrawer()
       if (outcome.kind !== 'started') return
+      // the next start is back on the defaults
+      startHarness.value = ''
+      startModel.value = null
+      startProfile.value = ''
       if (!isGeneral) setStartInput('')
       onStarted(outcome.session)
     } finally {
@@ -153,8 +181,20 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
           {isGeneral
             ? <Picker label="as" name="Account" value={account} onChange={changeAccount} options={accounts.map(a => ({ value: a, label: a }))} />
             : account && <span>as <b style={strong}>{account}</b></span>}
-          <span aria-hidden="true">·</span>
-          <b style={strong}>{getHarnessStyle(harness).label}</b>
+          <span aria-hidden="true">on</span>
+          {profiles.length > 0 && <Combobox label="Agent" value={startProfile.value} onChange={(id) => { startProfile.value = id }} options={agentOptions} />}
+          {byHand && (harnessOptions.length > 1
+            ? <Picker label="" name="Harness" value={harness} onChange={(v) => { startHarness.value = v }} options={harnessOptions} />
+            : <b style={strong}>{getHarnessStyle(harness).label}</b>)}
+          {byHand && canPickModel && (
+            <ModelPicker
+              account={account}
+              harness={harness}
+              accountModel={doctor ? findCell(doctor, account, harness)?.model ?? null : null}
+              value={model}
+              onChange={(v) => { startModel.value = { harness, id: v } }}
+            />
+          )}
           <span aria-hidden="true">·</span>
           <button
             type="button"
@@ -162,7 +202,7 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
             style={{ padding: 0, border: 0, background: 'transparent', fontSize: '12px', color: 'var(--ink-2)', textDecoration: 'underline', textDecorationColor: 'var(--hair-2)', textUnderlineOffset: '2px' }}
             onClick={onOpenDrawer}
           >
-            change
+            more
           </button>
         </div>
       </div>
