@@ -21,6 +21,12 @@ export function sessionFor(id: string, project: string, sessions: SessionInfo[])
   return best && { sessionDir: best.sessionDir, done: best.status === 'done' }
 }
 
+// the tracker link scrolled to a release's header, through a text fragment the browser looks for once the page loads
+export function sectionUrl(trackerUrl: string, version: string, hasTarget: boolean): string {
+  const text = encodeURIComponent(hasTarget ? `${version} (target` : version).replace(/-/g, '%2D')
+  return `${trackerUrl.split('#')[0]}#:~:text=${text}`
+}
+
 // a Notion page link or bare id as a link
 export function notionUrl(tracker: string): string | null {
   if (!tracker) return null

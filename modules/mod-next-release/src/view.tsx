@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { definePanel, type PanelClient, type PanelProps } from '@forge-dev/sdk'
 import { ActionButton, Badge, EmptyState } from '@forge-dev/ui'
 import type { Issue, Reading, ReleaseReading, State } from './reader'
-import type { IssueSession } from './sessions'
+import { sectionUrl, type IssueSession } from './sessions'
 import { ago, byLane, countdown, daysUntil, isClosed, toneOf, type Lane } from './labels'
 
 const soft = (token: string, pct = 18) => `color-mix(in srgb, var(${token}) ${pct}%, transparent)`
@@ -72,7 +72,7 @@ function Sources({ release, trackerUrl, trackerRead }: { release: ReleaseReading
       {release.linear
         ? link(release.linear.url, <>{mark('L', '--indigo')}<span>Linear release</span><span style={{ color: 'var(--ink-2)' }}>{release.linear.stage ?? 'open'}</span></>, '--indigo')
         : <span style={{ ...meta, alignSelf: 'center' }}>Not in Linear yet</span>}
-      {trackerUrl && link(trackerUrl, <>{mark('N', '--ink-2')}<span>Notion tracker</span><span style={{ color: 'var(--ink-2)' }}>{!trackerRead ? 'could not be read' : release.target ? `target ${date ? longDate(date) : release.target}` : 'not listed yet'}</span></>, '--ink-2')}
+      {trackerUrl && link(trackerRead ? sectionUrl(trackerUrl, release.version, Boolean(release.target)) : trackerUrl, <>{mark('N', '--ink-2')}<span>Notion tracker</span><span style={{ color: 'var(--ink-2)' }}>{!trackerRead ? 'could not be read' : release.target ? `target ${date ? longDate(date) : release.target}` : 'not listed yet'}</span></>, '--ink-2')}
     </div>
   )
 }
