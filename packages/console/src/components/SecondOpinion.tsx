@@ -52,7 +52,7 @@ export const SecondOpinion: FunctionComponent<{ session: CWSession; prs: FoundPu
 
   const hint = !doctor ? null
     : options.length === 0 ? `Connect another harness to ${session.account || 'this account'} on Accounts to get a second opinion.`
-    : prs.length > 0 && !found ? 'Its pull requests are merged or closed: nothing left to review.'
+    : prs.length > 0 && !found ? 'Its pull requests are merged: nothing left to review.'
     : !found ? 'Open a pull request first: the review reads its diff.'
     : null
 

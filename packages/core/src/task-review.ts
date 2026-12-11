@@ -334,7 +334,8 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
     }
     return known
   }
-  const candidates = Array.isArray(listed) ? listed : []
+  // a pull request closed without merging is left out
+  const candidates = Array.isArray(listed) ? listed.filter(c => c.state !== 'CLOSED') : []
   const relations = await Promise.all(candidates.map(c => relate(c.headRefOid)))
   const prs = candidates.filter((_, i) => relations[i] !== 'other')
   // everything up to HEAD is on GitHub, even when the branch was deleted after a merge

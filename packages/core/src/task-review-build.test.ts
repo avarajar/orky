@@ -107,14 +107,14 @@ describe('buildTaskReviewState', () => {
     })
   })
 
-  it('keeps every pull request of the branch and leads with the open one', async () => {
+  it('keeps the open and merged pull requests of the branch and leads with the open one', async () => {
     repo = makeFixtureRepo()
     const wt = addCwWorktree(repo, 'fix-auth')
     wt.git('commit', '-q', '--allow-empty', '-m', 'work')
     repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
     const head = wt.git('rev-parse', 'HEAD').trim()
     const raw = (number: number, baseRefName: string, state: string, headRefOid = head) => ({ number, title: `To ${baseRefName}`, author: { login: 'ana' }, state, url: `https://github.com/o/r/pull/${number}`, isDraft: false, baseRefName, headRefOid, reviewDecision: '', statusCheckRollup: [] })
-    const gh = { code: 0, stderr: '', stdout: JSON.stringify([raw(43, 'main', 'MERGED', 'a'.repeat(40)), raw(42, 'uat', 'OPEN'), raw(41, 'main', 'MERGED')]) }
+    const gh = { code: 0, stderr: '', stdout: JSON.stringify([raw(44, 'dev', 'CLOSED'), raw(43, 'main', 'MERGED', 'a'.repeat(40)), raw(42, 'uat', 'OPEN'), raw(41, 'main', 'MERGED')]) }
     const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(withGh(gh, repo.run)))
     expect(state.prs.map(p => [p.number, p.baseRefName, p.state])).toEqual([[42, 'uat', 'OPEN'], [41, 'main', 'MERGED']])
     expect(state.pr).toMatchObject({ number: 42, title: 'To uat', author: 'ana' })
