@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ChecksSummary, CloseWarning, CWSession, DiffStat, GitHubLink, PullRequestInfo, TaskReviewState } from './cw-types.js'
+import type { ChecksSummary, CloseWarning, CWSession, DiffStat, FoundPullRequest, GitHubLink, PullRequestInfo, TaskReviewState } from './cw-types.js'
 
 export interface GitHubRepo { owner: string; repo: string }
 
@@ -198,12 +198,14 @@ export async function readBaseCounts(run: Runner, cwd: string, base: string | nu
   }
 }
 
-const PR_FIELDS = 'number,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
+const PR_FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
 const PR_STATES = new Set(['OPEN', 'MERGED', 'CLOSED'])
 const REVIEW_DECISIONS = new Set(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'])
 
 interface RawPullRequest {
   number: number
+  title?: unknown
+  author?: { login?: unknown } | null
   state: string
   url: string
   isDraft: boolean
@@ -213,10 +215,12 @@ interface RawPullRequest {
   statusCheckRollup: unknown
 }
 
-function toPullRequestInfo(raw: RawPullRequest): PullRequestInfo {
+function toPullRequestInfo(raw: RawPullRequest): FoundPullRequest {
   return {
     status: 'found',
     number: raw.number,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    author: typeof raw.author?.login === 'string' ? raw.author.login : null,
     url: raw.url,
     state: (PR_STATES.has(raw.state) ? raw.state : 'CLOSED') as 'OPEN' | 'MERGED' | 'CLOSED',
     isDraft: Boolean(raw.isDraft),
@@ -237,17 +241,23 @@ function ghUnavailable(result: RunResult): PullRequestInfo {
 
 const UNEXPECTED: PullRequestInfo = { status: 'unavailable', reason: 'gh returned unexpected output' }
 
-export async function readPullRequestForBranch(run: Runner, cwd: string, branch: string): Promise<PullRequestInfo> {
-  const result = await run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '1', '--json', PR_FIELDS], cwd)
+const MAX_BRANCH_PRS = 20
+
+// every pull request opened from the branch, newest first, in any state
+export async function readPullRequestsForBranch(run: Runner, cwd: string, branch: string): Promise<FoundPullRequest[] | PullRequestInfo> {
+  const result = await run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', String(MAX_BRANCH_PRS), '--json', PR_FIELDS], cwd)
   if (result.code !== 0) return ghUnavailable(result)
   try {
     const list = JSON.parse(result.stdout) as RawPullRequest[]
-    if (!Array.isArray(list)) return UNEXPECTED
-    return list.length === 0 ? { status: 'none' } : toPullRequestInfo(list[0])
+    return Array.isArray(list) ? list.filter(raw => typeof raw?.number === 'number').map(toPullRequestInfo) : UNEXPECTED
   } catch {
     return UNEXPECTED
   }
 }
+
+// the one a task is about: the newest open pull request, else the newest
+export const mainPullRequest = (prs: FoundPullRequest[]): PullRequestInfo =>
+  prs.find(p => p.state === 'OPEN') ?? prs[0] ?? { status: 'none' }
 
 export async function readPullRequestByNumber(run: Runner, cwd: string, number: string): Promise<PullRequestInfo> {
   const result = await run('gh', ['pr', 'view', number, '--json', PR_FIELDS], cwd)
@@ -271,7 +281,7 @@ const NOT_GITHUB: PullRequestInfo = { status: 'unavailable', reason: 'origin is 
 function idleState(workspace: TaskReviewState['workspace']): TaskReviewState {
   return {
     workspace, branch: null, base: null, uncommitted: 0, commits: null, upstream: null, unpushed: null,
-    diff: null, pr: { status: 'none' }, github: null, closeWarnings: [],
+    diff: null, pr: { status: 'none' }, prs: [], github: null, closeWarnings: [],
   }
 }
 
@@ -285,7 +295,7 @@ async function buildReviewSessionState(session: CWSession, projectPath: string |
     : !repo ? NOT_GITHUB
     : await deps.limitGh(() => readPullRequestByNumber(deps.run, projectPath, prNumber))
   const github = githubLink({ repo, kind: 'review', prNumber, pr, branch: null, base: null, upstream: null, commits: null, uncommitted: 0 })
-  return { ...idleState('none'), pr, github }
+  return { ...idleState('none'), pr, prs: pr.status === 'found' ? [pr] : [], github }
 }
 
 const OBJECT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
@@ -309,18 +319,27 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
 
   const { branch, repo, uncommitted, upstream } = snapshot
   let { unpushed } = snapshot
-  let pr: PullRequestInfo = !repo ? NOT_GITHUB
-    : branch ? await deps.limitGh(() => readPullRequestForBranch(deps.run, worktree, branch))
-    : { status: 'none' }
-  if (pr.status === 'found') {
-    // a branch name can be reused, so a pull request only belongs to this task when its head shares HEAD's history
-    const valid = OBJECT_ID_RE.test(pr.headRefOid)
-    const headContained = valid && await isAncestor(deps.run, worktree, 'HEAD', pr.headRefOid)
-    const headBehind = valid && !headContained && await isAncestor(deps.run, worktree, pr.headRefOid, 'HEAD')
-    if (!headContained && !headBehind) pr = { status: 'none' }
-    // everything up to HEAD is on GitHub, even when the branch was deleted after a merge
-    else if (headContained) unpushed = 0
+  const listed = !repo ? NOT_GITHUB
+    : branch ? await deps.limitGh(() => readPullRequestsForBranch(deps.run, worktree, branch))
+    : []
+  // a branch name can be reused, so a pull request only belongs to this task when its head shares HEAD's history
+  const relation = new Map<string, Promise<'contains' | 'behind' | 'other'>>()
+  const relate = (oid: string) => {
+    let known = relation.get(oid)
+    if (!known) {
+      known = (async () => !OBJECT_ID_RE.test(oid) ? 'other'
+        : await isAncestor(deps.run, worktree, 'HEAD', oid) ? 'contains'
+        : await isAncestor(deps.run, worktree, oid, 'HEAD') ? 'behind' : 'other')()
+      relation.set(oid, known)
+    }
+    return known
   }
+  const candidates = Array.isArray(listed) ? listed : []
+  const relations = await Promise.all(candidates.map(c => relate(c.headRefOid)))
+  const prs = candidates.filter((_, i) => relations[i] !== 'other')
+  // everything up to HEAD is on GitHub, even when the branch was deleted after a merge
+  if (relations.includes('contains')) unpushed = 0
+  const pr = Array.isArray(listed) ? mainPullRequest(prs) : listed
   const base = await resolveBase(deps.run, worktree, [
     pr.status === 'found' ? `origin/${pr.baseRefName}` : null,
     session.base_branch,
@@ -330,7 +349,7 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
   const { commits, diff } = await readBaseCounts(deps.run, worktree, base)
 
   return {
-    workspace: 'ready', branch, base, uncommitted, commits, upstream, unpushed, diff, pr,
+    workspace: 'ready', branch, base, uncommitted, commits, upstream, unpushed, diff, pr, prs,
     github: githubLink({ repo, kind: 'task', pr, branch, base, upstream, commits, uncommitted }),
     closeWarnings: closeWarningsFor({ workspace: 'ready', uncommitted, commits, base, unpushed, pr, gitFailed: false }),
   }
