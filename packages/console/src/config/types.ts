@@ -200,13 +200,6 @@ export const harnessLabel = (s: Pick<CWSession, 'harness' | 'provider' | 'model'
   return s.provider && s.provider !== 'native' ? `${label} · ${s.model || s.provider}` : label
 }
 
-export const CLAUDE_MODELS = [
-  { id: '', label: 'Default', description: 'Recommended model' },
-  { id: 'haiku', label: 'Haiku', description: 'Fast, simple tasks' },
-  { id: 'sonnet', label: 'Sonnet', description: 'Daily coding' },
-  { id: 'opus', label: 'Opus', description: 'Complex reasoning' },
-]
-
 // Same order CW uses for a new work, review, loop or create session
 export const resolveHarness = (
   project: string | undefined,

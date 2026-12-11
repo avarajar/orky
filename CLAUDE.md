@@ -103,6 +103,8 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 - `packages/core/src/cw-doctor.ts` — Shared `cw doctor --json` client, `CW_HARNESS` stripping, context tokens
 - `packages/core/src/usage.ts` — Usage limit windows per account and harness: normalisation, severity, 45 s cache, stale fallback (`usage-claude.ts` reads the keychain and Claude's OAuth usage endpoint, `usage-codex.ts` asks the Codex app server over JSON-RPC)
 - `packages/core/src/harness-capabilities.ts` — Capability table (CW does not expose it)
+- `packages/core/src/harness-models.ts` — `createModelLister`: an account's models on a harness, read live (Claude: `GET https://api.anthropic.com/v1/models` with the account's OAuth token plus the `opus`/`sonnet`/`haiku`/`fable` aliases; Codex: the app server's `model/list`; OpenCode: `opencode models` under the account's config env), 10 min cache, 1 min after a failure, last good list kept, the aliases (Claude) or nothing (others) as fallback
+- `packages/core/src/start-defaults.ts` — The harness and model each session type (task, review, loop, general) starts on unless picked, `<dataDir>/start-defaults.json`; a loop stays on Claude Code
 - `packages/core/src/login-manager.ts` — Hidden PTYs for headless logins
 - `packages/core/src/api-key-login.ts` — API key import over stdin
 - `packages/core/src/origin-guard.ts` — Same-machine check for HTTP and terminal WebSockets, `FORGE_HOST` bind address
@@ -144,6 +146,8 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 - `packages/console/src/components/CommandPalette.tsx` — ⌘K palette
 - `packages/console/src/hooks/useTerminalMetrics.ts` — Status line parsing for context, tokens and cost
 - `packages/console/src/components/HarnessPicker.tsx` — Harness selector and unavailable reasons
+- `packages/console/src/components/ModelPicker.tsx` — Model combobox over `/api/cw/models` (Default first, any typed name through `Combobox`'s `allowCustom`), used by New task and the start card; `hooks/useModels.ts` holds the model lists and the start defaults store, `config/models.ts` `pickHarness`/`pickModel` (the type's saved default, a model only on the harness it was saved with), `modelOptions` and `reviewerHarnesses`
+- `packages/console/src/components/SecondOpinion.tsx` — TaskDetail's Second opinion: a review of the task's pull request on another ready harness (the review default first), 409 opens the open review
 - `packages/console/src/pages/TaskList.tsx` — Main task list page
 - `packages/console/src/pages/NewTask.tsx` — New task drawer (type, account, project, harness)
 - `packages/console/src/pages/TaskDetail.tsx` — Terminal + git stats + MCP info
@@ -207,6 +211,8 @@ pnpm test             # Run all tests (packages/core, packages/console, and modu
 - `POST /accounts/:name/login`, `GET|DELETE /accounts/:name/login/:harness` — Headless device login (codex)
 - `POST /accounts/:name/api-key` — Import an API key over stdin (codex)
 - `GET /harnesses` — `cw doctor --json`, per-harness capabilities, Linear/Notion token presence
+- `GET /models?account=&harness=` — `{ harness, source: live|fallback, models: [{ id, label, description?, group?, isDefault? }], detail }` (`?fresh=1`); never a credential
+- `GET|PUT /start-defaults` — `{ defaults: { task|review|loop|general: { harness?, model? } } }`
 - `GET /usage` — Usage limit windows per account and harness (45 s cache, `?fresh=1`); percentages only, never a credential
 - `GET /tools?project=X&account=Y`, `GET /mcps` — MCPs + plugins Claude Code loads for a project under an account (the project's by default); `/tools` adds `claudeAi` (`{ state, detail, connectors: [{ name, status, tools }] }`, `?fresh=1`)
 - `GET /detect/:project` — Stack detection (framework, test runner, tools)

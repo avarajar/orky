@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Model picker: New task and the start card list the models each account really has on its harness, read from the harness itself (Claude's models API with the account's sign-in, Codex's app server, `opencode models`), so new models show up without an Orky update. Default stays the default; any other name can still be typed. Pi has no list yet, so it takes a typed name.
+- The start card picks the harness and the model before starting, and goes back to the defaults after each start.
+- Defaults by session type: New task can save the harness and model every task, review, loop or general session starts on ("Use Codex · default model for every review"), and forget it again. The start card, New task and the spoken start use them.
+- Second opinion: a task with a pull request gets a button on its page that starts a review of that pull request on another harness (Codex reviewing what Claude Code wrote, or the other way round), on the review default when one is saved.
+
 ## 0.1.63 (2026-12-11)
 
 ### Changed

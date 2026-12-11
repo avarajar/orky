@@ -2,7 +2,10 @@ import { type FunctionComponent } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, Drawer, Tabs, ToggleSwitch, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { CLAUDE_MODELS, findCell, getHarnessStyle, resolveHarness, soft } from '../config/types.js'
+import { findCell, getHarnessStyle, quickLabel, soft } from '../config/types.js'
+import { modelApplies, pickHarness, pickModel, startTypeOf } from '../config/models.js'
+import { saveStartDefault, startDefaults } from '../hooks/useModels.js'
+import { ModelPicker } from '../components/ModelPicker.js'
 import { effectiveType, inferTask, slugOf } from '../config/inference.js'
 import { startInput, setStartInput, startAccount, startProject, typeOverride } from '../state/startTask.js'
 import { harnesses, loadHarnesses, missingTicketToken, supportsIn, ticketSourceOf } from '../hooks/useHarnesses.js'
@@ -16,6 +19,7 @@ import { useAutoFocus } from '../hooks/useAutoFocus.js'
 import { FIELD_MIC_PAD, FieldVoice, VoiceTextarea } from '../components/VoiceButton.js'
 import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { appendText } from '../config/voice.js'
+import { errorText } from '../config/api.js'
 
 interface NewTaskProps {
   projects: ProjectMap
@@ -115,28 +119,40 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
     }
   }
 
-  const defaultHarness = doctor ? resolveHarness(project || undefined, selectedAccount, projects, doctor) : 'claude'
+  const defaults = startDefaults.value
+  const defaultHarness = pickHarness(type, project || undefined, selectedAccount, projects, doctor, defaults)
 
   useEffect(() => {
     if (!doctor || !selectedAccount) return
-    setHarness(isLoop ? 'claude' : defaultHarness)
-  }, [response?.available, selectedAccount, project, isLoop])
+    setHarness(defaultHarness)
+  }, [response?.available, selectedAccount, project, type, defaults])
 
   const cell = doctor ? findCell(doctor, selectedAccount, harness) : undefined
   const canSkipPermissions = !doctor || supportsIn(response, harness, 'skip_permissions')
-  const usesClaudeModels = !doctor || harness === 'claude'
-  const showModel = usesClaudeModels || !isGeneral
+  const showModel = !doctor || modelApplies(type, harness)
   const harnessBlocked = doctor ? harnessUnavailableReason(harness, cell, isLoop) : null
   const harnessName = getHarnessStyle(harness).label
 
   useEffect(() => {
     if (!canSkipPermissions) setSkipPermissions(false)
-    setModel(usesClaudeModels ? '' : (cell?.model ?? ''))
-  }, [harness])
+    setModel(pickModel(type, harness, defaults))
+  }, [harness, type, defaults])
 
-  useEffect(() => {
-    if (!usesClaudeModels) setModel(cell?.model ?? '')
-  }, [selectedAccount])
+  const startType = startTypeOf(type)
+  const typeWord = quickLabel(type).toLowerCase()
+  const saved = defaults[startType]
+  const choice = { harness: isLoop ? undefined : harness, model: model || undefined }
+  const isSavedDefault = Boolean(saved) && saved?.harness === choice.harness && saved?.model === choice.model
+  // offered once there is something to remember or forget
+  const offerDefault = Boolean(saved) || Boolean(model) || harness !== pickHarness(type, project || undefined, selectedAccount, projects, doctor, {})
+  const saveDefault = async () => {
+    try {
+      await saveStartDefault(startType, isSavedDefault ? null : choice)
+      showToast(isSavedDefault ? 'Default forgotten' : `Default saved for every ${typeWord}`, 'success')
+    } catch (err) {
+      showToast(errorText(err), 'error')
+    }
+  }
 
   const ticketSource = ticketSourceOf(task)
   const missingToken = missingTicketToken(response, harness, task)
@@ -287,18 +303,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         <div class="grid" style={{ gridTemplateColumns: type === 'dev' ? '1fr 1fr' : '1fr', gap: '10px' }}>
           <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
               <span style={labelStyle}>Model</span>
-              {usesClaudeModels ? (
-                <Tabs fill size="sm" label="Model" tabs={CLAUDE_MODELS.map(m => ({ id: m.id, label: m.label }))} active={model} onChange={setModel} />
-              ) : (
-                <input
-                  class="field mono"
-                  style={{ height: '32px', fontSize: '12.5px' }}
-                  value={model}
-                  placeholder="the account's model"
-                  aria-label="Model"
-                  onInput={(e) => setModel((e.target as HTMLInputElement).value)}
-                />
-              )}
+              <ModelPicker size="md" width="100%" account={selectedAccount} harness={harness} accountModel={cell?.model ?? null} value={model} onChange={setModel} />
           </div>
           {type === 'dev' && (
             <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
@@ -307,6 +312,19 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {doctor && selectedAccount && offerDefault && (
+        <button
+          type="button"
+          class="self-start cursor-pointer"
+          style={{ padding: 0, border: 0, background: 'transparent', fontSize: '12px', color: 'var(--ink-2)', textDecoration: 'underline', textDecorationColor: 'var(--hair-2)', textUnderlineOffset: '2px' }}
+          onClick={() => void saveDefault()}
+        >
+          {isSavedDefault
+            ? `Default for every ${typeWord} · forget it`
+            : `Use ${isLoop ? '' : `${harnessName} · `}${model || 'default model'} for every ${typeWord}`}
+        </button>
       )}
 
       {canSkipPermissions && (

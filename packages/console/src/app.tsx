@@ -4,6 +4,7 @@ import { Shell, sidebarOpen, toggleTheme } from './shell.js'
 import { NAV, Sidebar, type View } from './components/Sidebar.js'
 import { CommandPalette, type PaletteItem } from './components/CommandPalette.js'
 import { loadHarnesses } from './hooks/useHarnesses.js'
+import { loadStartDefaults } from './hooks/useModels.js'
 import { loadEditors } from './hooks/useEditors.js'
 import { loadSkills } from './hooks/useSkills.js'
 import { TaskList } from './pages/TaskList.js'
@@ -57,6 +58,7 @@ function App() {
 
   useEffect(() => {
     void loadHarnesses()
+    void loadStartDefaults()
     void loadEditors()
     fetch('/api/liveframe/frames').then(r => r.json() as Promise<unknown[]>).then(l => setFrameCount(l.length)).catch(() => {})
   }, [])

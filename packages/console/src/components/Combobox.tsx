@@ -13,6 +13,8 @@ interface ComboboxProps {
   placeholder?: string
   size?: 'sm' | 'md'
   width?: string
+  // what was typed can be picked when it matches no option
+  allowCustom?: boolean
 }
 
 const SearchList: FunctionComponent<{
@@ -21,13 +23,18 @@ const SearchList: FunctionComponent<{
   label: string
   onPick: (value: string) => void
   onClose: () => void
-}> = ({ options, value, label, onPick, onClose }) => {
+  allowCustom?: boolean
+}> = ({ options, value, label, onPick, onClose, allowCustom }) => {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useAutoFocus<HTMLInputElement>()
   const listRef = useRef<HTMLDivElement>(null)
   const q = query.trim().toLowerCase()
-  const matches = useMemo(() => options.filter(o => !q || o.label.toLowerCase().includes(q) || o.group?.toLowerCase().includes(q)), [options, q])
+  const matches = useMemo(() => {
+    const found = options.filter(o => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q) || o.group?.toLowerCase().includes(q))
+    const typed = query.trim()
+    return allowCustom && typed && !options.some(o => o.value === typed) ? [...found, { value: typed, label: `Use “${typed}”`, group: 'Typed' }] : found
+  }, [options, q, allowCustom])
 
   useEffect(() => {
     const start = matches.findIndex(o => o.value === value)
@@ -99,7 +106,7 @@ const SearchList: FunctionComponent<{
   )
 }
 
-export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, options, onChange, placeholder = 'Choose…', size = 'sm', width }) => {
+export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, options, onChange, placeholder = 'Choose…', size = 'sm', width, allowCustom }) => {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const current = options.find(o => o.value === value)
@@ -126,7 +133,7 @@ export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, optio
         onClick={() => setOpen(o => !o)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}
       >
-        <span class="flex-1 truncate" style={{ color: current && current.value ? 'var(--ink)' : 'var(--ink-2)' }}>{current?.label ?? placeholder}</span>
+        <span class="flex-1 truncate" style={{ color: current?.value || (allowCustom && value) ? 'var(--ink)' : 'var(--ink-2)' }}>{current?.label ?? (allowCustom && value ? value : placeholder)}</span>
         <span class="i-lucide-chevrons-up-down shrink-0" style={{ width: '12px', height: '12px', color: 'var(--ink-3)' }} />
       </button>
       {open && (
@@ -136,6 +143,7 @@ export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, optio
           label={label}
           onPick={(v) => { onChange(v); setOpen(false) }}
           onClose={() => setOpen(false)}
+          allowCustom={allowCustom}
         />
       )}
     </div>

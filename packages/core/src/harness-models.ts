@@ -3,9 +3,10 @@ import { promisify } from 'node:util'
 import type { CWDoctor, CWDoctorCell } from './cw-types.js'
 import { MODEL_NAME_RE } from './cw-types.js'
 import { envWithoutHarness } from './cw-doctor.js'
-import { readCredentials, type ClaudeUsageDeps } from './usage-claude.js'
+import { OAUTH_BETA, readCredentials, type ClaudeUsageDeps } from './usage-claude.js'
 import { callCodexAppServer } from './usage-codex.js'
 import { obj, type Json } from './usage-window.js'
+import { createLimiter } from './task-review.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -16,7 +17,6 @@ const TTL_MS = 10 * 60_000
 const FAILED_TTL_MS = 60_000
 const TIMEOUT_MS = 15_000
 const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=100'
-const OAUTH_BETA = 'oauth-2025-04-20'
 
 // Claude Code's aliases follow the newest model of each family
 export const CLAUDE_ALIASES: HarnessModel[] = [
@@ -75,6 +75,7 @@ const message = (err: unknown) => err instanceof Error ? err.message : String(er
 async function claudeModels(cell: CWDoctorCell, deps: ModelListDeps): Promise<HarnessModel[]> {
   const credentials = await readCredentials(cell.config_dir, deps)
   if (!credentials) throw new Error('Not signed in')
+  if (credentials.expiresAt !== null && credentials.expiresAt <= (deps.now ?? Date.now)()) throw new Error('The stored token has expired')
   const response = await (deps.fetchImpl ?? fetch)(MODELS_URL, {
     headers: { authorization: `Bearer ${credentials.accessToken}`, 'anthropic-beta': OAUTH_BETA, 'anthropic-version': '2023-06-01' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -83,8 +84,12 @@ async function claudeModels(cell: CWDoctorCell, deps: ModelListDeps): Promise<Ha
   return [...CLAUDE_ALIASES, ...mapClaudeModels(await response.json() as Json)]
 }
 
-const runCommand = async (bin: string, args: string[], env: Record<string, string>): Promise<string> =>
-  String((await execFileAsync(bin, args, { env, timeout: TIMEOUT_MS, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 })).stdout)
+const runCommand = async (bin: string, args: string[], env: Record<string, string>): Promise<string> => {
+  const pending = execFileAsync(bin, args, { env, timeout: TIMEOUT_MS, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 })
+  // closed stdin, so a prompt ends instead of waiting for the timeout
+  pending.child.stdin?.end()
+  return String((await pending).stdout)
+}
 
 // how each harness lists the models an account can use; a harness without one gets free text only
 async function liveModels(cell: CWDoctorCell, bin: string | null, deps: ModelListDeps): Promise<HarnessModel[]> {
@@ -110,6 +115,8 @@ export function createModelLister(deps: ModelListDeps = {}) {
   const now = deps.now ?? Date.now
   const cache = new Map<string, { until: number; list: ModelList }>()
   const inFlight = new Map<string, Promise<ModelList>>()
+  // codex and opencode readings each spawn a process
+  const limit = createLimiter(2)
 
   return {
     async list(doctor: CWDoctor, account: string, harness: string, fresh = false): Promise<ModelList | null> {
@@ -121,7 +128,7 @@ export function createModelLister(deps: ModelListDeps = {}) {
       const running = inFlight.get(key)
       if (running) return running
       const bin = doctor.harnesses.find(h => h.name === harness)?.path ?? null
-      const job = liveModels(cell, bin, deps)
+      const job = limit(() => liveModels(cell, bin, deps))
         .then((models): ModelList => ({ harness, source: 'live', models, detail: null }))
         // the last good list beats the fallback when a reading fails
         .catch((err): ModelList => hit?.list.source === 'live'
