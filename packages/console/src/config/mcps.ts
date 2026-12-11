@@ -90,3 +90,24 @@ export async function disabledMcpsFor(project: string | undefined, account: stri
   if (!tools) return []
   return [...new Set(disabledFor(loadedMcps(tools), mode, names))].slice(0, MAX_DISABLED)
 }
+
+// one session's MCP switches: what it starts without, and what its live terminal was launched with
+export interface SessionMcps { disabledMcps: string[]; launched: string[] | null }
+
+export const toggleMcp = (disabled: string[], prefix: string): string[] =>
+  disabled.includes(prefix) ? disabled.filter(p => p !== prefix) : [...disabled, prefix]
+
+export function mcpChipState(prefix: string, disabled: string[], launched: string[] | null): { on: boolean; pending: 'on' | 'off' | null } {
+  const on = !disabled.includes(prefix)
+  const changed = launched !== null && launched.includes(prefix) === on
+  return { on, pending: changed ? (on ? 'on' : 'off') : null }
+}
+
+export function needsRestart(disabled: string[], launched: string[] | null): boolean {
+  if (launched === null) return false
+  const saved = new Set(disabled)
+  return saved.size !== new Set(launched).size || launched.some(p => !saved.has(p))
+}
+
+export const sessionMcpsUrl = (project: string, sessionDir: string): string =>
+  `/api/cw/session/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}/mcps`

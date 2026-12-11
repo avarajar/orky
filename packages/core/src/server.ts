@@ -173,7 +173,7 @@ export function createForgeServer(options: ServerOptions) {
     setInterval(refresh, 3_600_000).unref?.()
   }
 
-  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), killSession: (key) => ptyManager.kill(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()

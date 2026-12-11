@@ -16,7 +16,9 @@ import { recordOutput, metricsFor, formatCost, formatTokens } from '../hooks/use
 import { brainName, sumPages, useKiokuChain } from '../hooks/useKioku.js'
 import { useAutoFocus } from '../hooks/useAutoFocus.js'
 import { theme } from '../shell.js'
-import { loadedMcps, toolsUrl, type ToolsInfo } from '../components/ClaudeTools.js'
+import { McpChip } from '../components/ClaudeTools.js'
+import { loadedMcps, mcpChipState, needsRestart, toggleMcp, toolsUrl, type LoadedMcp, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
+import { useSessionMcps } from '../hooks/useSessionMcps.js'
 import { VoiceButton } from '../components/VoiceButton.js'
 import { AgentRooms } from '../components/AgentRooms.js'
 import { SubagentDrawer } from '../components/SubagentDrawer.js'
@@ -186,6 +188,26 @@ const Chips: FunctionComponent<{ items: Array<{ name: string; title?: string; mu
   </div>
 )
 
+// one session's MCPs as switches; a live terminal keeps the list it started with until it restarts
+const McpSwitches: FunctionComponent<{ mcps: LoadedMcp[]; state: SessionMcps; onChange: (disabled: string[]) => void; onRestart: () => void }> = ({ mcps, state, onChange, onRestart }) => (
+  <div class="flex flex-col" style={{ gap: '8px' }}>
+    <div class="flex flex-wrap" style={{ gap: '5px' }}>
+      {mcps.map(m => {
+        const { on, pending } = mcpChipState(m.prefix, state.disabledMcps, state.launched)
+        const pendingNote = pending ? ` · ${pending === 'on' ? 'turns on' : 'turns off'} after a restart` : ''
+        const title = `${m.title} · ${on ? 'on' : 'off'} for this session${pendingNote} · click to turn it ${on ? 'off' : 'on'}`
+        return <McpChip key={m.prefix} mcp={m} off={!on} pending={pending !== null} title={title} onClick={() => onChange(toggleMcp(state.disabledMcps, m.prefix))} />
+      })}
+    </div>
+    {needsRestart(state.disabledMcps, state.launched) && (
+      <div class="flex items-center flex-wrap" style={{ gap: '8px', fontSize: '12px', color: 'var(--ink-3)' }}>
+        <span>Claude Code reads MCPs when it starts.</span>
+        <ActionButton label="Restart to apply" variant="secondary" size="sm" onClick={onRestart} />
+      </div>
+    )}
+  </div>
+)
+
 export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active, onDone, onOpenMemory }) => {
   const [branch, setBranch] = useState<string>('')
   const [ptyExited, setPtyExited] = useState(false)
@@ -203,7 +225,8 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const stack = stackParts(useProjectStack(isLogin ? '' : projectOf(session)))
   const metrics = metricsFor(key).value
   // Claude Code sessions report their subagents through the hooks Forge gives them; other harnesses have none
-  const showRooms = !isLogin && (session.harness ?? 'claude') === 'claude'
+  const isClaude = !isLogin && (session.harness ?? 'claude') === 'claude'
+  const showRooms = isClaude
   const subagents = useSubagents(session.project, sessionDir, showRooms && active)
   const [openAgent, setOpenAgent] = useState<string | null>(null)
   const openedAgent = openAgent ? subagents?.agents.find(a => a.id === openAgent) ?? null : null
@@ -239,6 +262,19 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const handleRestart = () => {
     setPtyExited(false)
     setWsKey(k => k + 1)
+  }
+
+  const sessionMcps = useSessionMcps(session.project, sessionDir, isClaude, connected)
+  const saveSessionMcps = (disabled: string[]) => { sessionMcps.save(disabled).catch(err => showToast(errorText(err), 'error')) }
+  // the relaunch resumes the same conversation with the saved list
+  const restartForMcps = async () => {
+    if (entry?.state === 'working' && !confirm('Claude is working. Restarting stops this turn. Restart now?')) return
+    try {
+      await postJson('/api/cw/terminal/kill', { project: session.project, sessionDir })
+      handleRestart()
+    } catch (err) {
+      showToast(errorText(err), 'error')
+    }
   }
 
   const mcpList = tools ? loadedMcps(tools) : []
@@ -363,13 +399,17 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
             <Fact label="Sessions">{session.opens}</Fact>
             <div style={{ marginTop: '10px' }}>
               <div style={{ fontSize: '12px', color: 'var(--ink-3)', marginBottom: '5px' }}>{toolsLoading ? 'MCP' : `MCP · ${mcpList.length}`}</div>
-              <Chips
-                empty={toolsLoading ? 'Reading what Claude Code loads…' : 'No MCP servers'}
-                items={mcpList.map(m => {
-                  const off = session.disabledMcps?.includes(m.prefix) ?? false
-                  return { name: m.name, muted: off, title: `${m.title}${off ? ' · off for this session' : ''}` }
-                })}
-              />
+              {isClaude && sessionMcps.mcps && mcpList.length > 0 ? (
+                <McpSwitches mcps={mcpList} state={sessionMcps.mcps} onChange={saveSessionMcps} onRestart={restartForMcps} />
+              ) : (
+                <Chips
+                  empty={toolsLoading ? 'Reading what Claude Code loads…' : 'No MCP servers'}
+                  items={mcpList.map(m => {
+                    const off = session.disabledMcps?.includes(m.prefix) ?? false
+                    return { name: m.name, muted: off, title: `${m.title}${off ? ' · off for this session' : ''}` }
+                  })}
+                />
+              )}
             </div>
             {(toolsLoading || pluginList.length > 0) && (
               <div style={{ marginTop: '10px' }}>

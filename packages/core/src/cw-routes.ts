@@ -1,5 +1,5 @@
 import { MAX_DEFAULT_MCPS, checkMcpDefaults, readMcpDefaults, writeMcpDefaults } from './mcp-defaults.js'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { CWReader, sessionFolder } from './cw-reader.js'
 import { ACCOUNT_NAME_RE, HARNESS_NAME_RE, PROVIDER_NAME_RE, MODEL_NAME_RE, type CWSession } from './cw-types.js'
 import { execFileSync, execFile } from 'node:child_process'
@@ -21,6 +21,7 @@ import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from '.
 import { tailOutput } from './output.js'
 import type { GeneralSessions } from './general-sessions.js'
 import { prepareStart, pendingSessions, recentLaunch, type StartInput } from './cw-start.js'
+import { readSessionMcps, writeSessionMcps, type SessionMcpsResult } from './session-mcps.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -61,7 +62,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; mcpDefaultsFile?: string; sessionEnv?: SessionEnvHooks } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; sessionEnv?: SessionEnvHooks } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -128,6 +129,21 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     const session = reader.getSession(project, sessionDir) ?? options.general?.get(key) ?? recentLaunch(key)
     if (!session) return c.json({ error: 'Session not found' }, 404)
     return c.json(session)
+  })
+
+  // the MCPs one session starts without; a live terminal keeps its own until it restarts
+  const mcpsDeps = { reader, general: options.general, liveMcps: options.liveMcps }
+  const mcpsReply = (c: Context, result: SessionMcpsResult) => result.ok
+    ? c.json({ disabledMcps: result.disabledMcps, launched: result.launched })
+    : c.json({ error: result.error }, result.status)
+  app.get('/session/:project/:sessionDir/mcps', (c) => {
+    const { project, sessionDir } = c.req.param()
+    return mcpsReply(c, readSessionMcps(project, sessionDir, mcpsDeps))
+  })
+  app.put('/session/:project/:sessionDir/mcps', async (c) => {
+    const { project, sessionDir } = c.req.param()
+    const body = await c.req.json<{ disabledMcps?: unknown }>().catch(() => ({} as { disabledMcps?: unknown }))
+    return mcpsReply(c, writeSessionMcps(project, sessionDir, body.disabledMcps, mcpsDeps))
   })
 
   app.get('/notes/:project/:sessionDir', (c) => {

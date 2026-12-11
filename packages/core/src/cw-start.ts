@@ -44,7 +44,7 @@ export function saveSessionMcps(dir: string, disabledMcps: string[]): void {
   writeFileSync(file, JSON.stringify({ disabledMcps }, null, 2))
 }
 
-function checkDisabledMcps(value: unknown): string[] | null {
+export function checkDisabledMcps(value: unknown): string[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value) || value.length > MAX_DISABLED_MCPS) return null
   if (!value.every((v): v is string => typeof v === 'string' && MCP_TOOL_PREFIX_RE.test(v))) return null

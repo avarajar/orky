@@ -192,6 +192,13 @@ describe('disabled MCPs', () => {
     rmSync(CW_HOME, { recursive: true, force: true })
   })
 
+  it("never keeps the MCPs a parent Forge session took away, only the session's own", () => {
+    process.env.CW_CLAUDE_FLAGS = '--dangerously-skip-permissions --disallowedTools=mcp__linear,mcp__claude_ai_Gmail'
+    expect(buildLaunch(session({ harness: 'codex' }), true).env.CW_CLAUDE_FLAGS).toBe('--dangerously-skip-permissions')
+    expect(buildLaunch(session({ disabledMcps: ['mcp__slack'] }), false, hook).env.CW_CLAUDE_FLAGS)
+      .toBe(`--dangerously-skip-permissions --settings ${hook.settingsPath} --disallowedTools=mcp__slack`)
+  })
+
   it('takes their tools away in one = token, after the hook settings', () => {
     delete process.env.CW_CLAUDE_FLAGS
     const launch = buildLaunch(session({ disabledMcps: ['mcp__bitwarden', 'mcp__plugin_playwright_playwright'] }), false, hook)

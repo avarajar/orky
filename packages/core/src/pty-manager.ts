@@ -56,6 +56,8 @@ export interface PTYSession {
   command: string
   createdAt: Date
   headless: boolean
+  // the MCP tool prefixes this launch took away
+  disabledMcps: string[]
   lastClientDisconnect: Date | null
   onDataDisposable: pty.IDisposable
   onExitDisposable: pty.IDisposable
@@ -72,11 +74,18 @@ export interface LaunchHook extends HookLaunch {
 
 // a Forge started from inside a Forge session inherits that session's hook settings and token
 const INHERITED_HOOK_SETTINGS = /(^|\s)--settings\s+\S*\/claude-\d+\.json(?=\s|$)/g
+// and the MCPs that session took away, which would override the child's own choice
+const INHERITED_DISALLOWED_MCPS = /(^|\s)--disallowedTools=mcp__\S*(?=\s|$)/g
 
 // the MCP servers a Claude Code session starts without: their tools are taken away, the servers still start.
 // The = form keeps the variadic option from swallowing the arguments CW adds after it, and has no spaces for CW's split
+export function appliedMcps(session: CWSession): string[] {
+  if ((session.harness ?? 'claude') !== 'claude' || session.type === 'login') return []
+  return (session.disabledMcps ?? []).filter(p => MCP_TOOL_PREFIX_RE.test(p))
+}
+
 export function disallowedMcpFlag(session: CWSession): string | null {
-  const prefixes = (session.disabledMcps ?? []).filter(p => MCP_TOOL_PREFIX_RE.test(p))
+  const prefixes = appliedMcps(session)
   return prefixes.length > 0 ? `--disallowedTools=${prefixes.join(',')}` : null
 }
 
@@ -84,7 +93,7 @@ function withHook(env: Record<string, string>, session: CWSession, hook: LaunchH
   for (const name of FORGE_SECRETS) delete env[name]
   delete env[TOKEN_ENV]
   delete env[SESSION_ENV]
-  const inherited = (env.CW_CLAUDE_FLAGS ?? '').replace(INHERITED_HOOK_SETTINGS, ' ').trim()
+  const inherited = (env.CW_CLAUDE_FLAGS ?? '').replace(INHERITED_HOOK_SETTINGS, ' ').replace(INHERITED_DISALLOWED_MCPS, ' ').replace(/\s+/g, ' ').trim()
   if (inherited) env.CW_CLAUDE_FLAGS = inherited
   else delete env.CW_CLAUDE_FLAGS
   if ((session.harness ?? 'claude') !== 'claude' || session.type === 'login') return false
@@ -244,6 +253,7 @@ export class PTYManager {
       command,
       createdAt: new Date(),
       headless: options.headless ?? false,
+      disabledMcps: appliedMcps(session),
       lastClientDisconnect: null,
       onDataDisposable: null!,
       onExitDisposable: null!
@@ -323,6 +333,10 @@ export class PTYManager {
     this.states?.forget(sessionId)
     this.hooks?.revoke(sessionId)
     this.sessions.delete(sessionId)
+  }
+
+  launchedMcps(sessionId: string): string[] | null {
+    return this.sessions.get(sessionId)?.disabledMcps ?? null
   }
 
   has(sessionId: string): boolean {
