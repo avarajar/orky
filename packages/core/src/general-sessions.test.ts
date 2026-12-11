@@ -29,6 +29,17 @@ describe('GeneralSessions', () => {
     expect(new GeneralSessions(file).get('k')).toBeUndefined()
   })
 
+  it('keeps the MCPs a session starts without, and drops the list when it is empty', () => {
+    const file = join(dir, 'mcps.json')
+    const store = new GeneralSessions(file)
+    store.remember('k', session(new Date().toISOString()))
+    expect(store.setDisabledMcps('k', ['mcp__claude_ai_Gmail'])).toBe(true)
+    expect(new GeneralSessions(file).get('k')?.disabledMcps).toEqual(['mcp__claude_ai_Gmail'])
+    store.setDisabledMcps('k', [])
+    expect(new GeneralSessions(file).get('k')?.disabledMcps).toBeUndefined()
+    expect(store.setDisabledMcps('missing', [])).toBe(false)
+  })
+
   it('drops sessions older than a week when loading', () => {
     const file = join(dir, 'old.json')
     writeFileSync(file, JSON.stringify({ old: session('2026-01-01T00:00:00Z'), fresh: session('2026-09-20T00:00:00Z') }))

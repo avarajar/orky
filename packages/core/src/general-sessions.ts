@@ -49,6 +49,17 @@ export class GeneralSessions {
     if (changed) this.save()
   }
 
+  // the MCPs the next launch starts without; false when the session is unknown
+  setDisabledMcps(key: string, disabledMcps: string[]): boolean {
+    const session = this.sessions.get(key)
+    if (!session) return false
+    if ((session.disabledMcps ?? []).join() === disabledMcps.join()) return true
+    if (disabledMcps.length > 0) session.disabledMcps = disabledMcps
+    else delete session.disabledMcps
+    this.save()
+    return true
+  }
+
   forget(key: string): void {
     if (this.sessions.delete(key)) this.save()
   }
