@@ -4,7 +4,7 @@ import { showToast } from '@forge-dev/ui'
 import { inkOf, soft } from '../config/types.js'
 import { errorText } from '../config/api.js'
 import { labelStyle } from './Field.js'
-import { disabledFor, loadMcpDefaults, loadedMcps, mcpDefaults, saveMcpDefaults, toolsUrl, type ToolsClaudeAi, type ToolsInfo } from '../config/mcps.js'
+import { disabledFor, loadMcpDefaults, loadedMcps, mcpDefaults, saveMcpDefaults, toggleMcp, toolsUrl, type LoadedMcp, type ToolsClaudeAi, type ToolsInfo } from '../config/mcps.js'
 
 export { connectorPrefix, loadedMcps, mcpPrefix, toolsUrl } from '../config/mcps.js'
 export type { LoadedMcp, ToolsClaudeAi, ToolsConnector, ToolsInfo, ToolsMcp, ToolsPlugin } from '../config/mcps.js'
@@ -17,7 +17,7 @@ export function connectorsNote(claudeAi: ToolsClaudeAi | undefined): string | nu
   return `claude.ai connectors could not be read: ${claudeAi.detail ?? claudeAi.state}.`
 }
 
-const chip = (color: string, off: boolean) => ({
+const mcpChip = (color: string, off: boolean) => ({
   fontSize: '11.5px',
   fontFamily: 'var(--mono)',
   padding: '2px 8px',
@@ -30,6 +30,21 @@ const chip = (color: string, off: boolean) => ({
   cursor: 'pointer',
   transition: 'background .15s var(--ease), color .15s var(--ease)',
 })
+
+// one MCP as a switch; pending rings it while a live terminal still runs the other choice
+export const McpChip: FunctionComponent<{ mcp: LoadedMcp; off: boolean; title: string; pending?: boolean; onClick: () => void }> = ({ mcp, off, title, pending, onClick }) => (
+  <button
+    type="button"
+    aria-pressed={!off}
+    title={title}
+    onClick={onClick}
+    class="inline-flex items-center"
+    style={{ ...mcpChip(mcp.claudeAi ? '--purple' : '--teal', off), gap: '5px', ...(pending ? { outline: '1.5px solid var(--state-wait)', outlineOffset: '1px' } : {}) }}
+  >
+    {pending && <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--state-wait)' }} />}
+    {mcp.name}
+  </button>
+)
 
 // what a new Claude Code session will have for this account and project, shown before it starts;
 // a click on an MCP starts the session without its tools
@@ -78,7 +93,7 @@ export const ClaudeTools: FunctionComponent<{
   const off = mcps.filter(m => disabled.includes(m.prefix)).length
   const note = connectorsNote(tools.claudeAi)
   const names = mcpDefaults.value
-  const toggle = (prefix: string) => onChange(disabled.includes(prefix) ? disabled.filter(p => p !== prefix) : [...disabled, prefix])
+  const toggle = (prefix: string) => onChange(toggleMcp(disabled, prefix))
   // what is on now becomes the default for every new session
   const saveDefaults = async () => {
     const on = mcps.filter(m => !disabled.includes(m.prefix)).map(m => m.name)
@@ -99,18 +114,7 @@ export const ClaudeTools: FunctionComponent<{
         {mcps.length === 0 && <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>none</span>}
         {mcps.map(m => {
           const isOff = disabled.includes(m.prefix)
-          return (
-            <button
-              key={m.prefix}
-              type="button"
-              aria-pressed={!isOff}
-              title={`${m.title} · ${isOff ? 'click to load it' : 'click to start without it'}`}
-              onClick={() => toggle(m.prefix)}
-              style={chip(m.claudeAi ? '--purple' : '--teal', isOff)}
-            >
-              {m.name}
-            </button>
-          )
+          return <McpChip key={m.prefix} mcp={m} off={isOff} title={`${m.title} · ${isOff ? 'click to load it' : 'click to start without it'}`} onClick={() => toggle(m.prefix)} />
         })}
       </div>
       {mcps.length > 0 && (
