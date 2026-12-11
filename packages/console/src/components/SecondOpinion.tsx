@@ -6,7 +6,7 @@ import { getHarnessStyle } from '../config/types.js'
 import { pickModel, reviewerHarnesses } from '../config/models.js'
 import { errorText, readJson } from '../config/api.js'
 import { harnesses } from '../hooks/useHarnesses.js'
-import { startDefaults } from '../hooks/useModels.js'
+import { agentConfig } from '../hooks/useModels.js'
 import { requestSession } from '../state/moduleNav.js'
 
 // a review of the task's pull request by another harness, whose blind spots differ from the author's
@@ -16,7 +16,7 @@ export const SecondOpinion: FunctionComponent<{ session: CWSession; pr: PullRequ
   const response = harnesses.value
   const doctor = response?.available ? response.doctor : null
   const author = session.harness ?? 'claude'
-  const options = reviewerHarnesses(doctor, session.account, author, startDefaults.value)
+  const options = reviewerHarnesses(doctor, session.account, author, agentConfig.value)
   const harness = options.includes(picked) ? picked : options[0] ?? ''
   const found = pr?.status === 'found' ? pr : null
 
@@ -24,7 +24,7 @@ export const SecondOpinion: FunctionComponent<{ session: CWSession; pr: PullRequ
     if (!found || !harness) return
     setStarting(true)
     try {
-      const model = pickModel('review', harness, startDefaults.value)
+      const model = pickModel('review', harness, agentConfig.value)
       const res = await fetch('/api/cw/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

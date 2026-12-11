@@ -6,17 +6,17 @@ vi.mock('../hooks/useInfra.js', () => ({ announceSessionEnv: vi.fn() }))
 
 const { quickStart } = await import('./quickStart.js')
 const { harnesses } = await import('../hooks/useHarnesses.js')
-const { startDefaults } = await import('../hooks/useModels.js')
+const { agentConfig } = await import('../hooks/useModels.js')
 
 const projects = { app: { path: '/p/app', account: 'acme' } }
 const fetchMock = vi.fn()
 
 beforeEach(() => {
   harnesses.value = null
-  startDefaults.value = {}
+  agentConfig.value = { profiles: [], defaults: {} }
   fetchMock.mockReset()
-  fetchMock.mockImplementation(async (url: string) => url === '/api/cw/start-defaults'
-    ? { json: async () => ({ defaults: startDefaults.value }) }
+  fetchMock.mockImplementation(async (url: string) => url === '/api/cw/agents'
+    ? { ok: true, json: async () => agentConfig.value }
     : { json: async () => ({ ok: true, session: { project: 'app', sessionDir: 'task-MOB-1' } }) })
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -36,7 +36,7 @@ describe('quickStart', () => {
   })
 
   it('sends the type default model, and the pick over it', async () => {
-    startDefaults.value = { task: { model: 'opus' } }
+    agentConfig.value = { profiles: [{ id: 'opus', name: 'Opus', harness: 'claude', model: 'opus' }], defaults: { task: 'opus' } }
     await quickStart({ type: 'dev', project: 'app', account: 'acme', value: 'MOB-1', projects })
     await quickStart({ type: 'dev', project: 'app', account: 'acme', value: 'MOB-2', projects, model: 'claude-sonnet-5-5' })
     await quickStart({ type: 'dev', project: 'app', account: 'acme', value: 'MOB-3', projects, model: '' })

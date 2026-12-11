@@ -1,5 +1,5 @@
 import { MAX_DEFAULT_MCPS, checkMcpDefaults, readMcpDefaults, writeMcpDefaults } from './mcp-defaults.js'
-import { checkStartDefaults, readStartDefaults, writeStartDefaults } from './start-defaults.js'
+import { MAX_PROFILES, checkAgentConfig, readAgentConfig, writeAgentConfig } from './agent-profiles.js'
 import { createModelLister, type ModelListDeps } from './harness-models.js'
 import { Hono, type Context } from 'hono'
 import { CWReader, sessionFolder } from './cw-reader.js'
@@ -64,7 +64,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; startDefaultsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -373,16 +373,15 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     return c.json({ names })
   })
 
-  // the harness and model each session type starts on unless picked otherwise
-  app.get('/start-defaults', (c) => c.json({ defaults: options.startDefaultsFile ? readStartDefaults(options.startDefaultsFile) : {} }))
+  // named harness and model profiles, and the one each session type starts on
+  app.get('/agents', (c) => c.json(options.agentsFile ? readAgentConfig(options.agentsFile) : { profiles: [], defaults: {} }))
 
-  app.put('/start-defaults', async (c) => {
-    if (!options.startDefaultsFile) return c.json({ error: 'Start defaults are not kept here' }, 404)
-    const body = await c.req.json<{ defaults?: unknown }>().catch(() => ({} as { defaults?: unknown }))
-    const defaults = checkStartDefaults(body.defaults)
-    if (!defaults) return c.json({ error: 'defaults takes { task|review|loop|general: { harness?, model? } }; a loop runs on Claude Code' }, 400)
-    writeStartDefaults(options.startDefaultsFile, defaults)
-    return c.json({ defaults })
+  app.put('/agents', async (c) => {
+    if (!options.agentsFile) return c.json({ error: 'Agent profiles are not kept here' }, 404)
+    const config = checkAgentConfig(await c.req.json().catch(() => null))
+    if (!config) return c.json({ error: `Up to ${MAX_PROFILES} profiles with a unique id, a name, a harness and an optional model; and defaults that name a profile` }, 400)
+    writeAgentConfig(options.agentsFile, config)
+    return c.json(config)
   })
 
   app.get('/editors', (c) => c.json({

@@ -2,7 +2,7 @@ import { showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
 import { findCell, type QuickType } from './types.js'
 import { modelApplies, pickHarness, pickModel } from './models.js'
-import { loadStartDefaults, startDefaults } from '../hooks/useModels.js'
+import { loadAgents, agentConfig } from '../hooks/useModels.js'
 import { harnesses, missingTicketToken } from '../hooks/useHarnesses.js'
 import { harnessUnavailableReason } from '../components/HarnessPicker.js'
 import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
@@ -16,16 +16,16 @@ export type QuickStartOutcome = { kind: 'started'; session?: CWSession } | { kin
 // the harness a quick start runs on: the pick, else the type's saved default, the project's or the account's; Claude Code for a loop
 export function quickHarness(q: Pick<QuickStart, 'type' | 'project' | 'account' | 'projects' | 'harness'>): string {
   const doctor = harnesses.value?.available ? harnesses.value.doctor : null
-  return pickHarness(q.type, q.project || undefined, q.account, q.projects, doctor, startDefaults.value, q.harness)
+  return pickHarness(q.type, q.project || undefined, q.account, q.projects, doctor, agentConfig.value, q.harness)
 }
 
 // the model it runs: the pick (empty for the account's), else the type's saved default on that harness
 export const quickModel = (q: Pick<QuickStart, 'type' | 'model'>, harness: string): string =>
-  q.model ?? pickModel(q.type, harness, startDefaults.value)
+  q.model ?? pickModel(q.type, harness, agentConfig.value)
 
 // the start card's start, shared with module views; anything that needs a choice or a warning goes through New task
 export async function quickStart(q: QuickStart): Promise<QuickStartOutcome> {
-  await loadStartDefaults()
+  await loadAgents()
   const response = harnesses.value
   const doctor = response?.available ? response.doctor : null
   const isGeneral = q.type === 'general'

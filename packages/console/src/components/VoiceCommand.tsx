@@ -5,7 +5,7 @@ import { ActionButton, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
 import { findCell, getHarnessStyle, getTypeStyle, projectOf, quickLabel, sessionLabel, sessionTypeOf, soft } from '../config/types.js'
 import { modelApplies, pickHarness, pickModel } from '../config/models.js'
-import { startDefaults } from '../hooks/useModels.js'
+import { agentConfig } from '../hooks/useModels.js'
 import { isTypingTarget } from '../config/lane.js'
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { findExisting, misheard, missingFor, parseVoiceCommand, ticketPrefixesOf, withClipboard, type VoiceCommand as Command } from '../config/voiceCommand.js'
@@ -43,8 +43,8 @@ function planFor(c: Command, projects: ProjectMap, accounts: string[]): Plan {
   const account = c.type === 'general'
     ? said || (project ? projects[project].account : '') || startAccount.value || accounts[0] || ''
     : said || (project ? projects[project].account : '')
-  const harness = c.harness ?? pickHarness(c.type, project, account, projects, doctor, startDefaults.value)
-  const model = modelApplies(c.type, harness) ? c.model ?? (pickModel(c.type, harness, startDefaults.value) || undefined) : undefined
+  const harness = c.harness ?? pickHarness(c.type, project, account, projects, doctor, agentConfig.value)
+  const model = modelApplies(c.type, harness) ? c.model ?? (pickModel(c.type, harness, agentConfig.value) || undefined) : undefined
   const problems: string[] = missingFor(c).map(m => m === 'project' ? 'Which project? Say “en <project>”.'
     : m === 'task' ? 'What should it work on? Say a ticket, a PR or “para <what>”.'
     : 'A loop needs its prompt and interval: open it in New task.')

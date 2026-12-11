@@ -4,7 +4,7 @@ import { Shell, sidebarOpen, toggleTheme } from './shell.js'
 import { NAV, Sidebar, type View } from './components/Sidebar.js'
 import { CommandPalette, type PaletteItem } from './components/CommandPalette.js'
 import { loadHarnesses } from './hooks/useHarnesses.js'
-import { loadStartDefaults } from './hooks/useModels.js'
+import { loadAgents } from './hooks/useModels.js'
 import { loadEditors } from './hooks/useEditors.js'
 import { loadSkills } from './hooks/useSkills.js'
 import { TaskList } from './pages/TaskList.js'
@@ -12,6 +12,7 @@ import { TaskDetail } from './pages/TaskDetail.js'
 import { NewTask } from './pages/NewTask.js'
 import { Skills } from './pages/Skills.js'
 import { Qa } from './pages/Qa.js'
+import { Agents } from './pages/Agents.js'
 import { Prototypes } from './pages/Prototypes.js'
 import { Memory } from './pages/Memory.js'
 import { Infra } from './pages/Infra.js'
@@ -58,7 +59,7 @@ function App() {
 
   useEffect(() => {
     void loadHarnesses()
-    void loadStartDefaults()
+    void loadAgents()
     void loadEditors()
     fetch('/api/liveframe/frames').then(r => r.json() as Promise<unknown[]>).then(l => setFrameCount(l.length)).catch(() => {})
   }, [])
@@ -482,6 +483,8 @@ function App() {
     <ModuleView key={view} moduleId={view.slice('module:'.length)} cwProject={filters.filterProject} onBack={handleGoToList} />
   ) : view === 'qa' ? (
     <Qa projects={projects} preferred={filters.filterProject ?? undefined} />
+  ) : view === 'agents' ? (
+    <Agents accounts={filters.accountNames} />
   ) : view === 'memory' ? (
     <Memory project={filters.filterProject} onProject={filters.setFilterProject} />
   ) : view === 'infra' ? (

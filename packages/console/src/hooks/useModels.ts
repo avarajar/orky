@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
-import type { ModelList, StartChoice, StartDefaults, StartType } from '@forge-dev/core'
+import type { AgentConfig, ModelList } from '@forge-dev/core'
 import { requestJson } from '../config/api.js'
 
 // each account and harness's model list, read once per page load unless refreshed
@@ -31,21 +31,18 @@ export function useModels(account: string, harness: string): ModelList | null {
   return modelLists.value[keyOf(account, harness)] ?? null
 }
 
-// the harness and model each session type starts on unless picked otherwise
-export const startDefaults = signal<StartDefaults>({})
-let defaultsLoaded: Promise<void> | null = null
+// named harness and model profiles, and the one each session type starts on
+export const agentConfig = signal<AgentConfig>({ profiles: [], defaults: {} })
+let agentsLoaded: Promise<void> | null = null
 
-export function loadStartDefaults(): Promise<void> {
-  defaultsLoaded ??= requestJson<{ defaults: StartDefaults }>('GET', '/api/cw/start-defaults')
-    .then((body) => { startDefaults.value = body.defaults })
-    .catch(() => { defaultsLoaded = null })
-  return defaultsLoaded
+export function loadAgents(): Promise<void> {
+  agentsLoaded ??= requestJson<AgentConfig>('GET', '/api/cw/agents')
+    .then((config) => { agentConfig.value = config })
+    .catch(() => { agentsLoaded = null })
+  return agentsLoaded
 }
 
 // throws with the server's reason when it refuses
-export async function saveStartDefault(type: StartType, choice: StartChoice | null): Promise<void> {
-  const next: StartDefaults = { ...startDefaults.value }
-  if (choice && (choice.harness || choice.model)) next[type] = choice
-  else delete next[type]
-  startDefaults.value = (await requestJson<{ defaults: StartDefaults }>('PUT', '/api/cw/start-defaults', { defaults: next })).defaults
+export async function saveAgents(config: AgentConfig): Promise<void> {
+  agentConfig.value = await requestJson<AgentConfig>('PUT', '/api/cw/agents', config)
 }

@@ -10,6 +10,9 @@ export const startAccount = signal('')
 // the start card's harness and model pick for the next start; empty means the default
 export const startHarness = signal('')
 export const startModel = signal<{ harness: string; id: string } | null>(null)
+// the profile picked on the start card, CUSTOM_AGENT for a harness and model picked by hand, empty for the default
+export const CUSTOM_AGENT = '__custom'
+export const startProfile = signal('')
 
 export const setStartInput = (value: string) => {
   startInput.value = value

@@ -1316,22 +1316,23 @@ describe('GET /api/cw/models', () => {
   })
 })
 
-describe('start defaults routes', () => {
-  const dir = join(tmpdir(), `forge-start-defaults-${process.pid}`)
-  const file = join(dir, 'start-defaults.json')
+describe('agent profile routes', () => {
+  const dir = join(tmpdir(), `forge-agents-${process.pid}`)
+  const file = join(dir, 'agent-profiles.json')
   const app = new Hono()
-  app.route('/api/cw', cwRoutes(new CWReader(join(dir, 'cw')), { startDefaultsFile: file }))
-  const put = (body: unknown) => app.request('/api/cw/start-defaults', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  app.route('/api/cw', cwRoutes(new CWReader(join(dir, 'cw')), { agentsFile: file }))
+  const put = (body: unknown) => app.request('/api/cw/agents', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const reviewer = { id: 'codex-reviewer', name: 'Codex reviewer', harness: 'codex' }
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-  it('answers no defaults, then the saved ones', async () => {
-    expect(await (await app.request('/api/cw/start-defaults')).json()).toEqual({ defaults: {} })
-    expect((await put({ defaults: { review: { harness: 'codex' } } })).status).toBe(200)
-    expect(await (await app.request('/api/cw/start-defaults')).json()).toEqual({ defaults: { review: { harness: 'codex' } } })
+  it('answers no profiles, then the saved ones', async () => {
+    expect(await (await app.request('/api/cw/agents')).json()).toEqual({ profiles: [], defaults: {} })
+    expect((await put({ profiles: [reviewer], defaults: { review: 'codex-reviewer' } })).status).toBe(200)
+    expect(await (await app.request('/api/cw/agents')).json()).toEqual({ profiles: [reviewer], defaults: { review: 'codex-reviewer' } })
   })
 
-  it('refuses a loop off Claude Code and unknown types', async () => {
-    expect((await put({ defaults: { loop: { harness: 'codex' } } })).status).toBe(400)
-    expect((await put({ defaults: { deploy: {} } })).status).toBe(400)
+  it('drops a default it cannot keep and refuses a broken profile', async () => {
+    expect(await (await put({ profiles: [reviewer], defaults: { loop: 'codex-reviewer', task: 'ghost' } })).json()).toEqual({ profiles: [reviewer], defaults: {} })
+    expect((await put({ profiles: [{ ...reviewer, id: 'Bad Id' }] })).status).toBe(400)
   })
 })

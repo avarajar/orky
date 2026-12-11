@@ -2,10 +2,11 @@ import { type FunctionComponent } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, Drawer, Tabs, ToggleSwitch, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { findCell, getHarnessStyle, quickLabel, soft } from '../config/types.js'
-import { modelApplies, pickHarness, pickModel, startTypeOf } from '../config/models.js'
-import { saveStartDefault, startDefaults } from '../hooks/useModels.js'
+import { findCell, getHarnessStyle, soft } from '../config/types.js'
+import { modelApplies, pickHarness, pickModel, profileSummary, readyProfiles } from '../config/models.js'
+import { agentConfig } from '../hooks/useModels.js'
 import { ModelPicker } from '../components/ModelPicker.js'
+import { Dot } from '../components/Dot.js'
 import { effectiveType, inferTask, slugOf } from '../config/inference.js'
 import { startInput, setStartInput, startAccount, startProject, typeOverride } from '../state/startTask.js'
 import { harnesses, loadHarnesses, missingTicketToken, supportsIn, ticketSourceOf } from '../hooks/useHarnesses.js'
@@ -19,7 +20,6 @@ import { useAutoFocus } from '../hooks/useAutoFocus.js'
 import { FIELD_MIC_PAD, FieldVoice, VoiceTextarea } from '../components/VoiceButton.js'
 import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { appendText } from '../config/voice.js'
-import { errorText } from '../config/api.js'
 
 interface NewTaskProps {
   projects: ProjectMap
@@ -119,13 +119,19 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
     }
   }
 
-  const defaults = startDefaults.value
-  const defaultHarness = pickHarness(type, project || undefined, selectedAccount, projects, doctor, defaults)
+  const config = agentConfig.value
+  const defaultHarness = pickHarness(type, project || undefined, selectedAccount, projects, doctor, config)
+
+  // the harness and the model change together, so a pick never resets the other
+  const choose = (h: string, m = pickModel(type, h, config)) => {
+    setHarness(h)
+    setModel(m)
+  }
 
   useEffect(() => {
     if (!doctor || !selectedAccount) return
-    setHarness(defaultHarness)
-  }, [response?.available, selectedAccount, project, type, defaults])
+    choose(defaultHarness)
+  }, [response?.available, selectedAccount, project, type, config])
 
   const cell = doctor ? findCell(doctor, selectedAccount, harness) : undefined
   const canSkipPermissions = !doctor || supportsIn(response, harness, 'skip_permissions')
@@ -135,24 +141,9 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
 
   useEffect(() => {
     if (!canSkipPermissions) setSkipPermissions(false)
-    setModel(pickModel(type, harness, defaults))
-  }, [harness, type, defaults])
+  }, [harness])
 
-  const startType = startTypeOf(type)
-  const typeWord = quickLabel(type).toLowerCase()
-  const saved = defaults[startType]
-  const choice = { harness: isLoop ? undefined : harness, model: model || undefined }
-  const isSavedDefault = Boolean(saved) && saved?.harness === choice.harness && saved?.model === choice.model
-  // offered once there is something to remember or forget
-  const offerDefault = Boolean(saved) || Boolean(model) || harness !== pickHarness(type, project || undefined, selectedAccount, projects, doctor, {})
-  const saveDefault = async () => {
-    try {
-      await saveStartDefault(startType, isSavedDefault ? null : choice)
-      showToast(isSavedDefault ? 'Default forgotten' : `Default saved for every ${typeWord}`, 'success')
-    } catch (err) {
-      showToast(errorText(err), 'error')
-    }
-  }
+  const profiles = readyProfiles(type, selectedAccount, doctor, config)
 
   const ticketSource = ticketSourceOf(task)
   const missingToken = missingTicketToken(response, harness, task)
@@ -283,6 +274,29 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         </Field>
       )}
 
+      {profiles.length > 0 && (
+        <Field plain label="Agent">
+          <div class="flex flex-wrap" style={{ gap: '6px' }} role="group" aria-label="Agent profiles">
+            {profiles.map((p) => {
+              const on = harness === p.harness && model === (p.model ?? '')
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={on}
+                  title={profileSummary(p)}
+                  class="cursor-pointer"
+                  style={{ padding: '5px 10px', borderRadius: '999px', fontSize: '12.5px', border: `1px solid ${on ? 'var(--ink)' : 'var(--hair)'}`, background: on ? 'var(--elev)' : 'var(--card)', color: 'var(--ink)' }}
+                  onClick={() => choose(p.harness, p.model ?? '')}
+                >
+                  <span class="inline-flex items-center" style={{ gap: '6px' }}><Dot size={7} color={getHarnessStyle(p.harness).color} />{p.name}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Field>
+      )}
+
       {doctor && (
         <HarnessPicker
           doctor={doctor}
@@ -290,7 +304,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
           value={harness}
           defaultHarness={defaultHarness}
           isLoop={isLoop}
-          onChange={setHarness}
+          onChange={(h) => choose(h)}
           onOpenAccounts={onOpenAccounts}
         />
       )}
@@ -312,19 +326,6 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
             </div>
           )}
         </div>
-      )}
-
-      {doctor && selectedAccount && offerDefault && (
-        <button
-          type="button"
-          class="self-start cursor-pointer"
-          style={{ padding: 0, border: 0, background: 'transparent', fontSize: '12px', color: 'var(--ink-2)', textDecoration: 'underline', textDecorationColor: 'var(--hair-2)', textUnderlineOffset: '2px' }}
-          onClick={() => void saveDefault()}
-        >
-          {isSavedDefault
-            ? `Default for every ${typeWord} · forget it`
-            : `Use ${isLoop ? '' : `${harnessName} · `}${model || 'default model'} for every ${typeWord}`}
-        </button>
       )}
 
       {canSkipPermissions && (
