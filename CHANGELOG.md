@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.64 (2026-12-11)
+
 ### Added
 
 - Model picker: New task and the start card list the models each account really has on its harness, read from the harness itself (Claude's models API with the account's sign-in, Codex's app server, `opencode models`), so new models show up without an Orky update. Default stays the default; any other name can still be typed. Pi has no list yet, so it takes a typed name.
