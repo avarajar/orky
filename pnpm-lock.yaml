@@ -89,6 +89,30 @@ importers:
         specifier: ^4.0.0
         version: 4.1.6(@types/node@22.19.19)(vite@6.4.2(@types/node@22.19.19)(jiti@2.7.0))
 
+  modules/mod-next-release:
+    devDependencies:
+      '@forge-dev/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@forge-dev/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.19
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
+      preact:
+        specifier: ^10.25.0
+        version: 10.29.1
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.6(@types/node@22.19.19)(vite@6.4.2(@types/node@22.19.19)(jiti@2.7.0))
+
   modules/mod-planning:
     devDependencies:
       '@forge-dev/sdk':
