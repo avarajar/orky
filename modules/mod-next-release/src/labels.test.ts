@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { countdown, isWaiting, sortByState, summary, toneOf } from './labels'
+import { byLane, countdown, isWaiting, sortByState, toneOf } from './labels'
 import type { Issue } from './reader'
 
 const issue = (id: string, statusType: string): Issue => ({ id, title: id, status: statusType, statusType })
@@ -10,10 +10,9 @@ describe('labels', () => {
     expect(sorted.map(i => i.id)).toEqual(['B', 'D', 'C', 'A', 'E'])
   })
 
-  it('sums up what is done and going', () => {
-    expect(summary([issue('A', 'completed'), issue('B', 'started'), issue('C', 'unstarted')])).toBe('3 issues yours · 1 done · 1 in progress')
-    expect(summary([])).toBe('Nothing assigned to you')
-    expect(summary([{ ...issue('A', 'started'), status: 'Ready for QA' }, issue('B', 'started')])).toBe('2 issues yours · 0 done · 1 in progress · 1 in review or QA')
+  it('splits issues by who they wait on', () => {
+    const lanes = byLane([issue('A', 'completed'), { ...issue('B', 'started'), status: 'Ready for QA' }, issue('C', 'started'), issue('D', 'backlog')])
+    expect(Object.fromEntries(Object.entries(lanes).map(([k, l]) => [k, l.map(i => i.id)]))).toEqual({ yours: ['C', 'D'], waiting: ['B'], done: ['A'] })
   })
 
   it('tells a started issue waiting on QA or review from one in progress', () => {

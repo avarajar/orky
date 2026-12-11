@@ -24,7 +24,7 @@ packages/
   core/       → Hono server, CW reader, PTY manager, harness logins, skills, Liveframe launcher, DB, action runner
   console/    → Preact dashboard
   ui/         → Shared UI components (Terminal, StatusCard, ActionButton, Toast, Modal, Drawer...)
-  sdk/        → Module SDK v1 1.1.0 (types, define* helpers, errors, forge-module.schema.json); `pnpm --filter @forge-dev/sdk reference` writes docs/sdk-reference.md
+  sdk/        → Module SDK v1 1.2.0 (types, define* helpers, errors, forge-module.schema.json); `pnpm --filter @forge-dev/sdk reference` writes docs/sdk-reference.md
   cli/        → CLI commands (orky init/console/doctor/module install|remove|list|dev|create/project/run); `templates/module` is the scaffold
   platform/   → Entry point and the published package (`orky-cw` on npm with bins `orky` and `orky-cw`, set by `release.yml`; still published as `forge-cw` with its one bin `forge`, since npx needs a single bin or one named like the package), carries CW
   desktop/    → macOS app (personal use, self-signed with `signing-cert`, ad hoc without it): Electron shell, server in the main process, login-shell PATH, menu bar session count; `pnpm --filter @forge-dev/desktop app:install`
@@ -38,7 +38,7 @@ modules/
   mod-today/      — Daily Linear, Slack and GitHub digest per Claude account, banner on the task list
   mod-rady/       — Rady: every project's sessions on one board (waiting on you, half done, in QA, ready to close) from sessions, live states, review state and PRs that name the ticket; decisions (snooze, pause, discard) and "Where did it leave off?" answers in module storage; bundled, banner off by default
   mod-monoku-os/  — Monoku OS pending work (tickets, requests) and followed tickets in progress, read through the claude.ai connector, banner and page; not bundled, load with `orky module dev`
-  mod-next-release/ — Next release: one CW project's next two releases (Linear releases plus a Notion release tracker's headers, ✅ marks shipped, a target before the previous one moves a year on) and your Linear issues in each with their status, Start opens a CW work session; read by a headless agent under the project's account; not bundled, load with `orky module dev`
+  mod-next-release/ — Next release: one CW project's next two releases (Linear releases plus a Notion release tracker's headers, ✅ marks shipped, a target before the previous one moves a year on) and your Linear issues in each by who they wait on (you, others, done) with their status and links to Linear and the Notion tracker; an issue with a CW session (`task-<ID>`, or an older `task-<id>-<title>`) offers Resume or Reopen through `forge.openSession`, one without starts through `forge.startTask` like the start card; read by a headless agent under the project's account; not bundled, load with `orky module dev`
   mod-release/    — Deploy, flags, rollback, changelog
   mod-monitor/    — Health, errors, uptime, costs
 tests/integration/ — Cross-package tests (not wired, see Development)
@@ -140,7 +140,7 @@ App (app.tsx) → Shell (shell.tsx: theme, overlay sidebar signal)
 - `packages/console/src/components/Key.tsx` — Keycap hint; `hooks/useNow.ts` is the shared clock for live wait counters
 - `packages/console/src/config/lane.ts` — Lane logic (who needs you, order, counters, row verbs), tested with Vitest
 - `packages/ui/src/StateGlyph.tsx` — State glyph (working, waiting, permission, error, idle, exit); the console's `Dot` wraps it, `components/StateSticker.tsx` puts it in a tilted state tag
-- `packages/console/src/components/StartCard.tsx` — Start card, type inference line (`config/inference.ts`)
+- `packages/console/src/components/StartCard.tsx` — Start card, type inference line (`config/inference.ts`); its start is `quickStart` in `config/quickStart.ts` (harness, ticket token and login checks that send it to New task, default MCPs, `/api/cw/start`, toasts), shared with module views' `forge.startTask` through `startRequest` in `state/moduleNav.ts`
 - `packages/console/src/components/CommandPalette.tsx` — ⌘K palette
 - `packages/console/src/hooks/useTerminalMetrics.ts` — Status line parsing for context, tokens and cost
 - `packages/console/src/components/HarnessPicker.tsx` — Harness selector and unavailable reasons

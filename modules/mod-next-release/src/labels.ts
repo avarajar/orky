@@ -17,24 +17,29 @@ const rank = (type: string) => (ORDER.includes(type) ? ORDER.indexOf(type) : ORD
 
 export const sortByState = (issues: Issue[]) => [...issues].sort((a, b) => rank(a.statusType) - rank(b.statusType))
 
-export function summary(issues: Issue[]): string {
-  if (!issues.length) return 'Nothing assigned to you'
-  const started = issues.filter(i => i.statusType === 'started')
-  const waiting = started.filter(isWaiting).length
-  const parts = [`${issues.length} ${issues.length === 1 ? 'issue' : 'issues'} yours`, `${issues.filter(isClosed).length} done`]
-  if (started.length > waiting) parts.push(`${started.length - waiting} in progress`)
-  if (waiting) parts.push(`${waiting} in review or QA`)
-  return parts.join(' · ')
+export type Lane = 'yours' | 'waiting' | 'done'
+
+// who an issue waits on: you, someone reviewing or testing it, or nobody
+export const laneOf = (i: Status): Lane => (isClosed(i) ? 'done' : isWaiting(i) ? 'waiting' : 'yours')
+
+export function byLane(issues: Issue[]): Record<Lane, Issue[]> {
+  const lanes: Record<Lane, Issue[]> = { yours: [], waiting: [], done: [] }
+  for (const i of sortByState(issues)) lanes[laneOf(i)].push(i)
+  return lanes
 }
 
 const DAY = 86_400_000
 
-// days until a target, for a target still ahead
-export function countdown(target: Date, now = new Date()): string | null {
+// whole days until a target, null once it has passed
+export function daysUntil(target: Date, now = new Date()): number | null {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const days = Math.round((target.getTime() - today.getTime()) / DAY)
-  if (days < 0) return null
-  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
+  return days < 0 ? null : days
+}
+
+export function countdown(target: Date, now = new Date()): string | null {
+  const days = daysUntil(target, now)
+  return days === null ? null : days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
 }
 
 export function ago(iso: string, now = Date.now()): string {

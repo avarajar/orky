@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import type { AgentRunInput, ForgeContext, ModuleSettings } from '@forge-dev/sdk'
+import type { AgentRunInput, ForgeContext, ModuleSettings, SessionInfo } from '@forge-dev/sdk'
 import server from './server'
 import { NOTION_SEARCH, timing, type Reading } from './reader'
 
@@ -18,8 +18,7 @@ function stub(settings: ModuleSettings = {}, answers: unknown[] = [RELEASES, ISS
   const store = new Map<string, unknown>()
   const queue = [...answers]
   const run = vi.fn(async (_i: AgentRunInput) => ({ text: `Here it is:\n${JSON.stringify(queue.shift() ?? { problem: 'nothing left' })}` }))
-  const start = vi.fn(async (i: { project?: string }) => ({ project: i.project ?? 'p', sessionDir: 'work-1' }))
-  const sessions: Array<{ project: string; sessionDir: string }> = []
+  const sessions: SessionInfo[] = []
   const ctx = {
     module: { id: 'next-release', version: '0.1.0' },
     settings: { project: 'app', account: '', tracker: 'https://notion.so/tracker', model: 'haiku', ...settings },
@@ -30,12 +29,11 @@ function stub(settings: ModuleSettings = {}, answers: unknown[] = [RELEASES, ISS
       list: async (p = '') => [...store.keys()].filter(k => k.startsWith(p)),
     },
     agent: { run },
-    cw: { start },
     sessions: { list: async () => sessions },
     projects: { list: async () => [{ name: 'app', path: '/p/app', account: 'acme' }, { name: 'bare', path: '/p/bare' }], dir: async () => null },
     log: { info: () => {}, warn: () => {}, error: () => {} },
   } as unknown as ForgeContext
-  return { ctx, store, run, start, sessions }
+  return { ctx, store, run, sessions }
 }
 
 const call = (id: string, ctx: ForgeContext, input: unknown = {}) => (server.actions!.find(a => a.id === id)!.run as (i: unknown, c: ForgeContext) => Promise<unknown>)(input, ctx)
@@ -97,16 +95,12 @@ describe('next-release server', () => {
     expect(state.reading).toBeNull()
   })
 
-  it('starts a work session for an issue once, and reopens it while listed', async () => {
-    const s = stub()
+  it('gives each issue its CW session and the tracker link', async () => {
+    const s = stub({ tracker: '32ee7381-7d5e-8064-83ff-e24294627ae7' })
     await call('refresh', s.ctx)
-    const first = await call('start', s.ctx, { id: 'MOB-1' })
-    expect(first).toEqual({ session: { project: 'app', sessionDir: 'work-1' }, reused: false })
-    expect(s.start.mock.calls[0][0]).toMatchObject({ type: 'work', project: 'app', task: 'mob-1-serialize-records' })
-    expect((s.start.mock.calls[0][0] as { description: string }).description).toContain('release 1.6.2')
-    s.sessions.push({ project: 'app', sessionDir: 'work-1' })
-    expect(await call('start', s.ctx, { id: 'MOB-1' })).toMatchObject({ reused: true })
-    expect(s.start).toHaveBeenCalledTimes(1)
-    await expect(call('start', s.ctx, { id: 'MOB-9' })).rejects.toThrow('not in the last reading')
+    s.sessions.push({ project: 'app', sessionDir: 'task-MOB-1', type: 'task', status: 'done' }, { project: 'web', sessionDir: 'task-MOB-1', type: 'task', status: 'active' })
+    const state = await server.routes![0].handler({} as never, s.ctx) as { sessions: Record<string, unknown>; trackerUrl: string }
+    expect(state.sessions).toEqual({ 'MOB-1': { sessionDir: 'task-MOB-1', done: true } })
+    expect(state.trackerUrl).toBe('https://www.notion.so/32ee73817d5e806483ffe24294627ae7')
   })
 })

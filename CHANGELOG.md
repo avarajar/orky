@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Next release module: a new page. The release, the days to its target in an LED well and links to its Linear release and the Notion tracker lead it, then your issues grouped by who they wait on (you, others, done). An issue that already has a task in Orky offers Resume (or Reopen when it is done) and opens that same session instead of starting another; one without a task starts exactly as the task list's start card does, or opens New task filled in when it needs a choice. A Notion tracker that could not be read is said so instead of disappearing.
+- Module SDK 1.2: views get `forge.startTask(project, task)`, and `ctx.sessions.list()` gives each session's CW status.
+
 ## 0.1.62 (2026-12-11)
 
 ### Added
