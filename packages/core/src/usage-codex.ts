@@ -26,8 +26,8 @@ export function mapCodexUsage(payload: Json): UsageWindow[] {
   })
 }
 
-// Codex has no usage endpoint; its app server answers the same JSON-RPC call the TUI makes
-export function callCodexAppServer(bin: string, codexHome: string, timeoutMs = TIMEOUT_MS): Promise<Json> {
+// Codex has no usage endpoint; its app server answers the same JSON-RPC calls the TUI makes
+export function callCodexAppServer(bin: string, codexHome: string, timeoutMs = TIMEOUT_MS, method = 'account/rateLimits/read'): Promise<Json> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, ['app-server'], { env: { ...CHILD_ENV, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'ignore'] })
     let buffer = ''
@@ -70,7 +70,7 @@ export function callCodexAppServer(bin: string, codexHome: string, timeoutMs = T
     const send = (message: unknown) => child.stdin.write(`${JSON.stringify(message)}\n`)
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'forge', title: 'Forge', version: '0.1.0' } } })
     send({ jsonrpc: '2.0', method: 'initialized', params: {} })
-    send({ jsonrpc: '2.0', id: READ_ID, method: 'account/rateLimits/read', params: {} })
+    send({ jsonrpc: '2.0', id: READ_ID, method, params: {} })
   })
 }
 

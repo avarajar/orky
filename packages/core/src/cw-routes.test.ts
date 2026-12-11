@@ -1286,3 +1286,52 @@ describe('MCP defaults routes', () => {
     expect((await put({ names: ['a;b'] })).status).toBe(400)
   })
 })
+
+describe('GET /api/cw/models', () => {
+  const DIR = join(import.meta.dirname, '../.test-cw-models')
+  const FIXTURE = join(import.meta.dirname, '__fixtures__/cw-0.3.0/doctor-two-accounts.json')
+  let app: Hono
+
+  beforeAll(() => {
+    mkdirSync(join(DIR, 'bin'), { recursive: true })
+    writeFileSync(join(DIR, 'bin/cw'), `#!/bin/sh\ncat '${FIXTURE}'\n`)
+    chmodSync(join(DIR, 'bin/cw'), 0o755)
+    app = new Hono()
+    app.route('/api/cw', cwRoutes(new CWReader(DIR), {
+      models: { callAppServer: async () => ({ data: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna', isDefault: true }] }) },
+    }))
+  })
+
+  afterAll(() => rmSync(DIR, { recursive: true, force: true }))
+
+  it('lists the models of an account on a harness', async () => {
+    const res = await app.request('/api/cw/models?account=work&harness=codex')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ harness: 'codex', source: 'live', models: [{ id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: true }] })
+  })
+
+  it('refuses a missing or unknown account or harness', async () => {
+    expect((await app.request('/api/cw/models?harness=codex')).status).toBe(400)
+    expect((await app.request('/api/cw/models?account=nobody&harness=codex')).status).toBe(404)
+  })
+})
+
+describe('start defaults routes', () => {
+  const dir = join(tmpdir(), `forge-start-defaults-${process.pid}`)
+  const file = join(dir, 'start-defaults.json')
+  const app = new Hono()
+  app.route('/api/cw', cwRoutes(new CWReader(join(dir, 'cw')), { startDefaultsFile: file }))
+  const put = (body: unknown) => app.request('/api/cw/start-defaults', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('answers no defaults, then the saved ones', async () => {
+    expect(await (await app.request('/api/cw/start-defaults')).json()).toEqual({ defaults: {} })
+    expect((await put({ defaults: { review: { harness: 'codex' } } })).status).toBe(200)
+    expect(await (await app.request('/api/cw/start-defaults')).json()).toEqual({ defaults: { review: { harness: 'codex' } } })
+  })
+
+  it('refuses a loop off Claude Code and unknown types', async () => {
+    expect((await put({ defaults: { loop: { harness: 'codex' } } })).status).toBe(400)
+    expect((await put({ defaults: { deploy: {} } })).status).toBe(400)
+  })
+})

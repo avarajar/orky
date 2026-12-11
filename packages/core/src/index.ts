@@ -21,6 +21,8 @@ export type { CWProject, CWSession, CWConfig, StackDetection } from './cw-types.
 export type { HarnessStatus, ProviderKind, CWDoctor, CWDoctorHarness, CWDoctorAccount, CWDoctorCell, CWDoctorFinding, CWLocalDetail } from './cw-types.js'
 export { HARNESS_CAPABILITIES, supports } from './harness-capabilities.js'
 export type { Capability } from './harness-capabilities.js'
+export type { HarnessModel, ModelList } from './harness-models.js'
+export type { StartDefaults, StartChoice, StartType } from './start-defaults.js'
 export type { SkillScope, SkillEntry, SkillDetail, ExploreResult, PluginEntry, PluginInstall, PluginSkill, MarketplaceEntry, MarketplacePlugin, PluginTarget, FoundPlugin, PluginSearch } from './cw-types.js'
 export type { ChecksSummary, PullRequestInfo, CloseWarning, DiffStat, GitHubLink, TaskReviewState } from './cw-types.js'
 export type { UsageState, UsageSeverity, UsageWindow, AccountUsage } from './cw-types.js'
