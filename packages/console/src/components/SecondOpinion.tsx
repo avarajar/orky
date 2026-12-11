@@ -1,24 +1,29 @@
 import { type FunctionComponent } from 'preact'
 import { useState } from 'preact/hooks'
 import { ActionButton, showToast } from '@forge-dev/ui'
-import type { CWSession, PullRequestInfo } from '@forge-dev/core'
+import type { CWSession, FoundPullRequest } from '@forge-dev/core'
 import { getHarnessStyle } from '../config/types.js'
 import { pickModel, reviewerHarnesses } from '../config/models.js'
 import { errorText, readJson } from '../config/api.js'
 import { harnesses } from '../hooks/useHarnesses.js'
 import { agentConfig } from '../hooks/useModels.js'
 import { requestSession } from '../state/moduleNav.js'
+import { inputValue } from './Field.js'
+import { prShortLabel } from '../config/review.js'
 
 // a review of the task's pull request by another harness, whose blind spots differ from the author's
-export const SecondOpinion: FunctionComponent<{ session: CWSession; pr: PullRequestInfo | null }> = ({ session, pr }) => {
+export const SecondOpinion: FunctionComponent<{ session: CWSession; prs: FoundPullRequest[] }> = ({ session, prs }) => {
   const [starting, setStarting] = useState(false)
   const [picked, setPicked] = useState('')
+  const [pickedPr, setPickedPr] = useState(0)
   const response = harnesses.value
   const doctor = response?.available ? response.doctor : null
   const author = session.harness ?? 'claude'
   const options = reviewerHarnesses(doctor, session.account, author, agentConfig.value)
   const harness = options.includes(picked) ? picked : options[0] ?? ''
-  const found = pr?.status === 'found' ? pr : null
+  // only an open pull request has something left to review
+  const open = prs.filter(p => p.state === 'OPEN')
+  const found = open.find(p => p.number === pickedPr) ?? open[0] ?? null
 
   const start = async () => {
     if (!found || !harness) return
@@ -47,14 +52,20 @@ export const SecondOpinion: FunctionComponent<{ session: CWSession; pr: PullRequ
 
   const hint = !doctor ? null
     : options.length === 0 ? `Connect another harness to ${session.account || 'this account'} on Accounts to get a second opinion.`
+    : prs.length > 0 && !found ? 'Its pull requests are merged or closed: nothing left to review.'
     : !found ? 'Open a pull request first: the review reads its diff.'
     : null
 
   return (
     <div class="flex flex-col" style={{ gap: '6px' }}>
+      {open.length > 1 && found && (
+        <select class="field" aria-label="Pull request to review" style={{ height: '32px', fontSize: '12.5px' }} value={found.number} onChange={(e) => setPickedPr(Number(inputValue(e)))}>
+          {open.map(p => <option key={p.number} value={p.number}>{prShortLabel(p)}</option>)}
+        </select>
+      )}
       <div class="flex items-center" style={{ gap: '6px' }}>
         {options.length > 1 && (
-          <select class="field" aria-label="Reviewer harness" style={{ width: 'auto', height: '32px', fontSize: '12.5px', padding: '0 24px 0 9px' }} value={harness} onChange={(e) => setPicked((e.target as HTMLSelectElement).value)}>
+          <select class="field" aria-label="Reviewer harness" style={{ width: 'auto', height: '32px', fontSize: '12.5px', padding: '0 24px 0 9px' }} value={harness} onChange={(e) => setPicked(inputValue(e))}>
             {options.map(name => <option key={name} value={name}>{getHarnessStyle(name).label}</option>)}
           </select>
         )}

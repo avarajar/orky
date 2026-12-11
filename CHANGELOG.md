@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Every pull request of a task: a branch with pull requests to several bases (dev and uat, or one per release) shows them all on the task page, each with its title, base, state, checks, review and author, and the task row names them. A review session shows its own pull request the same way. Second opinion picks which open pull request to review.
+
 ### Changed
 
 - Next release module: an issue of yours counts in a release when any of three places names it: the Linear release, the release label (`{version} Release Candidate` by default, Release label in the settings) or the release's section of the Notion tracker. Each row marks the three (✓ or ✗; a place that could not be read shows nothing) and says in one line whether they agree: "In all three", "Only in Notion", "Not in the Linear release". The summary counts the issues missing from any of them. The tracker is now read whole, so its dates and ✅ marks come from the page itself.

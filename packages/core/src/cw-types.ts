@@ -249,6 +249,8 @@ export type PullRequestInfo =
   | {
       status: 'found'
       number: number
+      title: string
+      author: string | null
       url: string
       state: 'OPEN' | 'MERGED' | 'CLOSED'
       isDraft: boolean
@@ -259,6 +261,8 @@ export type PullRequestInfo =
     }
   | { status: 'none' }
   | { status: 'unavailable'; reason: string }
+
+export type FoundPullRequest = Extract<PullRequestInfo, { status: 'found' }>
 
 export type CloseWarning = 'uncommitted' | 'unpushed' | 'pr-open' | 'state-unknown'
 
@@ -279,6 +283,8 @@ export interface TaskReviewState {
   unpushed: number | null
   diff: DiffStat | null
   pr: PullRequestInfo
+  // every pull request of the branch, the main one included; a review's own pull request
+  prs: FoundPullRequest[]
   github: GitHubLink
   closeWarnings: CloseWarning[]
 }
