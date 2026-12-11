@@ -70,7 +70,7 @@ describe('checkManifest', () => {
 
 describe('checkSdk', () => {
   it('names the range and the version when incompatible', () => {
-    expect(checkSdk('^2.0.0')).toBe('needs SDK ^2.0.0, Orky has 1.1.0')
+    expect(checkSdk('^2.0.0')).toBe('needs SDK ^2.0.0, Orky has 1.2.0')
   })
 
   it('accepts a compatible range', () => {

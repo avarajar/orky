@@ -32,11 +32,12 @@ import { docTitle, isTypingTarget, stateCounts } from './config/lane.js'
 import { activeSessionKey, sessionStates, watchSessionStates } from './hooks/useSessionStates.js'
 import { notify } from './state/notifications.js'
 import { buildProposeDescription, proposeTaskName } from './config/plugins.js'
-import { startAccount, startProject, typeOverride } from './state/startTask.js'
+import { setStartInput, startAccount, startProject, typeOverride } from './state/startTask.js'
 import { useTabManager } from './hooks/useTabManager.js'
 import { useTaskFilters } from './hooks/useTaskFilters.js'
 import { loadReviewState, refreshReviewStates } from './hooks/useTaskReview.js'
-import { pageRequest, sessionRequest } from './state/moduleNav.js'
+import { pageRequest, sessionRequest, startRequest } from './state/moduleNav.js'
+import { quickStart } from './config/quickStart.js'
 import './styles/theme.css'
 import 'virtual:uno.css'
 
@@ -316,8 +317,13 @@ function App() {
   }, [detailShown, tabs.openTabs, tabs.activeTabIndex])
 
   // the listener outlives renders, so it reads the latest sessions through a ref
-  const sessionsRef = useRef({ openTabs: tabs.openTabs, spaces, openSession })
-  sessionsRef.current = { openTabs: tabs.openTabs, spaces, openSession }
+  // a started session opens in a tab and the list refreshes, from the start card, New task or a module view
+  const handleStarted = (session?: CWSession) => {
+    if (session) openSession(session)
+    refreshAfterAction()
+  }
+  const sessionsRef = useRef({ openTabs: tabs.openTabs, spaces, openSession, projects, handleNewTask, handleStarted })
+  sessionsRef.current = { openTabs: tabs.openTabs, spaces, openSession, projects, handleNewTask, handleStarted }
   const refreshAfterActionRef = useRef(refreshAfterAction)
   refreshAfterActionRef.current = refreshAfterAction
   useEffect(() => watchSessionStates((key, entry) => {
@@ -353,6 +359,22 @@ function App() {
           refreshAfterActionRef.current()
         })
         .catch(() => showToast('That session is not in the list (yet)', 'error'))
+    })
+  }, [])
+  // a module view's startTask goes the start card's way: started, or New task filled in when it needs a choice
+  useEffect(() => {
+    let first = true
+    return startRequest.subscribe((req) => {
+      if (first) { first = false; return }
+      if (!req) return
+      const all = sessionsRef.current.projects
+      void quickStart({ type: 'dev', project: req.project, account: all[req.project]?.account ?? '', value: req.task, projects: all }).then((outcome) => {
+        if (outcome.kind === 'started') sessionsRef.current.handleStarted(outcome.session)
+        if (outcome.kind !== 'drawer') return
+        setStartInput(req.task)
+        startProject.value = req.project
+        sessionsRef.current.handleNewTask('dev')
+      })
     })
   }, [])
   useEffect(() => {
@@ -452,7 +474,7 @@ function App() {
       onMarkDone={requestClose}
       onNewTask={() => handleNewTask()}
       onRefresh={() => fetchData()}
-      onStarted={(session) => { if (session) openSession(session); refreshAfterAction() }}
+      onStarted={handleStarted}
     />
   ) : view.startsWith('module:') ? (
     <ModuleView key={view} moduleId={view.slice('module:'.length)} cwProject={filters.filterProject} onBack={handleGoToList} />
@@ -582,7 +604,7 @@ function App() {
           accounts={filters.accountNames}
           sessions={spaces}
           onOpenSession={openSession}
-          onStarted={(session) => { if (session) openSession(session); refreshAfterAction() }}
+          onStarted={handleStarted}
           onOpenDrawer={() => handleNewTask()}
         />
       )}

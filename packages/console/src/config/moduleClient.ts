@@ -2,7 +2,7 @@ import { computed, signal } from '@preact/signals'
 import { ModuleRequestError } from '@forge-dev/sdk'
 import type { Confirmation, ModuleSettings, PanelClient, PanelConfig } from '@forge-dev/sdk'
 import { modules } from '../hooks/useModules.js'
-import { requestPage, requestSession } from '../state/moduleNav.js'
+import { requestPage, requestStart, requestSession } from '../state/moduleNav.js'
 import { confirmAction } from '../components/ConfirmAction.js'
 
 type ErrorBody = { code?: string; message?: string; error?: string }
@@ -80,6 +80,7 @@ export function createPanelClient(moduleId: string, displayName: () => string, o
     openSettings,
     openSession: requestSession,
     openPage: () => requestPage(moduleId),
+    startTask: requestStart,
     reloadSettings,
     async route<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
       const res = await fetch(`${base(moduleId)}${path.startsWith('/') ? path : `/${path}`}`, {

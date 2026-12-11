@@ -151,6 +151,7 @@ function toSessionInfo(s: ReturnType<CWReader['getSpaces']>[number]): SessionInf
     model: s.model,
     worktreePath: s.worktree,
     taskUrl: s.source_url || undefined,
+    status: s.status,
   }
 }
 
