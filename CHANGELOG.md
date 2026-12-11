@@ -4,7 +4,7 @@
 
 ### Added
 
-- Every pull request of a task: a branch with pull requests to several bases (dev and uat, or one per release) shows them all on the task page, each with its title, base, state, checks, review and author, and the task row names them. A review session shows its own pull request the same way. Second opinion picks which open pull request to review.
+- Every pull request of a task: a branch with pull requests to several bases (dev and uat, or one per release) shows the open and merged ones on the task page (closed ones are left out), each with its title, base, state, checks, review and author, and the task row names them. A review session shows its own pull request the same way. Second opinion picks which open pull request to review.
 
 ### Changed
 
