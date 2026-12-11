@@ -1,0 +1,47 @@
+{
+  "id": "next-release",
+  "name": "@forge-dev/mod-next-release",
+  "version": "0.1.0",
+  "sdk": "^1.1.0",
+  "displayName": "Next release",
+  "description": "Your Linear issues in a project's next release, with the date from a Notion release tracker",
+  "server": "./dist/server.js",
+  "view": {
+    "entry": "./dist/view.js",
+    "title": "Next release"
+  },
+  "permissions": {
+    "agent": true,
+    "cw": ["start"]
+  },
+  "settings": {
+    "schema": {
+      "project": {
+        "type": "string",
+        "label": "CW project",
+        "help": "The project whose releases this page follows",
+        "format": "cw-project",
+        "default": ""
+      },
+      "account": {
+        "type": "string",
+        "label": "CW account",
+        "help": "The account whose Claude has the Linear and Notion connectors; empty uses the project's account",
+        "pattern": "^([a-zA-Z0-9._-]+)?$",
+        "default": ""
+      },
+      "tracker": {
+        "type": "string",
+        "label": "Notion release tracker",
+        "help": "Link or id of the Notion page with one header per release, like \"1.6.2 (target - 12/22/26)\", shipped ones marked ✅; empty uses Linear alone",
+        "default": ""
+      },
+      "model": {
+        "type": "enum",
+        "label": "Reader model",
+        "values": ["haiku", "sonnet"],
+        "default": "haiku"
+      }
+    }
+  }
+}

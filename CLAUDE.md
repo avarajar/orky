@@ -14,7 +14,7 @@ Forge is the web dashboard for CW (Coding Workspace), shown to people as **Orky*
 | Database | node:sqlite (local) / PostgreSQL (team) |
 | CLI | Commander.js |
 | Build | Turborepo |
-| Tests | Vitest (`packages/core`, `packages/console`, `packages/sdk`, `modules/mod-qa`, `modules/mod-today`, `modules/mod-rady`) plus `packages/console/scripts/check-shared.mjs` |
+| Tests | Vitest (`packages/core`, `packages/console`, `packages/sdk`, `modules/mod-qa`, `modules/mod-today`, `modules/mod-rady`, `modules/mod-next-release`) plus `packages/console/scripts/check-shared.mjs` |
 | Language | TypeScript (strict) |
 
 ## Monorepo Structure
@@ -38,6 +38,7 @@ modules/
   mod-today/      — Daily Linear, Slack and GitHub digest per Claude account, banner on the task list
   mod-rady/       — Rady: every project's sessions on one board (waiting on you, half done, in QA, ready to close) from sessions, live states, review state and PRs that name the ticket; decisions (snooze, pause, discard) and "Where did it leave off?" answers in module storage; bundled, banner off by default
   mod-monoku-os/  — Monoku OS pending work (tickets, requests) and followed tickets in progress, read through the claude.ai connector, banner and page; not bundled, load with `orky module dev`
+  mod-next-release/ — Next release: one CW project's next two releases (Linear releases plus a Notion release tracker's headers, ✅ marks shipped, a target before the previous one moves a year on) and your Linear issues in each with their status, Start opens a CW work session; read by a headless agent under the project's account; not bundled, load with `orky module dev`
   mod-release/    — Deploy, flags, rollback, changelog
   mod-monitor/    — Health, errors, uptime, costs
 tests/integration/ — Cross-package tests (not wired, see Development)
