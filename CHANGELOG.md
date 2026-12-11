@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.62 (2026-12-11)
+
 ### Added
 
 - Next release module (not bundled, load with `orky module dev modules/mod-next-release`): for one CW project it shows the next release and the one after, with the target date from a Notion release tracker and the Linear stage, and lists your Linear issues in each with their status (in progress apart from waiting on review or QA), a link to Linear and Start, which opens a work session for the issue. Set the project and the tracker page in its settings.
