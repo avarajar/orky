@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.61 (2026-12-11)
+
 ### Added
 
 - A session's MCPs, plugin MCPs and claude.ai connectors (Gmail, Monoku OS, Claude Docs…) can now be turned on and off from the session page's right panel. A click saves the choice for that session only. A session that is open marks the chips that change on the next start and offers "Restart to apply", which reopens the same conversation with the new list. A closed session uses it the next time it opens. Defaults for new sessions are unchanged.
