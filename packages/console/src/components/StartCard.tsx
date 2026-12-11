@@ -1,19 +1,16 @@
 import { type FunctionComponent } from 'preact'
 import { useRef, useState } from 'preact/hooks'
-import { ActionButton, showToast } from '@forge-dev/ui'
+import { ActionButton } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { QUICK_TYPES, findCell, getTypeStyle, quickLabel, sessionTypeOf, soft, getHarnessStyle, resolveHarness, type QuickType } from '../config/types.js'
+import { QUICK_TYPES, getTypeStyle, quickLabel, sessionTypeOf, soft, getHarnessStyle, type QuickType } from '../config/types.js'
 import { effectiveType, inferTask, startSummary, type StartContext } from '../config/inference.js'
 import { startInput, typeOverride, setStartInput, startProject, startAccount } from '../state/startTask.js'
-import { harnesses, missingTicketToken } from '../hooks/useHarnesses.js'
-import { harnessUnavailableReason } from './HarnessPicker.js'
 import { Combobox, projectOptions } from './Combobox.js'
 import { FIELD_MIC_PAD, FieldVoice } from './VoiceButton.js'
 import { appendText } from '../config/voice.js'
-import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
-import { disabledMcpsFor } from '../config/mcps.js'
+import { quickHarness, quickStart, type ProjectMap } from '../config/quickStart.js'
 
-export type ProjectMap = Record<string, { path: string; account: string; harness?: string }>
+export type { ProjectMap } from '../config/quickStart.js'
 
 export const InferenceLine: FunctionComponent<{ ctx: StartContext; size?: 'md' | 'sm' }> = ({ ctx, size = 'md' }) => {
   const { text, ready } = startSummary(startInput.value, { ...ctx, harness: getHarnessStyle(ctx.harness).label })
@@ -83,8 +80,6 @@ const Picker: FunctionComponent<{ label: string; name?: string; value: string; o
 export const StartCard: FunctionComponent<StartCardProps> = ({ projects, accounts, onStarted, onOpenDrawer }) => {
   const [starting, setStarting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const response = harnesses.value
-  const doctor = response?.available ? response.doctor : null
   const type = effectiveType(startInput.value, typeOverride.value)
   const isGeneral = type === 'general'
   const project = startProject.value
@@ -93,44 +88,19 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
     ? startAccount.value || projects[project]?.account || accounts[0] || ''
     : projects[project]?.account ?? ''
   const generalProjects = projectNames.filter(n => projects[n].account === account)
-  const harness = type === 'loop' ? 'claude' : doctor ? resolveHarness(project || undefined, account, projects, doctor) : 'claude'
+  const harness = quickHarness({ type, project, account, projects })
   const value = startInput.value.trim()
   const disabled = starting || (isGeneral ? !account : !value || !project)
 
   const start = async () => {
     if (disabled) return
-    const cell = doctor ? findCell(doctor, account, harness) : undefined
-    const blocked = doctor ? harnessUnavailableReason(harness, cell, type === 'loop') : null
-    const missingToken = !isGeneral && missingTicketToken(response, harness, value)
-    // anything that needs a choice or a warning goes through the drawer
-    if (type === 'loop' || blocked || missingToken || cell?.status === 'not_logged_in') {
-      onOpenDrawer()
-      return
-    }
     setStarting(true)
     try {
-      // a quick start loads only the default MCPs, like New task does before any are clicked on
-      const disabledMcps = harness === 'claude' ? await disabledMcpsFor(project || undefined, account, 'defaults') : []
-      const mcps = disabledMcps.length ? { disabledMcps } : {}
-      const body = isGeneral
-        ? { type, account, project: project || undefined, harness: doctor ? harness : undefined, ...mcps }
-        : { type, project, task: value, account: account || undefined, harness: doctor ? harness : undefined, ...mcps }
-      const res = await fetch('/api/cw/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const result = await res.json() as { ok: boolean; error?: string; session?: CWSession; env?: StartedEnv }
-      if (result.ok) {
-        showToast(isGeneral ? 'Session started' : type === 'review' ? 'Review started' : 'Task started', 'success')
-        if (!isGeneral) setStartInput('')
-        announceSessionEnv(result.env, showToast)
-        onStarted(result.session)
-      } else {
-        showToast(result.error ?? 'Failed to start', 'error')
-      }
-    } catch {
-      showToast('Failed to start', 'error')
+      const outcome = await quickStart({ type, project, account, value, projects })
+      if (outcome.kind === 'drawer') onOpenDrawer()
+      if (outcome.kind !== 'started') return
+      if (!isGeneral) setStartInput('')
+      onStarted(outcome.session)
     } finally {
       setStarting(false)
     }

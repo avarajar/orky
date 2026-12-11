@@ -1,8 +1,8 @@
 {
   "id": "next-release",
   "name": "@forge-dev/mod-next-release",
-  "version": "0.1.0",
-  "sdk": "^1.1.0",
+  "version": "0.2.0",
+  "sdk": "^1.2.0",
   "displayName": "Next release",
   "description": "Your Linear issues in a project's next release, with the date from a Notion release tracker",
   "server": "./dist/server.js",
@@ -11,8 +11,7 @@
     "title": "Next release"
   },
   "permissions": {
-    "agent": true,
-    "cw": ["start"]
+    "agent": true
   },
   "settings": {
     "schema": {
@@ -39,7 +38,10 @@
       "model": {
         "type": "enum",
         "label": "Reader model",
-        "values": ["haiku", "sonnet"],
+        "values": [
+          "haiku",
+          "sonnet"
+        ],
         "default": "haiku"
       }
     }

@@ -190,6 +190,8 @@ export interface SessionInfo {
   worktreePath?: string
   // the URL the task came from (a pull request or an issue), when CW recorded one
   taskUrl?: string
+  // CW's status: active, or done once marked done (a done task opens again like any other)
+  status?: string
 }
 
 export interface ProjectInfo {
@@ -360,6 +362,8 @@ export interface PanelClient {
   openSettings(): void
   // opens that session's tab in the console, like clicking a task row
   openSession(project: string, sessionDir: string): void
+  // starts a task session as the task list's start card does, or opens New task filled in when it needs a choice
+  startTask(project: string, task: string): void
   // switches the console to this module's page
   openPage(): void
   status: ReadonlySignal<ModuleStatus | undefined>

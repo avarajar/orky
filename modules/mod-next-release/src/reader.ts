@@ -1,5 +1,6 @@
 import { ModuleError, type ForgeContext } from '@forge-dev/sdk'
 import { parseTracker, upcoming, type LinearRelease, type Upcoming } from './releases'
+import { notionUrl, sessionFor, type IssueSession } from './sessions'
 
 const LINEAR = (name: string) => `mcp__claude_ai_Linear__${name}`
 export const NOTION_SEARCH = 'mcp__claude_ai_Notion__notion-search'
@@ -8,7 +9,7 @@ export interface Issue { id: string; title: string; status: string; statusType: 
 export interface ReleaseReading extends Upcoming { issues: Issue[] | null }
 export interface Reading { at: string; project: string; releases: ReleaseReading[]; tracker: boolean }
 interface ReadError { at: string; message: string }
-export interface State { reading: Reading | null; lastError: ReadError | null; inFlight: boolean; project: string | null; started: string[] }
+export interface State { reading: Reading | null; lastError: ReadError | null; inFlight: boolean; project: string | null; trackerUrl: string | null; sessions: Record<string, IssueSession> }
 
 export const timing = { retryMs: 15_000 }
 
@@ -135,11 +136,13 @@ async function read(ctx: ForgeContext): Promise<Reading> {
     const agent = (prompt: string, allowedTools: string[]) => () => ctx.agent.run({ account, model: s.model, prompt, allowedTools, timeoutMs: 5 * 60_000 })
     const tools = s.tracker ? [LINEAR('list_releases'), NOTION_SEARCH] : [LINEAR('list_releases')]
     const found = await ask(agent(releasesPrompt(s.tracker), tools), parseReleases)
-    const next = upcoming(found.releases, parseTracker(found.tracker)).slice(0, SHOWN)
+    // a highlight with no release header in it counts as a tracker not read
+    const tracker = parseTracker(found.tracker)
+    const next = upcoming(found.releases, tracker).slice(0, SHOWN)
     const slugs = next.flatMap(u => (u.linear?.slugId ? [u.linear.slugId] : []))
     const issues = slugs.length ? await ask(agent(issuesPrompt(slugs), [LINEAR('list_issues')]), parseIssues) : {}
     const releases = next.map(u => ({ ...u, issues: u.linear?.slugId ? issues[u.linear.slugId] ?? null : null }))
-    const reading: Reading = { at: new Date().toISOString(), project: s.project, releases, tracker: Boolean(found.tracker) }
+    const reading: Reading = { at: new Date().toISOString(), project: s.project, releases, tracker: tracker.length > 0 }
     await ctx.storage.set('reading', reading)
     await ctx.storage.delete('lastError')
     return reading
@@ -157,8 +160,14 @@ export function readNow(ctx: ForgeContext): Promise<Reading> {
 }
 
 export async function stateOf(ctx: ForgeContext): Promise<State> {
-  const [reading, lastError, started] = await Promise.all([ctx.storage.get<Reading>('reading'), ctx.storage.get<ReadError>('lastError'), ctx.storage.list('started/')])
-  const project = settingsOf(ctx).project || null
+  const [stored, lastError, all] = await Promise.all([ctx.storage.get<Reading>('reading'), ctx.storage.get<ReadError>('lastError'), ctx.sessions.list()])
+  const { project, tracker } = settingsOf(ctx)
   // a reading of another project is not shown once the setting changes
-  return { reading: reading && reading.project === project ? reading : null, lastError: lastError ?? null, inFlight: readingInFlight(), project, started: started.map(k => k.slice('started/'.length)) }
+  const reading = stored && stored.project === project ? stored : null
+  const sessions: Record<string, IssueSession> = {}
+  for (const issue of reading?.releases.flatMap(r => r.issues ?? []) ?? []) {
+    const found = sessionFor(issue.id, project, all)
+    if (found) sessions[issue.id] = found
+  }
+  return { reading, lastError: lastError ?? null, inFlight: readingInFlight(), project: project || null, trackerUrl: notionUrl(tracker), sessions }
 }
