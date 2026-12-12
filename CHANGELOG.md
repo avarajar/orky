@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.75 (2026-12-12)
+
 ### Fixed
 
 - Picking an option of a menu on the phone (the folder trust question, a question Claude asks) answered "Not sent": the phone's gateway let the route through for reading but not for sending.
