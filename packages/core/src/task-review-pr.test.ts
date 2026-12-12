@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readPullRequestsForBranch, readPullRequestByNumber, mainPullRequest, createLimiter, type Runner, type RunResult } from './task-review.js'
+import { readPullRequestsForBranch, readPullRequestsWithCommit, readPullRequestByNumber, mainPullRequest, createLimiter, type Runner, type RunResult } from './task-review.js'
 
 interface Call { bin: string; args: string[]; cwd: string }
 
@@ -15,6 +15,18 @@ const rawPr = {
 }
 
 const FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
+
+describe('readPullRequestsWithCommit', () => {
+  it('asks GitHub for the pull requests that contain the commit, in every state', async () => {
+    const calls: Call[] = []
+    const run = fakeRunner({ code: 0, stdout: JSON.stringify([rawPr]), stderr: '' }, calls)
+    expect(await readPullRequestsWithCommit(run, '/repo', 'd'.repeat(40))).toMatchObject([{ status: 'found', number: 41 }])
+    expect(calls).toEqual([{
+      bin: 'gh', cwd: '/repo',
+      args: ['pr', 'list', '--search', 'd'.repeat(40), '--state', 'all', '--limit', '20', '--json', FIELDS],
+    }])
+  })
+})
 
 describe('readPullRequestsForBranch', () => {
   it('lists every pull request of the branch in every state, with title and author', async () => {

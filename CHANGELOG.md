@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A task's pull requests are found when the team opens them from another branch that carries the task's commits (such as `merge/<task>-to-dev` and `merge/<task>-to-uat`): Orky now also asks GitHub for the pull requests that contain the task's latest commit, so the task page and the task row show them.
+
 ## 0.1.65 (2026-12-12)
 
 ### Added

@@ -14,8 +14,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-// real git, canned gh
-const withGh = (gh: RunResult, git: Runner = runCommand): Runner => (bin, args, cwd) => bin === 'gh' ? Promise.resolve(gh) : git(bin, args, cwd)
+// real git, canned gh: `gh` answers the branch lookup, `search` the lookup by commit
+const NONE: RunResult = { code: 0, stdout: '[]', stderr: '' }
+const withGh = (gh: RunResult, git: Runner = runCommand, search: RunResult = NONE): Runner => (bin, args, cwd) =>
+  bin !== 'gh' ? git(bin, args, cwd) : Promise.resolve(args.includes('--search') ? search : gh)
 const deps = (run: Runner): ReviewDeps => ({ run, limitGh: fn => fn(), exists: existsSync })
 
 const session = (over: Partial<CWSession>): CWSession => ({
@@ -144,6 +146,56 @@ describe('buildTaskReviewState', () => {
     repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
     const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(withGh(ghFound('main', prHead), repo.run)))
     expect(state).toMatchObject({ pr: { status: 'found' }, unpushed: null, commits: 2, closeWarnings: ['unpushed', 'pr-open'] })
+  })
+
+  it('finds the pull requests opened from another branch that carries the task commit', async () => {
+    repo = makeFixtureRepo()
+    const wt = addCwWorktree(repo, 'fix-auth')
+    wt.git('commit', '-q', '--allow-empty', '-m', 'work')
+    wt.git('push', '-q', 'origin', 'fix-auth')
+    repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
+    const head = wt.git('rev-parse', 'HEAD').trim()
+    const calls: string[][] = []
+    const raw = (number: number, baseRefName: string) => ({ number, title: `To ${baseRefName}`, author: { login: 'ana' }, state: 'MERGED', url: `https://github.com/o/r/pull/${number}`, isDraft: false, baseRefName, headRefOid: 'c'.repeat(40), reviewDecision: '', statusCheckRollup: [] })
+    const search: RunResult = { code: 0, stderr: '', stdout: JSON.stringify([raw(12037, 'uat'), raw(12035, 'develop')]) }
+    const run: Runner = (bin, args, cwd) => (bin === 'gh' && calls.push(args), withGh(NONE, repo!.run, search)(bin, args, cwd))
+    const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(run))
+    expect(calls).toContainEqual(expect.arrayContaining(['--search', head]))
+    expect(state.prs.map(p => [p.number, p.baseRefName])).toEqual([[12037, 'uat'], [12035, 'develop']])
+    expect(state).toMatchObject({ pr: { number: 12037 }, unpushed: 0, closeWarnings: [] })
+  })
+
+  it('lists a pull request found both ways once', async () => {
+    repo = makeFixtureRepo()
+    const wt = addCwWorktree(repo, 'fix-auth')
+    wt.git('commit', '-q', '--allow-empty', '-m', 'work')
+    repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
+    const found = ghFound('main', wt.git('rev-parse', 'HEAD').trim())
+    const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(withGh(found, repo.run, found)))
+    expect(state.prs.map(p => p.number)).toEqual([41])
+  })
+
+  it('does not search by commit while the task has no commit of its own', async () => {
+    repo = makeFixtureRepo()
+    const wt = addCwWorktree(repo, 'fix-auth')
+    repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
+    const calls: string[][] = []
+    const run: Runner = (bin, args, cwd) => (bin === 'gh' && calls.push(args), withGh(NONE, repo!.run, ghFound('main', 'c'.repeat(40)))(bin, args, cwd))
+    const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(run))
+    expect(calls.some(args => args.includes('--search'))).toBe(false)
+    expect(state.prs).toEqual([])
+  })
+
+  it('drops a pull request the search returns when its local head shares no history with the task', async () => {
+    repo = makeFixtureRepo()
+    const wt = addCwWorktree(repo, 'fix-auth')
+    wt.git('commit', '-q', '--allow-empty', '-m', 'work')
+    repo.git('switch', '-q', '-c', 'other')
+    repo.git('commit', '-q', '--allow-empty', '-m', 'other work')
+    const other = repo.git('rev-parse', 'HEAD').trim()
+    repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
+    const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(withGh(NONE, repo.run, ghFound('main', other))))
+    expect(state.prs).toEqual([])
   })
 
   it('is state-unknown when the worktree is not a git repository', async () => {
