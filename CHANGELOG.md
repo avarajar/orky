@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The phone lists every open task under All tasks, folded at the bottom of its home, with a search by task, project or ticket, so an old one can be picked up and resumed from the phone.
+
 ### Fixed
 
 - Chrome on Android offers to install Orky as an app on the phone, not only to add a shortcut: the web app manifest now has the 192 and 512 px icons Chrome asks for.

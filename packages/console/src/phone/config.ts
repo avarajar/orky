@@ -60,6 +60,32 @@ export function phoneSections(spaces: CWSession[], states: States, now: number):
   return { needs: needSessions.map(card), working: working.map(card), idleToday: idleToday.map(card) }
 }
 
+// every open task below the sections above, last opened first, for picking an old one back up; a query keeps
+// those whose name, project or folder hold every word of it (case and accents ignored)
+const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function allTasks(spaces: CWSession[], states: States, now: number, query: string): PhoneCard[] {
+  const { needs, working } = phoneSections(spaces, states, now)
+  const above = new Set([...needs, ...working].map(c => c.key))
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  return spaces
+    .filter(s => s.status !== 'done' && !above.has(sessionKey(s)))
+    .filter(s => {
+      if (words.length === 0) return true
+      const hay = fold([sessionLabel(s), s.task, s.project, s.sessionDir].join(' '))
+      return words.every(w => hay.includes(w))
+    })
+    .map(s => ({ s, opened: Date.parse(s.last_opened) }))
+    .sort((a, b) => (Number.isFinite(b.opened) ? b.opened : 0) - (Number.isFinite(a.opened) ? a.opened : 0))
+    .map(({ s }) => cardOf(s, states, now))
+}
+
+// how long ago, for a list that runs back weeks: like shortWait under a day, whole days after
+export function ageText(ms: number): string {
+  const days = Math.floor(ms / (24 * 60 * 60_000))
+  return days >= 1 ? `${days} d` : shortWait(ms).replace(/ \d+ m$/, '')
+}
+
 // a glance's worth of time: seconds under a minute, whole minutes under an hour
 export function shortWait(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
