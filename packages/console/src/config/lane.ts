@@ -12,6 +12,12 @@ export function laneSessions(spaces: CWSession[], states: States, project?: stri
     .map(d => d.session)
 }
 
+// live terminals the session list does not hold yet: started from the phone, a module or another tab
+export function unlistedSessions(spaces: CWSession[], states: States): string[] {
+  const listed = new Set(spaces.map(sessionKey))
+  return Object.keys(states).filter(k => !listed.has(k)).sort()
+}
+
 export function stateCounts(spaces: CWSession[], states: States): { need: number; working: number; idle: number } {
   const counts = { need: 0, working: 0, idle: 0 }
   for (const s of spaces) {

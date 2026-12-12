@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Sessions started from the phone show up in the Mac's console within a couple of seconds, without a reload: the console fetches the session list again when a live terminal it does not list appears, and when its tab comes back into view, and the list includes a session launched headless before CW has written it.
+
 ## 0.1.71 (2026-12-12)
 
 ### Added
