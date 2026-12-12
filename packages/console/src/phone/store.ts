@@ -157,6 +157,20 @@ export async function saveSessionMcps(session: CWSession, disabledMcps: string[]
   return true
 }
 
+// as closing its tab on the Mac: the terminal stops and the session stays listed, no longer waiting on you; Resume brings it back
+export async function closeSession(project: string, sessionDir: string): Promise<boolean> {
+  const res = await phonePost<{ ok: true }>('/api/cw/terminal/kill', { project, sessionDir })
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(`Could not close it: ${res.error}`, 'error')
+    return false
+  }
+  const key = `${project}::${sessionDir}`
+  const { [key]: _closed, ...rest } = phoneStates.value
+  phoneStates.value = rest
+  void loadStates()
+  return true
+}
+
 // Claude Code reads its tools when it starts: stop the terminal and start it again (CW resumes the conversation)
 export async function restartSession(session: CWSession): Promise<boolean> {
   const dir = session.sessionDir

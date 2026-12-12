@@ -367,6 +367,11 @@ export function recentLaunch(key: string, now = Date.now()): CWSession | undefin
   return undefined
 }
 
+// every headless launch still in its window, for /spaces to list until CW writes the session
+export function recentLaunches(now = Date.now()): CWSession[] {
+  return [...launched.keys()].map(k => recentLaunch(k, now)).filter((s): s is CWSession => Boolean(s))
+}
+
 // Starts a pending session's terminal now, with no browser tab attached
 export function launchHeadless(project: string, sessionDir: string, deps: { reader: CWReader; manager: PTYManager; general: GeneralSessions }): PTYSession | null {
   const taken = takeSession(deps.reader, project, sessionDir, deps.general)

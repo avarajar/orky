@@ -11,6 +11,7 @@ import { enablePush, phonePush, refreshPush } from './push.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
 import { navigate } from './nav.js'
+import { CloseButton } from './CloseButton.js'
 
 const open = (card: PhoneCard) => {
   if (card.session.sessionDir) navigate(sessionPath(card.session.project, card.session.sessionDir))
@@ -91,20 +92,19 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
       {block && <div class="ph-block">{blockText(block)}</div>}
       {card.ask ? <div class="ph-ask"><code>{card.ask}</code></div> : ask && <div class="ph-ask">“{ask}”</div>}
       <div class="ph-acts">
-        {card.action === 'permission' ? <>
+        {card.action === 'permission' ? (
           <PermissionButtons card={card} since={entry.since} />
-          <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
-        </> : card.action === 'reply' ? (
+        ) : card.action === 'reply' ? (
           <>
             <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
             <VoiceReply card={card} />
           </>
-        ) : card.action === 'resume' ? <>
+        ) : card.action === 'resume' ? (
           <ResumeButton card={card} />
-          <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
-        </> : (
+        ) : (
           <button class="ph-btn" onClick={() => open(card)}>Open</button>
         )}
+        <CloseButton project={card.session.project} sessionDir={dir} />
       </div>
     </div>
   )

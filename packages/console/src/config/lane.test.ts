@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CWSession, SessionState, SessionStateEntry, TaskReviewState } from '@forge-dev/core'
-import { docTitle, formatWait, isTypingTarget, laneSessions, rowVerb, shortcutBlocked, stateCounts } from './lane.js'
+import { docTitle, formatWait, isTypingTarget, laneSessions, rowVerb, shortcutBlocked, stateCounts, unlistedSessions } from './lane.js'
 
 const s = (project: string, sessionDir: string) => ({ project, sessionDir, type: 'task' } as CWSession)
 const e = (state: SessionState, since: number, exitCode?: number) =>
@@ -29,6 +29,17 @@ describe('lane under an unmatched project filter', () => {
     expect(laneSessions(spaces, st, 'nope')).toEqual([])
     expect(stateCounts(spaces, st)).toEqual(before)
     expect(before).toEqual({ need: 3, working: 1, idle: 0 })
+  })
+})
+
+describe('unlistedSessions', () => {
+  it('names the live sessions the list does not hold, sorted', () => {
+    const st = { 'web::z': e('working', 1), 'api::a': e('waiting', 2), 'api::new': e('waiting', 3) }
+    expect(unlistedSessions([a, b], st)).toEqual(['api::new', 'web::z'])
+  })
+
+  it('is empty when the list holds every live session', () => {
+    expect(unlistedSessions([a, b], { 'api::a': e('working', 1) })).toEqual([])
   })
 })
 

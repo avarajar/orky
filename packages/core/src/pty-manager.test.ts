@@ -118,6 +118,22 @@ describe('PTYManager', () => {
     }
   })
 
+  it('kill forgets the state of a terminal that already exited', async () => {
+    const states = new StateTracker()
+    const tracked = new PTYManager(states)
+    try {
+      tracked.getOrCreate('testproj', 'task-fix-bug', makeSession({ harness: 'codex' }))
+      tracked.get('testproj::task-fix-bug')!.pty.kill()
+      await vi.waitFor(() => expect(states.snapshot()['testproj::task-fix-bug']).toMatchObject({ state: 'exited' }))
+      expect(tracked.has('testproj::task-fix-bug')).toBe(false)
+      tracked.kill('testproj::task-fix-bug')
+      expect(states.snapshot()['testproj::task-fix-bug']).toBeUndefined()
+    } finally {
+      tracked.dispose()
+      states.dispose()
+    }
+  })
+
   it('stores scrollback data', () => {
     const session = makeSession()
     const ptySession = manager.getOrCreate('testproj', 'task-fix-bug', session)

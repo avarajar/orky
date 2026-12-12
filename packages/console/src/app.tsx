@@ -31,7 +31,7 @@ import { CloseTaskDialog, type CloseRequest } from './components/CloseTaskDialog
 import { EmptyState, showToast } from '@forge-dev/ui'
 import type { CWSession, SkillEntry, PluginEntry } from '@forge-dev/core'
 import { QUICK_TYPES, projectOf, sessionKey, sessionLabel, stateLabel } from './config/types.js'
-import { docTitle, isTypingTarget, stateCounts } from './config/lane.js'
+import { docTitle, isTypingTarget, stateCounts, unlistedSessions } from './config/lane.js'
 import { activeSessionKey, sessionStates, watchSessionStates } from './hooks/useSessionStates.js'
 import { notify } from './state/notifications.js'
 import { buildProposeDescription, proposeTaskName } from './config/plugins.js'
@@ -90,6 +90,22 @@ function App() {
   }, [fetchData])
 
   useEffect(() => { fetchData() }, [fetchData])
+
+  // sessions started elsewhere (the phone, a module, CW in a shell) reach the list without a reload:
+  // a live terminal the list does not hold refetches it, once per new set, and so does coming back to the tab
+  const spacesRef = useRef(spaces)
+  spacesRef.current = spaces
+  useEffect(() => {
+    let seen = ''
+    const stop = sessionStates.subscribe((states) => {
+      const unlisted = unlistedSessions(spacesRef.current, states).join('\n')
+      if (unlisted && unlisted !== seen) void fetchData()
+      seen = unlisted
+    })
+    const onVisible = () => { if (document.visibilityState === 'visible') void fetchData() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { stop(); document.removeEventListener('visibilitychange', onVisible) }
+  }, [fetchData])
 
   const tabs = useTabManager({ spaces, loading, onFetchData: fetchData })
 

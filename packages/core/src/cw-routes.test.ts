@@ -161,6 +161,18 @@ describe('CW Routes', () => {
     expect((await res.json() as { task: string }).task).toBe('launched')
   })
 
+  it('GET /api/cw/spaces lists a session launched headless before CW writes it, once', async () => {
+    const launched = (task: string, project = 'testproj') => ({ project, type: 'work', task, account: 'default', workflow: '', worktree: '', notes: '', status: 'active', created: '', last_opened: new Date().toISOString(), opens: 0, sessionDir: `task-${task}` })
+    noteLaunch('testproj::task-fromphone', launched('fromphone'))
+    noteLaunch('testproj::task-mytask', launched('mytask'))
+    noteLaunch('other::task-elsewhere', launched('elsewhere', 'other'))
+    const dirs = (await (await app.request('/api/cw/spaces')).json() as { sessionDir: string }[]).map(s => s.sessionDir)
+    expect(dirs).toContain('task-fromphone')
+    expect(dirs.filter(d => d === 'task-mytask')).toHaveLength(1)
+    const only = (await (await app.request('/api/cw/spaces?project=testproj')).json() as { sessionDir: string }[]).map(s => s.sessionDir)
+    expect(only).not.toContain('task-elsewhere')
+  })
+
   it('forgets a headless launch after 15 minutes', () => {
     const at = Date.now()
     noteLaunch('testproj::task-old', { project: 'testproj', type: 'work', task: 'old', account: 'default', workflow: '', worktree: '', notes: '', status: 'active', created: '', last_opened: '', opens: 0, sessionDir: 'task-old' }, at)

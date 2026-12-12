@@ -22,7 +22,7 @@ import type { TaskReviewState } from './cw-types.js'
 import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from './editors.js'
 import { tailOutput } from './output.js'
 import type { GeneralSessions } from './general-sessions.js'
-import { prepareStart, pendingSessions, recentLaunch, type StartInput } from './cw-start.js'
+import { prepareStart, pendingSessions, recentLaunch, recentLaunches, type StartInput } from './cw-start.js'
 import { readSessionMcps, writeSessionMcps, type SessionMcpsResult } from './session-mcps.js'
 
 const execFileAsync = promisify(execFile)
@@ -134,6 +134,11 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
   app.get('/spaces', (c) => {
     const project = c.req.query('project')
     const spaces = [...reader.getSpaces(project), ...(options.general?.list(project) ?? [])]
+    // a session the phone or a module launched headless is live before CW writes its session.json
+    const listed = new Set(spaces.map(s => `${s.project}::${s.sessionDir}`))
+    for (const s of recentLaunches()) {
+      if ((project === undefined || s.project === project) && !listed.has(`${s.project}::${s.sessionDir}`)) spaces.push(s)
+    }
     return c.json(spaces.sort((a, b) => new Date(b.last_opened).getTime() - new Date(a.last_opened).getTime()))
   })
 
