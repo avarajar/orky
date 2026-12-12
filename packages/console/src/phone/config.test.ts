@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, composerMode, lastAgentLine, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
+import { awakeLine, blockText, composerMode, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
@@ -167,5 +167,33 @@ describe('composerMode', () => {
     expect(composerMode(card('open').working[0]!, 'claude')).toBe('reply')
     expect(composerMode(card('resume').idleToday[0]!, 'claude')).toBe('resume')
     expect(composerMode(live.needs[0]!, 'codex')).toBe('readonly')
+  })
+})
+
+describe('toolBlock', () => {
+  const tools = {
+    account: 'acme',
+    mcps: [{ name: 'kioku', type: 'stdio', source: 'account' }],
+    plugins: [],
+    claudeAi: { state: 'ok' as const, detail: null, connectors: [
+      { name: 'Linear', status: 'connected' as const, tools: 30 },
+      { name: 'Notion', status: 'needs_auth' as const, tools: 0 },
+    ] },
+  }
+  it('names the tools turned off for the session and the connectors that need sign-in', () => {
+    expect(toolBlock(tools, { disabledMcps: ['mcp__claude_ai_Linear'], launched: ['mcp__claude_ai_Linear'] }))
+      .toEqual({ off: ['Linear'], needsSignIn: ['Notion'] })
+  })
+  it('is null when every tool is on and signed in', () => {
+    const ok = { ...tools, claudeAi: { ...tools.claudeAi, connectors: [tools.claudeAi.connectors[0]!] } }
+    expect(toolBlock(ok, { disabledMcps: [], launched: [] })).toBeNull()
+    expect(toolBlock(null, null)).toBeNull()
+  })
+})
+
+describe('blockText', () => {
+  it('says what is off and what needs sign-in', () => {
+    expect(blockText({ off: ['Linear'], needsSignIn: ['Notion'] })).toBe('Linear is off for this session · Notion needs sign-in')
+    expect(blockText({ off: ['Linear', 'Slack'], needsSignIn: [] })).toBe('Linear, Slack are off for this session')
   })
 })

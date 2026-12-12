@@ -3,6 +3,7 @@ import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { phoneFetch, phonePost } from './phoneApi.js'
 import { lastAgentLine, type ConversationItem, type PhoneMe } from './config.js'
+import { sessionMcpsUrl, toolsUrl, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
 
 // the phone's own copies of what the desktop console polls, read through phoneFetch so a 401 or a dead Mac shows
 export const phoneSpaces = signal<CWSession[] | null>(null)
@@ -120,4 +121,48 @@ export async function loadAsk(key: string, project: string, sessionDir: string, 
   if (line) next[key] = line
   else delete next[key]
   phoneAsks.value = next
+}
+
+/* ── A session's tools ── */
+
+export interface SessionTools { tools: ToolsInfo | null; mcps: SessionMcps | null }
+export const phoneTools = signal<Record<string, SessionTools>>({})
+
+// what Claude Code loads for the session's project and account, and which of them the session has turned off
+export async function loadTools(session: CWSession): Promise<SessionTools | null> {
+  const dir = session.sessionDir
+  if (!dir) return null
+  const [tools, mcps] = await Promise.all([
+    phoneFetch<ToolsInfo>(toolsUrl(session.project, session.account)),
+    phoneFetch<SessionMcps>(sessionMcpsUrl(session.project, dir)),
+  ])
+  const value = { tools: tools.ok ? tools.data : null, mcps: mcps.ok ? mcps.data : null }
+  phoneTools.value = { ...phoneTools.value, [`${session.project}::${dir}`]: value }
+  return value
+}
+
+export async function saveSessionMcps(session: CWSession, disabledMcps: string[]): Promise<boolean> {
+  const dir = session.sessionDir
+  if (!dir) return false
+  const res = await phoneFetch<SessionMcps>(sessionMcpsUrl(session.project, dir), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disabledMcps }),
+  })
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(`Not saved: ${res.error}`, 'error')
+    return false
+  }
+  const key = `${session.project}::${dir}`
+  phoneTools.value = { ...phoneTools.value, [key]: { tools: phoneTools.value[key]?.tools ?? null, mcps: res.data } }
+  return true
+}
+
+// Claude Code reads its tools when it starts: stop the terminal and start it again (CW resumes the conversation)
+export async function restartSession(session: CWSession): Promise<boolean> {
+  const dir = session.sessionDir
+  if (!dir) return false
+  const killed = await phonePost<{ ok: true }>('/api/cw/terminal/kill', { project: session.project, sessionDir: dir })
+  if (!killed.ok) return false
+  const ok = await resumeSession(session.project, dir)
+  if (ok) void loadTools(session)
+  return ok
 }

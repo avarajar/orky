@@ -4,8 +4,8 @@ import type { SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
-import { awakeLine, phoneSections, shortWait, type PhoneCard } from './config.js'
-import { answerPermission, loadAsk, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
+import { awakeLine, blockText, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
+import { answerPermission, loadAsk, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { useDictation } from '../hooks/useDictation.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
@@ -66,8 +66,13 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
   const project = projectOf(card.session)
   const dir = card.session.sessionDir
   useEffect(() => {
-    if (card.action === 'reply' && dir) void loadAsk(card.key, card.session.project, dir, entry.since)
+    if (card.action === 'reply' && dir) {
+      void loadAsk(card.key, card.session.project, dir, entry.since)
+      if ((card.session.harness ?? 'claude') === 'claude') void loadTools(card.session)
+    }
   }, [card.key, card.action, entry.since])
+  const tools = card.action === 'reply' ? phoneTools.value[card.key] : undefined
+  const block = tools ? toolBlock(tools.tools, tools.mcps) : null
   const ask = card.ask ?? (card.action === 'reply' ? phoneAsks.value[card.key] ?? null : null)
   return (
     <div class="ph-card need" style={{ '--c': `var(${stateToken(entry)})` }}>
@@ -78,6 +83,7 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
         {card.waitMs != null && <span class="ph-wait">{shortWait(card.waitMs)}</span>}
       </div>
       <button class="ph-title" onClick={() => open(card)}>{card.label}</button>
+      {block && <div class="ph-block">{blockText(block)}</div>}
       {card.ask ? <div class="ph-ask"><code>{card.ask}</code></div> : ask && <div class="ph-ask">“{ask}”</div>}
       <div class="ph-acts">
         {card.action === 'permission' ? <>

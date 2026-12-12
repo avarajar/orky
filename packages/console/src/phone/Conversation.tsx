@@ -9,6 +9,9 @@ import { goBack, navigate } from './nav.js'
 import { composerMode, mergeConversation, phoneSections, shortWait, type ConversationItem, type PhoneCard } from './config.js'
 import { answerPermission, conversationUrl, openRemoteControl, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { MicIcon } from './NewTaskSheet.js'
+import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
+import { blockText, toolBlock } from './config.js'
+import { loadTools, phoneTools } from './store.js'
 
 const POLL_MS = 2000
 
@@ -129,6 +132,10 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
     entry ? `${stateLabel(entry)} ${shortWait(now - entry.since)}` : null,
   ].filter(Boolean).join(' · ')
 
+  useEffect(() => { if (session && claude && entry?.state === 'waiting') void loadTools(session) }, [key, entry?.since])
+  const loadedTools = phoneTools.value[key]
+  const block = loadedTools ? toolBlock(loadedTools.tools, loadedTools.mcps) : null
+
   const handOff = async () => {
     setHanding(true)
     try {
@@ -150,6 +157,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
           <b>{session ? sessionLabel(session) : sessionDir}</b>
           <span>{facts}</span>
         </div>
+        {claude && mode === 'reply' && <button class="ph-more" onClick={() => { toolsSheetOpen.value = true }}>Tools</button>}
         <button class="ph-more" onClick={() => navigate(screenPath(project, sessionDir))}>Screen</button>
       </header>
       {claude && mode === 'reply' && (
@@ -172,11 +180,18 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
           <div class="ph-msgs">
             {items.map(item => <Bubble key={item.id} item={item} />)}
             {entry?.state === 'working' && <div class="ph-typing" aria-label="Working"><i /><i /><i /></div>}
+            {block && entry?.state === 'waiting' && (
+              <div class="ph-permcard" style={{ '--state-perm': 'var(--purple)' }}>
+                <div class="ph-permcard-h">{blockText(block)}</div>
+                <div class="ph-acts"><button class="ph-btn" onClick={() => { toolsSheetOpen.value = true }}>Tools</button></div>
+              </div>
+            )}
             {entry?.state === 'permission' && <PermissionCard project={project} sessionDir={sessionDir} tool={entry.permission?.tool} target={entry.permission?.target} />}
           </div>
         )}
       </div>
       {mode === 'reply' && <Composer project={project} sessionDir={sessionDir} blocked={entry?.state === 'permission'} />}
+      {claude && session && <ToolsSheet session={session} state={entry?.state ?? null} />}
       {mode === 'resume' && (
         <div class="ph-composer" style={{ justifyContent: 'center' }}>
           <button class="ph-btn primary" disabled={resuming} onClick={resume}>{resuming ? 'Resuming…' : 'Resume on the Mac'}</button>

@@ -3,6 +3,7 @@ import { laneSessions } from '../config/lane.js'
 import { sessionKey, sessionLabel } from '../config/types.js'
 import { missingFor, type VoiceCommand, type VoiceMissing } from '../config/voiceCommand.js'
 import type { ProjectMap, QuickStart } from '../config/quickStart.js'
+import { loadedMcps, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
 
 type States = Record<string, SessionStateEntry>
 
@@ -151,4 +152,24 @@ export function lastAgentLine(items: ConversationItem[]): string | null {
 export function composerMode(card: PhoneCard, harness: string | undefined): 'reply' | 'resume' | 'readonly' {
   if ((harness ?? 'claude') !== 'claude') return 'readonly'
   return card.live ? 'reply' : 'resume'
+}
+
+/* ── Blocked by a tool ── */
+
+// what may keep a waiting session from doing what it was asked: tools turned off for it, and claude.ai
+// connectors that need signing in again; null when there is nothing to fix
+export function toolBlock(tools: ToolsInfo | null, mcps: SessionMcps | null): { off: string[]; needsSignIn: string[] } | null {
+  if (!tools) return null
+  const disabled = new Set(mcps?.disabledMcps ?? [])
+  const off = loadedMcps(tools).filter(m => disabled.has(m.prefix)).map(m => m.name)
+  const needsSignIn = (tools.claudeAi?.connectors ?? []).filter(c => c.status === 'needs_auth').map(c => c.name)
+  return off.length || needsSignIn.length ? { off, needsSignIn } : null
+}
+
+// one line for a card or the conversation: "Linear is off for this session · Notion needs sign-in"
+export function blockText(block: { off: string[]; needsSignIn: string[] }): string {
+  const parts: string[] = []
+  if (block.off.length) parts.push(`${block.off.join(', ')} ${block.off.length === 1 ? 'is' : 'are'} off for this session`)
+  if (block.needsSignIn.length) parts.push(`${block.needsSignIn.join(', ')} ${block.needsSignIn.length === 1 ? 'needs' : 'need'} sign-in`)
+  return parts.join(' · ')
 }
