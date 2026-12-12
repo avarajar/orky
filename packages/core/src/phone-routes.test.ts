@@ -42,7 +42,8 @@ describe('phoneRoutes', () => {
     devices = new PhoneDevices({ file: join(dir, 'devices.json') })
     listening = 0
     access = new PhoneAccess({
-      dataDir: dir, run, keepAwake, devices, mainPort: () => 3000,
+      // no Tailscale socket from this machine's home folder
+      dataDir: dir, run, tailscale: { bin: 'tailscale', socket: null }, keepAwake, devices, mainPort: () => 3000,
       listen: async () => { listening++; return { close: () => { listening-- } } },
     })
     app = new Hono()

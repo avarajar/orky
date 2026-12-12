@@ -25,7 +25,7 @@ const API: Record<string, RegExp[]> = {
 
 const STATIC = [
   /^\/phone$/, /^\/phone\/.*$/, /^\/phone\.html$/, /^\/assets\/.+$/, /^\/shared\/.+$/, /^\/favicon\.svg$/,
-  /^\/phone\.webmanifest$/, /^\/phone-sw\.js$/, /^\/orky-180\.png$/, /^\/pair$/,
+  /^\/phone\.webmanifest$/, /^\/phone-sw\.js$/, /^\/orky-(180|192|512)\.png$/, /^\/pair$/,
 ]
 
 export function phoneAllowed(method: string, path: string): boolean {
