@@ -43,6 +43,7 @@ import type { CWSession } from './cw-types.js'
 import { Kioku } from './kioku.js'
 import { installsOf } from './plugins.js'
 import { KeepAwake } from './keep-awake.js'
+import { PushNotifier } from './push.js'
 import { readPhoneSettings } from './phone-settings.js'
 import { PhoneDevices } from './phone-devices.js'
 import { PhoneAccess } from './phone-access.js'
@@ -224,7 +225,18 @@ export function createForgeServer(options: ServerOptions) {
     listen: options.phoneListen ?? (() => Promise.reject(new Error('this Orky was started without a phone listener'))),
     hostOverride: process.env.FORGE_PHONE_HOST || undefined,
   }) : null
-  if (phoneAccess && phoneDevices) app.route('/api/phone', phoneRoutes(phoneAccess, phoneDevices))
+  // paired phones hear about sessions that start needing the user
+  const push = phoneDevices ? new PushNotifier({
+    file: join(dataDir, 'push.json'),
+    devices: phoneDevices,
+    label: (key) => {
+      const sep = key.indexOf('::')
+      const s = cwReader.getSession(key.slice(0, sep), key.slice(sep + 2)) ?? generalSessions.get(key)
+      return s ? (s.task || (s.pr ? `PR #${s.pr}` : '') || key.slice(sep + 2)) : key.slice(sep + 2)
+    },
+  }) : null
+  if (push) stateListeners.add((key, entry, prev) => push.onState(key, entry, prev))
+  if (phoneAccess && phoneDevices) app.route('/api/phone', phoneRoutes(phoneAccess, phoneDevices, push ?? undefined))
   // --- end phone access ---
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
@@ -589,6 +601,6 @@ export function createForgeServer(options: ServerOptions) {
     stateListeners,
     // null in team mode
     phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
-    close: () => { phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    close: () => { push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

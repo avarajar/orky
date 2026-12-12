@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, blockText, composerMode, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
+import { awakeLine, blockText, composerMode, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
@@ -195,5 +195,22 @@ describe('blockText', () => {
   it('says what is off and what needs sign-in', () => {
     expect(blockText({ off: ['Linear'], needsSignIn: ['Notion'] })).toBe('Linear is off for this session · Notion needs sign-in')
     expect(blockText({ off: ['Linear', 'Slack'], needsSignIn: [] })).toBe('Linear, Slack are off for this session')
+  })
+})
+
+describe('pushState', () => {
+  const base = { supported: true, standalone: false, ios: false, permission: 'default' as NotificationPermission, subscribed: false }
+  it('asks on Android Chrome without installing', () => {
+    expect(pushState(base)).toBe('ask')
+  })
+  it('needs Add to Home Screen first on an iPhone in Safari', () => {
+    expect(pushState({ ...base, ios: true })).toBe('needs-install')
+    expect(pushState({ ...base, ios: true, standalone: true })).toBe('ask')
+  })
+  it('is on once granted and subscribed, blocked when refused, unsupported without push', () => {
+    expect(pushState({ ...base, permission: 'granted', subscribed: true })).toBe('on')
+    expect(pushState({ ...base, permission: 'granted' })).toBe('ask')
+    expect(pushState({ ...base, permission: 'denied' })).toBe('blocked')
+    expect(pushState({ ...base, supported: false })).toBe('unsupported')
   })
 })

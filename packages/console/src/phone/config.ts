@@ -173,3 +173,16 @@ export function blockText(block: { off: string[]; needsSignIn: string[] }): stri
   if (block.needsSignIn.length) parts.push(`${block.needsSignIn.join(', ')} ${block.needsSignIn.length === 1 ? 'needs' : 'need'} sign-in`)
   return parts.join(' · ')
 }
+
+/* ── Push notifications ── */
+
+export type PushState = 'unsupported' | 'needs-install' | 'ask' | 'blocked' | 'on'
+
+// whether the header offers to turn notifications on: Chrome on Android can subscribe from the page,
+// an iPhone only from Orky added to the Home Screen
+export function pushState(env: { supported: boolean; standalone: boolean; ios: boolean; permission: NotificationPermission; subscribed: boolean }): PushState {
+  if (env.ios && !env.standalone) return 'needs-install'
+  if (!env.supported) return 'unsupported'
+  if (env.permission === 'denied') return 'blocked'
+  return env.permission === 'granted' && env.subscribed ? 'on' : 'ask'
+}

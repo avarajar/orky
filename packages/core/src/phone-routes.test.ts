@@ -120,4 +120,23 @@ describe('phoneRoutes', () => {
     const nobody = await (await send('GET', '/me')).json()
     expect(nobody.device).toBeNull()
   })
+
+  it('subscribes the calling device to push and unsubscribes it', async () => {
+    const push = new Hono()
+    push.route('/api/phone', phoneRoutes(access, devices, { publicKey: () => 'BKEY' }))
+    const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+      push.request(`http://localhost:3000/api/phone${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const { code } = devices.newCode()
+    const paired = devices.redeem(code, 'Android phone')
+    if (!('token' in paired)) throw new Error('pairing failed')
+    const me = { 'x-forge-device': paired.device.id }
+    const subscription = { endpoint: 'https://push.example.test/1', keys: { p256dh: 'p', auth: 'a' } }
+    expect(await (await call('GET', '/push/key')).json()).toEqual({ key: 'BKEY' })
+    expect((await call('POST', '/push/subscribe', subscription)).status).toBe(400)
+    expect((await call('POST', '/push/subscribe', { endpoint: 'http://insecure.test' }, me)).status).toBe(400)
+    expect((await call('POST', '/push/subscribe', subscription, me)).status).toBe(200)
+    expect(devices.subscriptions()).toEqual([{ deviceId: paired.device.id, subscription }])
+    expect((await call('POST', '/push/unsubscribe', {}, me)).status).toBe(200)
+    expect(devices.subscriptions()).toEqual([])
+  })
 })

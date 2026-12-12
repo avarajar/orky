@@ -7,7 +7,10 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 export interface PhoneDevice { id: string; name: string; createdAt: number; lastSeen: number }
 
-interface StoredDevice extends PhoneDevice { hash: string }
+// what the browser's PushManager hands out; Orky keeps one per device
+export interface PushSubscriptionJSON { endpoint: string; keys: { p256dh: string; auth: string } }
+
+interface StoredDevice extends PhoneDevice { hash: string; subscription?: PushSubscriptionJSON }
 
 interface PendingCode { digest: Buffer; expiresAt: number; tries: number }
 
@@ -99,6 +102,29 @@ export class PhoneDevices {
     if (rest.length === all.length) return false
     this.write(rest)
     return true
+  }
+
+  // a device's push subscription; null forgets it. False for an unknown device
+  setSubscription(id: string, subscription: PushSubscriptionJSON | null): boolean {
+    const all = this.read()
+    const device = all.find((d) => d.id === id)
+    if (!device) return false
+    if (subscription) device.subscription = subscription
+    else delete device.subscription
+    this.write(all)
+    return true
+  }
+
+  subscriptions(): Array<{ deviceId: string; subscription: PushSubscriptionJSON }> {
+    return this.read().flatMap((d) => (d.subscription ? [{ deviceId: d.id, subscription: d.subscription }] : []))
+  }
+
+  // a subscription the push service says is gone, whichever device holds it
+  dropSubscription(endpoint: string): void {
+    const all = this.read()
+    let changed = false
+    for (const d of all) if (d.subscription?.endpoint === endpoint) { delete d.subscription; changed = true }
+    if (changed) this.write(all)
   }
 
   private read(): StoredDevice[] {

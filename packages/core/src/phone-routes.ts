@@ -1,10 +1,10 @@
 import { Hono } from 'hono'
 import { PhoneAccessOff, type PhoneAccess } from './phone-access.js'
-import type { PhoneDevices } from './phone-devices.js'
+import type { PhoneDevices, PushSubscriptionJSON } from './phone-devices.js'
 
 // /api/phone on the main app (local mode only). The management routes are for the Mac's own console:
 // the phone gateway's allowlist keeps them off the phone listener. GET /me is the phone's own.
-export function phoneRoutes(access: PhoneAccess, devices: PhoneDevices): Hono {
+export function phoneRoutes(access: PhoneAccess, devices: PhoneDevices, push?: { publicKey: () => string }): Hono {
   const app = new Hono()
 
   const readOn = async (c: { req: { json: () => Promise<unknown> } }): Promise<boolean | null> => {
@@ -61,6 +61,30 @@ export function phoneRoutes(access: PhoneAccess, devices: PhoneDevices): Hono {
     const device = id ? devices.list().find((d) => d.id === id) ?? null : null
     return c.json({ device, keepAwake: await access.keepAwakeStatus() })
   })
+
+  // push: the phone asks for the key, then hands over its browser's subscription, kept on its own device
+  if (push) {
+    app.get('/push/key', (c) => c.json({ key: push.publicKey() }))
+
+    app.post('/push/subscribe', async (c) => {
+      const id = c.req.header('x-forge-device')
+      const body = await c.req.json().catch(() => null) as Partial<PushSubscriptionJSON> | null
+      const valid = !!body && typeof body.endpoint === 'string' && body.endpoint.startsWith('https://') && body.endpoint.length <= 2048
+        && typeof body.keys?.p256dh === 'string' && typeof body.keys?.auth === 'string'
+      if (!id) return c.json({ error: 'Only a paired phone can subscribe' }, 400)
+      if (!valid) return c.json({ error: 'A push subscription with an https endpoint and keys is required' }, 400)
+      const subscription = { endpoint: body.endpoint!, keys: { p256dh: body.keys!.p256dh, auth: body.keys!.auth } }
+      if (!devices.setSubscription(id, subscription)) return c.json({ error: 'Unknown device' }, 404)
+      return c.json({ ok: true })
+    })
+
+    app.post('/push/unsubscribe', (c) => {
+      const id = c.req.header('x-forge-device')
+      if (!id) return c.json({ error: 'Only a paired phone can unsubscribe' }, 400)
+      devices.setSubscription(id, null)
+      return c.json({ ok: true })
+    })
+  }
 
   return app
 }

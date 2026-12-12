@@ -7,6 +7,7 @@ import { StateSticker } from '../components/StateSticker.js'
 import { awakeLine, blockText, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
 import { answerPermission, loadAsk, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { useDictation } from '../hooks/useDictation.js'
+import { enablePush, phonePush, refreshPush } from './push.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
 import { navigate } from './nav.js'
@@ -121,7 +122,9 @@ const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean 
 // the phone's home: what needs you with the action at hand, then what works, then what rested today
 export const NeedsList: FunctionComponent = () => {
   useEffect(() => watchPhoneData(), [])
+  useEffect(() => { void refreshPush() }, [])
   const now = useNow()
+  const push = phonePush.value
   const spaces = phoneSpaces.value
   const states = phoneStates.value
   const { needs, working, idleToday } = phoneSections(spaces ?? [], states, now)
@@ -134,6 +137,11 @@ export const NeedsList: FunctionComponent = () => {
         <div>
           <h1>Orky</h1>
           {line && <div class="ph-sub">{line}</div>}
+          {(push === 'ask' || push === 'needs-install') && (
+            <button class="ph-notify" onClick={() => void enablePush()}>
+              {push === 'ask' ? '🔔 Tell me when a session needs me' : '🔔 Add Orky to the Home Screen for notifications'}
+            </button>
+          )}
         </div>
         <div class="ph-counts">
           <span class="led" style={{ '--lc': 'var(--state-wait)' }} aria-label={`${needs.length} need you`}>{needs.length}</span>
