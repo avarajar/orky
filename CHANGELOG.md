@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.67 (2026-12-12)
+
 ### Added
 
 - Orky on the phone: turn on Phone access on the new Phone page, install Tailscale on the Mac and the phone, and pair the phone with a QR code or six digits. The phone gets its own layout at `/phone`: the sessions that need you with Allow and Deny for a permission and a typed or spoken reply for a waiting one, a session's conversation instead of its terminal (Claude Code), the terminal's screen read only, a new task by voice or by typing, a session's tools with switches and a restart, Open in Claude to continue a session in the Claude app through Claude Code's Remote Control, and push notifications when a session starts needing you. Each phone gets its own token that the Mac can revoke, and reaches only what this layout needs; Orky stays off the public internet.
