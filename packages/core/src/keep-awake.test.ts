@@ -25,6 +25,13 @@ describe('awakeReason', () => {
     expect(awakeReason({ 'p::s': entry('waiting', t0) }, {}, t0 + MIN)).toEqual({ until: t0 + 120 * MIN, key: 'p::s' })
     expect(awakeReason({ 'p::s': entry('permission', t0) }, {}, t0 + 120 * MIN + 1)).toBeNull()
   })
+
+  it('takes another cap, or none', () => {
+    const t0 = 1_000_000
+    expect(awakeReason({ 'p::s': entry('waiting', t0) }, {}, t0 + 3 * 60 * MIN, 8 * 60 * MIN)).toEqual({ until: t0 + 8 * 60 * MIN, key: 'p::s' })
+    expect(awakeReason({ 'p::s': entry('waiting', t0) }, {}, t0 + 9 * 60 * MIN, 8 * 60 * MIN)).toBeNull()
+    expect(awakeReason({ 'p::s': entry('waiting', t0) }, {}, t0 + 100 * 60 * MIN, null)).toEqual({ until: Infinity, key: 'p::s' })
+  })
 })
 
 class FakeChild extends EventEmitter { killed = false; kill() { this.killed = true; return true } }
@@ -74,6 +81,64 @@ describe('KeepAwake', () => {
     states.hookEvent('p::b', { name: 'Stop', sessionId: 'b' })
     const status = await awake.status()
     expect(status).toMatchObject({ enabled: true, onPower: true, holding: true, running: 1 })
+    awake.dispose(); states.dispose()
+  })
+
+  it('holds the configured hours for a waiting session', () => {
+    const { spawned, states, awake } = setup()
+    awake.configure({ enabled: true, waitingHours: 4 })
+    states.track('p::s', 'claude')
+    states.hookEvent('p::s', { name: 'Notification', sessionId: 'a', notificationType: 'idle_prompt' })
+    vi.advanceTimersByTime(3 * 60 * MIN)
+    expect(spawned[0]!.child.killed).toBe(false)
+    vi.advanceTimersByTime(60 * MIN + 1000)
+    expect(spawned[0]!.child.killed).toBe(true)
+    awake.dispose(); states.dispose()
+  })
+
+  it('with no cap, holds while a session waits and lets go when it closes', () => {
+    const { spawned, states, awake } = setup()
+    awake.configure({ enabled: true, waitingHours: null })
+    states.track('p::s', 'claude')
+    states.hookEvent('p::s', { name: 'Notification', sessionId: 'a', notificationType: 'idle_prompt' })
+    vi.advanceTimersByTime(48 * 60 * MIN)
+    expect(spawned).toHaveLength(1)
+    expect(spawned[0]!.child.killed).toBe(false)
+    states.forget('p::s')
+    vi.advanceTimersByTime(2 * MIN)
+    expect(spawned[0]!.child.killed).toBe(true)
+    awake.dispose(); states.dispose()
+  })
+
+  it('always mode holds with no session at all, and says so', async () => {
+    const { spawned, states, awake } = setup()
+    awake.configure({ enabled: true, mode: 'always' })
+    expect(spawned).toHaveLength(1)
+    vi.advanceTimersByTime(72 * 60 * MIN)
+    expect(spawned[0]!.child.killed).toBe(false)
+    expect(await awake.status()).toMatchObject({ enabled: true, mode: 'always', holding: true, until: null, reason: null })
+    awake.configure({ mode: 'sessions' })
+    expect(spawned[0]!.child.killed).toBe(true)
+    awake.dispose(); states.dispose()
+  })
+
+  it('on battery too, holds idle sleep off only while a session works', () => {
+    const { spawned, states, awake } = setup()
+    const pid = String(process.pid)
+    awake.configure({ enabled: true, batteryWhileWorking: true })
+    states.track('p::s', 'claude')
+    expect(spawned.map(s => s.args)).toEqual([['-i', '-s', '-w', pid]])
+    states.hookEvent('p::s', { name: 'Stop', sessionId: 'a' })
+    expect(spawned[0]!.child.killed).toBe(true)
+    expect(spawned.map(s => s.args)).toEqual([['-i', '-s', '-w', pid], ['-s', '-w', pid]])
+    awake.dispose(); states.dispose()
+  })
+
+  it('without the battery option, holds only on power', () => {
+    const { spawned, states, awake } = setup()
+    awake.configure({ enabled: true })
+    states.track('p::s', 'claude')
+    expect(spawned.map(s => s.args)).toEqual([['-s', '-w', String(process.pid)]])
     awake.dispose(); states.dispose()
   })
 

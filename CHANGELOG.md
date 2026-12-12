@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Keep the Mac awake has two modes on the Phone page: While sessions need it, where you now pick how long a session waiting on you holds the Mac up (2, 4, 8 or 12 hours, or no limit), and Always on power, which keeps it awake whenever it is plugged in so the phone can start or resume anything. The phone's header says which one holds it.
+- Also on battery while a session works, a switch under Keep the Mac awake: unplugged or in a power cut, the Mac does not sleep while a session works (`caffeinate -i`), so a long task is not cut off halfway; it sleeps as usual once nothing works.
+
 ## 0.1.72 (2026-12-12)
 
 ### Added

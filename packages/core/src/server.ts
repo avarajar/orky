@@ -211,7 +211,8 @@ export function createForgeServer(options: ServerOptions) {
   const keepAwake = localOnly ? new KeepAwake({ states }) : null
   if (keepAwake) {
     stateListeners.add((key, entry, prev) => keepAwake.onState(key, entry, prev))
-    keepAwake.setEnabled(readPhoneSettings(join(dataDir, 'phone.json')).keepAwake)
+    const saved = readPhoneSettings(join(dataDir, 'phone.json'))
+    keepAwake.configure({ enabled: saved.keepAwake, mode: saved.keepAwakeMode, waitingHours: saved.waitingHours, batteryWhileWorking: saved.batteryWhileWorking })
   }
   // --- phone access (local mode only): pairing, devices, the phone listener; see phone-access.ts ---
   let mainPort: number | null = null

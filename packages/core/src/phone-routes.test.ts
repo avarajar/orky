@@ -79,6 +79,18 @@ describe('phoneRoutes', () => {
     expect((await res.json()).keepAwake.enabled).toBe(true)
   })
 
+  it('PUT /keep-awake sets the mode and the hours, and refuses others', async () => {
+    const res = await send('PUT', '/keep-awake', { mode: 'always' })
+    expect((await res.json()).keepAwake).toMatchObject({ mode: 'always', waitingHours: 2 })
+    const hours = await send('PUT', '/keep-awake', { mode: 'sessions', waitingHours: null })
+    expect((await hours.json()).keepAwake).toMatchObject({ mode: 'sessions', waitingHours: null })
+    expect((await send('PUT', '/keep-awake', { mode: 'nap' })).status).toBe(400)
+    expect((await send('PUT', '/keep-awake', { waitingHours: 3 })).status).toBe(400)
+    const battery = await send('PUT', '/keep-awake', { batteryWhileWorking: true })
+    expect((await battery.json()).keepAwake.batteryWhileWorking).toBe(true)
+    expect((await send('PUT', '/keep-awake', { batteryWhileWorking: 'yes' })).status).toBe(400)
+  })
+
   it('POST /pair-code answers 409 while off and a code while on', async () => {
     expect((await send('POST', '/pair-code')).status).toBe(409)
     await send('PUT', '/enabled', { on: true })

@@ -121,7 +121,7 @@ describe('shortWait', () => {
 
 describe('awakeLine', () => {
   const spaces = [session('K-1')]
-  const keepAwake = (k: Partial<{ enabled: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null }>) =>
+  const keepAwake = (k: Partial<{ enabled: boolean; mode: 'sessions' | 'always'; batteryWhileWorking: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null }>) =>
     ({ device: null, keepAwake: { enabled: true, onPower: true, holding: false, until: null, reason: null, ...k } })
 
   it('says nothing until the Mac answers, or when keep-awake is off', () => {
@@ -143,6 +143,16 @@ describe('awakeLine', () => {
   it('counts the running sessions the Mac reports over the ones the phone sees', () => {
     const me = keepAwake({ holding: true, until: NOW + 20 * MIN, reason: 'app::task-K-1' })
     expect(awakeLine({ ...me, keepAwake: { ...me.keepAwake, running: 2 } }, spaces, 0, NOW)).toBe('on power · awake while 2 run')
+  })
+
+  it('on battery, stays awake while sessions run when asked to', () => {
+    expect(awakeLine(keepAwake({ onPower: false, batteryWhileWorking: true, running: 1 } as never), spaces, 0, NOW)).toBe('on battery · awake while 1 run')
+    expect(awakeLine(keepAwake({ onPower: false, batteryWhileWorking: true }), spaces, 0, NOW)).toBe('on battery · will sleep')
+  })
+
+  it('says always awake, and names a session held with no limit', () => {
+    expect(awakeLine(keepAwake({ mode: 'always', holding: true }), spaces, 0, NOW)).toBe('on power · always awake')
+    expect(awakeLine(keepAwake({ holding: true, until: null, reason: 'app::task-K-1' }), spaces, 0, NOW)).toBe('awake while K-1 waits on you')
   })
 })
 

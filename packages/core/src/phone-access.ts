@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import QRCode from 'qrcode'
 import type { Runner } from './task-review.js'
-import type { KeepAwake, KeepAwakeStatus } from './keep-awake.js'
+import type { KeepAwake, KeepAwakeMode, KeepAwakeStatus, WaitingHours } from './keep-awake.js'
+
+// what PUT /api/phone/keep-awake may change; what it leaves out stays
+export interface KeepAwakeChange { on?: boolean; mode?: KeepAwakeMode; waitingHours?: WaitingHours; batteryWhileWorking?: boolean }
 import type { PhoneDevice, PhoneDevices } from './phone-devices.js'
 import { readPhoneSettings, writePhoneSettings, type PhoneSettings } from './phone-settings.js'
 import { readServe, readTailscale, serveCommand, serveTarget, startServe, stopServe, tailscaleCli, type TailscaleCli } from './tailscale.js'
@@ -175,9 +178,14 @@ export class PhoneAccess {
     this.save({ enabled: false, serveOwned: false })
   }
 
-  async setKeepAwake(on: boolean): Promise<PhoneStatus> {
-    this.o.keepAwake.setEnabled(on)
-    this.save({ keepAwake: on })
+  async setKeepAwake(change: KeepAwakeChange): Promise<PhoneStatus> {
+    this.o.keepAwake.configure({ enabled: change.on, mode: change.mode, waitingHours: change.waitingHours, batteryWhileWorking: change.batteryWhileWorking })
+    const saved: Partial<PhoneSettings> = {}
+    if (change.on !== undefined) saved.keepAwake = change.on
+    if (change.mode !== undefined) saved.keepAwakeMode = change.mode
+    if (change.waitingHours !== undefined) saved.waitingHours = change.waitingHours
+    if (change.batteryWhileWorking !== undefined) saved.batteryWhileWorking = change.batteryWhileWorking
+    this.save(saved)
     return this.status()
   }
 

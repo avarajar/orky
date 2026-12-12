@@ -216,10 +216,13 @@ describe('PhoneAccess', () => {
   })
 
   it('switches keep-awake and remembers it', async () => {
-    const status = await access.setKeepAwake(true)
+    const status = await access.setKeepAwake({ on: true })
     expect(status.keepAwake.enabled).toBe(true)
     expect(readPhoneSettings(join(dir, 'phone.json')).keepAwake).toBe(true)
-    expect((await access.setKeepAwake(false)).keepAwake.enabled).toBe(false)
+    await access.setKeepAwake({ mode: 'always' })
+    await access.setKeepAwake({ waitingHours: null })
+    expect(readPhoneSettings(join(dir, 'phone.json'))).toMatchObject({ keepAwake: true, keepAwakeMode: 'always', waitingHours: null })
+    expect((await access.setKeepAwake({ on: false })).keepAwake).toMatchObject({ enabled: false, mode: 'always', waitingHours: null })
   })
 
   it('resume turns phone access back on when it was on', async () => {
