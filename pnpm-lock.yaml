@@ -401,6 +401,12 @@ importers:
       postgres:
         specifier: ^3.4.0
         version: 3.4.9
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
+      web-push:
+        specifier: ^4.0.0
+        version: 4.0.0
       ws:
         specifier: ^8.18.0
         version: 8.20.1
