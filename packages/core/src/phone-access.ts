@@ -4,7 +4,7 @@ import type { Runner } from './task-review.js'
 import type { KeepAwake, KeepAwakeStatus } from './keep-awake.js'
 import type { PhoneDevice, PhoneDevices } from './phone-devices.js'
 import { readPhoneSettings, writePhoneSettings, type PhoneSettings } from './phone-settings.js'
-import { readServe, readTailscale, serveCommand, serveTarget, startServe, stopServe } from './tailscale.js'
+import { readServe, readTailscale, serveCommand, serveTarget, startServe, stopServe, tailscaleCli, type TailscaleCli } from './tailscale.js'
 
 // Phone access: a second listener on the Mac's Tailscale address that serves the phone gateway, the
 // `tailscale serve` entry that puts HTTPS in front of it, and pairing codes. Off by default; the state
@@ -13,7 +13,7 @@ import { readServe, readTailscale, serveCommand, serveTarget, startServe, stopSe
 export interface PhoneStatus {
   enabled: boolean
   listening: { host: string; port: number } | null
-  tailscale: { installed: boolean; ip: string | null; dnsName: string | null }
+  tailscale: { installed: boolean; ip: string | null; dnsName: string | null; userspace: boolean }
   serve: { configured: boolean; owned: boolean; command: string | null }
   phoneUrl: string | null
   keepAwake: KeepAwakeStatus
@@ -24,6 +24,8 @@ export interface PhoneStatus {
 export interface PhoneAccessOptions {
   dataDir: string
   run: Runner
+  // the CLI and its daemon socket; found again on every call when left out, so a daemon set up later is used
+  tailscale?: TailscaleCli
   keepAwake: KeepAwake
   devices: PhoneDevices
   // the main listener's port, known once it listens; the phone listener takes the next one by default
@@ -33,6 +35,7 @@ export interface PhoneAccessOptions {
   hostOverride?: string
 }
 
+const LOOPBACK = '127.0.0.1'
 const RESUME_EVERY_MS = 30_000
 const RESUME_TRIES = 20
 
@@ -49,6 +52,17 @@ export class PhoneAccess {
   constructor(o: PhoneAccessOptions) {
     this.o = o
     this.file = join(o.dataDir, 'phone.json')
+  }
+
+  private cli(): TailscaleCli {
+    return this.o.tailscale ?? tailscaleCli()
+  }
+
+  // a userspace daemon gives the Mac no Tailscale address to bind: listen on loopback, where `tailscale serve` forwards
+  private hostFor(tailscale: { ip: string | null; userspace: boolean }): string | null {
+    if (this.o.hostOverride) return this.o.hostOverride
+    if (tailscale.userspace && tailscale.ip) return LOOPBACK
+    return tailscale.ip
   }
 
   private settings(): PhoneSettings {
@@ -71,22 +85,24 @@ export class PhoneAccess {
 
   async status(): Promise<PhoneStatus> {
     const settings = this.settings()
+    const cli = this.cli()
     const [tailscale, serve, keepAwake] = await Promise.all([
-      readTailscale(this.o.run),
-      readServe(this.o.run),
+      readTailscale(this.o.run, cli),
+      readServe(this.o.run, cli),
       this.o.keepAwake.status(),
     ])
-    const host = this.listener?.host ?? this.o.hostOverride ?? tailscale.ip
+    const host = this.listener?.host ?? this.hostFor(tailscale)
     const port = this.listener?.port ?? this.port()
     const target = host && port ? serveTarget(host, port) : null
     const configured = !!this.listener && !!target && serve.https443 === target
     let phoneUrl: string | null = null
-    if (this.listener) phoneUrl = configured && tailscale.dnsName ? `https://${tailscale.dnsName}` : `http://${this.listener.host}:${this.listener.port}`
+    if (this.listener && configured && tailscale.dnsName) phoneUrl = `https://${tailscale.dnsName}`
+    else if (this.listener && this.listener.host !== LOOPBACK) phoneUrl = `http://${this.listener.host}:${this.listener.port}`
     return {
       enabled: !!this.listener,
       listening: this.listener ? { host: this.listener.host, port: this.listener.port } : null,
-      tailscale: { installed: tailscale.installed, ip: tailscale.ip, dnsName: tailscale.dnsName },
-      serve: { configured, owned: settings.serveOwned, command: target ? serveCommand(target) : null },
+      tailscale: { installed: tailscale.installed, ip: tailscale.ip, dnsName: tailscale.dnsName, userspace: tailscale.userspace },
+      serve: { configured, owned: settings.serveOwned, command: target ? serveCommand(target, cli) : null },
       phoneUrl,
       keepAwake,
       devices: this.o.devices.list(),
@@ -128,7 +144,7 @@ export class PhoneAccess {
 
   private async open(): Promise<void> {
     if (this.listener) return
-    const host = this.o.hostOverride ?? (await readTailscale(this.o.run)).ip
+    const host = this.o.hostOverride ?? this.hostFor(await readTailscale(this.o.run, this.cli()))
     if (!host) {
       this.error = 'Tailscale has no IPv4 address on this Mac. Install Tailscale, sign in and connect, then try again.'
       return
@@ -153,7 +169,7 @@ export class PhoneAccess {
     this.o.devices.endCodes()
     const settings = this.settings()
     if (settings.serveOwned) {
-      const stopped = await stopServe(this.o.run)
+      const stopped = await stopServe(this.o.run, this.cli())
       if (!stopped.ok) this.error = `Could not remove the tailscale serve entry: ${stopped.error}`
     }
     this.save({ enabled: false, serveOwned: false })
@@ -172,7 +188,7 @@ export class PhoneAccess {
         this.error = 'Turn on Phone access first.'
         return this.status()
       }
-      const result = await startServe(this.o.run, serveTarget(this.listener.host, this.listener.port))
+      const result = await startServe(this.o.run, serveTarget(this.listener.host, this.listener.port), this.cli())
       if (result.ok) this.save({ serveOwned: true })
       else this.error = `tailscale serve failed: ${result.error}`
       return this.status()

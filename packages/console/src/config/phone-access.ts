@@ -10,16 +10,24 @@ export const TAILSCALE_DOWNLOAD = 'https://tailscale.com/download'
 export function phoneSteps(status: PhoneStatus): PhoneStep[] {
   const { tailscale, listening, serve, phoneUrl, devices } = status
   const tailscaleStep: PhoneStep = tailscale.installed && tailscale.ip
-    ? { id: 'tailscale', done: true, text: `Tailscale is connected (${tailscale.ip})` }
+    ? { id: 'tailscale', done: true, text: `Tailscale is connected${tailscale.userspace ? ' in userspace mode' : ''} (${tailscale.ip})` }
     : tailscale.installed
       ? { id: 'tailscale', done: false, text: 'Open Tailscale on this Mac and connect' }
       : { id: 'tailscale', done: false, text: 'Install Tailscale on this Mac and on the phone, signed in to the same account' }
+  // a userspace daemon gives the Mac no tailnet address: the listener is on loopback and only `tailscale serve` reaches it
+  const loopbackOnly = tailscale.userspace && !serve.configured
   const listenerStep: PhoneStep = listening
-    ? { id: 'listener', done: true, text: `Phone access is on at ${listening.host}:${listening.port}` }
+    ? { id: 'listener', done: true, text: loopbackOnly ? 'Phone access is on, on this Mac only until HTTPS is set up' : `Phone access is on at ${listening.host}:${listening.port}` }
     : { id: 'listener', done: false, text: 'Turn on Phone access' }
   const serveStep: PhoneStep = serve.configured
     ? { id: 'serve', done: true, text: `HTTPS is on: ${phoneUrl ?? ''}`.trim() }
-    : { id: 'serve', done: false, text: 'Set up HTTPS, so the phone can use the microphone, install Orky and get notifications', ...(serve.command ? { command: serve.command } : {}) }
+    : {
+        id: 'serve', done: false,
+        text: tailscale.userspace
+          ? 'Set up HTTPS: in userspace mode it is the only way the phone reaches this Mac'
+          : 'Set up HTTPS, so the phone can use the microphone, install Orky and get notifications',
+        ...(serve.command ? { command: serve.command } : {}),
+      }
   const n = devices.length
   const pairStep: PhoneStep = n > 0
     ? { id: 'pair', done: true, text: `${n} phone${n === 1 ? '' : 's'} paired` }

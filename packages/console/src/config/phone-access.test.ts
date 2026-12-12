@@ -12,7 +12,7 @@ const awake = (over: Partial<PhoneStatus['keepAwake']> = {}): PhoneStatus['keepA
 const base = (over: Partial<PhoneStatus> = {}): PhoneStatus => ({
   enabled: false,
   listening: null,
-  tailscale: { installed: true, ip: '100.101.102.103', dnsName: 'studio-mac.example-tailnet.ts.net' },
+  tailscale: { installed: true, ip: '100.101.102.103', dnsName: 'studio-mac.example-tailnet.ts.net', userspace: false },
   serve: { configured: false, owned: false, command: 'tailscale serve --bg --https=443 http://100.101.102.103:3001' },
   phoneUrl: null,
   keepAwake: awake({ enabled: false }),
@@ -28,14 +28,14 @@ describe('phoneSteps', () => {
   })
 
   it('asks to install Tailscale when it is missing', () => {
-    const steps = phoneSteps(base({ tailscale: { installed: false, ip: null, dnsName: null }, serve: { configured: false, owned: false, command: null } }))
+    const steps = phoneSteps(base({ tailscale: { installed: false, ip: null, dnsName: null, userspace: false }, serve: { configured: false, owned: false, command: null } }))
     expect(steps[0]).toMatchObject({ id: 'tailscale', done: false })
     expect(steps[0].text).toMatch(/Install Tailscale/)
-    expect(done(base({ tailscale: { installed: false, ip: null, dnsName: null } }))).toEqual({ tailscale: false, listener: false, serve: false, pair: false })
+    expect(done(base({ tailscale: { installed: false, ip: null, dnsName: null, userspace: false } }))).toEqual({ tailscale: false, listener: false, serve: false, pair: false })
   })
 
   it('asks to connect when Tailscale is installed without an address', () => {
-    const steps = phoneSteps(base({ tailscale: { installed: true, ip: null, dnsName: null } }))
+    const steps = phoneSteps(base({ tailscale: { installed: true, ip: null, dnsName: null, userspace: false } }))
     expect(steps[0].done).toBe(false)
     expect(steps[0].text).toMatch(/connect/i)
   })
@@ -53,6 +53,18 @@ describe('phoneSteps', () => {
     expect(steps[1]).toMatchObject({ done: true })
     expect(steps[1].text).toContain('100.101.102.103:3001')
     expect(steps[2]).toMatchObject({ id: 'serve', done: false, command: 'tailscale serve --bg --https=443 http://100.101.102.103:3001' })
+  })
+
+  it('says the phone needs HTTPS when Tailscale runs in userspace', () => {
+    const status = base({
+      enabled: true, listening: { host: '127.0.0.1', port: 3001 }, phoneUrl: null,
+      tailscale: { installed: true, ip: '100.101.102.103', dnsName: 'studio-mac.example-tailnet.ts.net', userspace: true },
+      serve: { configured: false, owned: false, command: 'tailscale --socket=/s/ts.sock serve --bg --https=443 http://127.0.0.1:3001' },
+    })
+    const steps = phoneSteps(status)
+    expect(steps[0].text).toBe('Tailscale is connected in userspace mode (100.101.102.103)')
+    expect(steps[1].text).toBe('Phone access is on, on this Mac only until HTTPS is set up')
+    expect(steps[2].text).toMatch(/^Set up HTTPS: in userspace mode it is the only way the phone reaches this Mac/)
   })
 
   it('shows the HTTPS address when serve is set up, and no command', () => {
