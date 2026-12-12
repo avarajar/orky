@@ -1,0 +1,34 @@
+/* The phone layout (docs/design/visions/phone/mobile-v2.html), on theme.css's Aurora+ tokens.
+   Classes start with ph- so nothing here reaches the desktop console's own. */
+
+html, body { background: var(--bg); color: var(--ink); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font: 400 14px/20px var(--font); -webkit-text-size-adjust: 100%; }
+#app { min-height: 100dvh; }
+
+.ph-app { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; padding-top: env(safe-area-inset-top); }
+.ph-view { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ph-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ph-scroll::-webkit-scrollbar { display: none; }
+.ph-aurora { position: absolute; inset: -40% -20% auto -20%; height: 340px; pointer-events: none; filter: blur(20px);
+  background: radial-gradient(closest-side at 30% 60%, color-mix(in srgb, var(--teal) 30%, transparent), transparent),
+    radial-gradient(closest-side at 70% 40%, color-mix(in srgb, var(--purple) 30%, transparent), transparent); }
+
+/* buttons */
+.ph-btn { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; text-align: center; height: 42px; line-height: 42px; border-radius: 12px; font: 600 14px var(--font); background: var(--card-2); color: var(--ink); box-shadow: 0 0 0 1px var(--hair-2); transition: transform .15s var(--ease), opacity .15s; }
+.ph-btn:active { transform: scale(.97); }
+.ph-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ph-btn[disabled] { opacity: .45; cursor: default; transform: none; }
+.ph-btn.primary { background: var(--blue); color: var(--on-accent); box-shadow: 0 3px 0 color-mix(in srgb, var(--blue) 55%, #000); }
+.ph-btn.ok { background: var(--green); color: var(--on-state); box-shadow: 0 3px 0 color-mix(in srgb, var(--green) 55%, #000); }
+.ph-btn.ghost { background: transparent; }
+.ph-acts { display: flex; gap: 8px; }
+
+/* pairing */
+.ph-pair { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 24px 24px calc(40px + env(safe-area-inset-bottom)); }
+.ph-pair h1 { margin: 0; font: 650 30px/34px var(--serif); letter-spacing: -.01em; }
+.ph-pair p { margin: 0; color: var(--ink-2); }
+.ph-digits { display: flex; gap: 8px; justify-content: space-between; }
+.ph-digit { width: 0; flex: 1; height: 58px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); text-align: center; font: 500 26px var(--mono); box-shadow: 0 0 0 1px var(--hair-2); outline: none; caret-color: var(--blue); }
+.ph-digit:focus { box-shadow: 0 0 0 2px var(--blue); }
+.ph-pair .ph-error { color: var(--red-ink); font-size: 13px; min-height: 20px; }
+.ph-pair .ph-hint { color: var(--ink-3); font-size: 12.5px; }

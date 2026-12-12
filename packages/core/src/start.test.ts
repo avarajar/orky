@@ -48,6 +48,21 @@ describe('startForge', () => {
     expect(await (await fetch(`http://127.0.0.1:${port}/tasks/anything`)).text()).toContain('<title>console</title>')
   })
 
+  it('serves the phone shell under /phone and the console everywhere else', async () => {
+    const consoleDist = join(home, 'console')
+    mkdirSync(consoleDist)
+    writeFileSync(join(consoleDist, 'index.html'), '<!doctype html><title>console</title>')
+    writeFileSync(join(consoleDist, 'phone.html'), '<!doctype html><title>phone</title>')
+    const port = await freePort()
+    track(await startForge({ port, version: '9.9.9', consoleDist }))
+
+    const page = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).text()
+    expect(await page('/phone')).toContain('<title>phone</title>')
+    expect(await page('/phone/s/app/task-ABC-1')).toContain('<title>phone</title>')
+    expect(await page('/phonebook')).toContain('<title>console</title>')
+    expect(await page('/tasks/anything')).toContain('<title>console</title>')
+  })
+
   it('reports a Forge already on the port instead of starting a second one', async () => {
     const port = await freePort()
     track(await startForge({ port, version: '1.0.0' }))

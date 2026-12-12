@@ -53,6 +53,13 @@ export async function startForge(options: StartForgeOptions): Promise<StartForge
   if (consoleDist && existsSync(join(consoleDist, 'index.html'))) {
     const { serveStatic } = await import('@hono/node-server/serve-static')
     server.app.use('/*', serveStatic({ root: consoleDist }))
+    // the phone layout is its own shell: /phone and every path under it get phone.html
+    const phoneFile = join(consoleDist, 'phone.html')
+    if (existsSync(phoneFile)) {
+      const phoneHtml = readFileSync(phoneFile, 'utf-8')
+      server.app.get('/phone', (c) => c.html(phoneHtml))
+      server.app.get('/phone/*', (c) => c.html(phoneHtml))
+    }
     // SPA fallback: serve index.html for non-API routes
     const indexHtml = readFileSync(join(consoleDist, 'index.html'), 'utf-8')
     server.app.get('*', (c) => c.html(indexHtml))
