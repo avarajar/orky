@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +11,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
 const TOKEN = 'master-token-0123456789abcdef'
 
 describe('phoneAllowed', () => {
+  it('serves every icon the web app manifest names, so Chrome can install the app', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../../console/public/phone.webmanifest', import.meta.url), 'utf8')) as { icons: Array<{ src: string }> }
+    expect(manifest.icons.map(i => i.src)).toEqual(expect.arrayContaining(['/orky-192.png', '/orky-512.png']))
+    for (const icon of manifest.icons) expect(phoneAllowed('GET', icon.src)).toBe(true)
+  })
+
   it('allows what the phone layout needs', () => {
     expect(phoneAllowed('GET', '/api/cw/permission/app/task-1')).toBe(true)
     expect(phoneAllowed('GET', '/api/cw/spaces')).toBe(true)

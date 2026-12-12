@@ -160,7 +160,7 @@ describe('PhoneAccess', () => {
 
   it('reports a listener that cannot open', async () => {
     const failing = new PhoneAccess({
-      dataDir: dir, run: tailscaleRunner(ts), keepAwake, devices, mainPort: () => 3000,
+      dataDir: dir, run: tailscaleRunner(ts), tailscale: { bin: 'tailscale', socket: null }, keepAwake, devices, mainPort: () => 3000,
       listen: async () => { throw Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE' }) },
     })
     const status = await failing.setEnabled(true)

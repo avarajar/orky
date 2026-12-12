@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Chrome on Android offers to install Orky as an app on the phone, not only to add a shortcut: the web app manifest now has the 192 and 512 px icons Chrome asks for.
+
 ## 0.1.70 (2026-12-12)
 
 ### Changed
