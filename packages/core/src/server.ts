@@ -15,6 +15,7 @@ import { CWReader } from './cw-reader.js'
 import { cwRoutes, resolveCwBin } from './cw-routes.js'
 import { skillRoutes } from './skill-routes.js'
 import { PTYManager, slashLine } from './pty-manager.js'
+import { launchSession } from './cw-start.js'
 import { StateTracker, remoteClassifierFromEnv } from './session-state.js'
 import { createStateLog } from './state-log.js'
 import { ClaudeHooks, HOOK_PATH, SESSION_HEADER, TOKEN_HEADER } from './claude-hooks.js'
@@ -373,6 +374,25 @@ export function createForgeServer(options: ServerOptions) {
       },
     }))
   }
+
+  // ── Phone: resume a session headless ──
+  // a session with no terminal (the Mac's console never opened it, or Orky restarted) starts with no browser tab;
+  // one already live is left as it is
+  app.post('/api/cw/launch/:project/:sessionDir', (c) => {
+    const outcome = launchSession(c.req.param('project'), c.req.param('sessionDir'), { reader: cwReader, manager: ptyManager, general: generalSessions })
+    if (outcome === 'unknown') return c.json({ error: 'Unknown session' }, 404)
+    if (outcome === 'failed') return c.json({ error: 'The session\'s terminal could not start' }, 500)
+    return c.json({ ok: true, live: outcome === 'live' })
+  })
+
+  // ── Phone: read-only terminal screen ──
+  // what a session's terminal shows, read through its headless emulator, for the phone's read-only view; nothing can be typed here
+  const SCREEN_ROWS = 120
+  app.get('/api/cw/screen/:project/:sessionDir', async (c) => {
+    const text = await states.readScreen(`${c.req.param('project')}::${c.req.param('sessionDir')}`)
+    if (text === null) return c.json({ error: 'The session has no live terminal' }, 404)
+    return c.json({ screen: text.split('\n').slice(-SCREEN_ROWS).join('\n') })
+  })
 
   async function resolveAction(c: Context): Promise<
     | { action: ActionDef; cwd: string; logId: string; env: Record<string, string> }

@@ -24,7 +24,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyDirOnBuild: true,
-    rollupOptions: { external: SHARED_NAMES }
+    // the desktop console and the phone layout; the import map above goes into both pages
+    rollupOptions: { external: SHARED_NAMES, input: { main: 'index.html', phone: 'phone.html' } }
   },
   server: {
     proxy: {

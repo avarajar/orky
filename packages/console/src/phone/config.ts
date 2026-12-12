@@ -1,0 +1,124 @@
+import type { CWSession, SessionState, SessionStateEntry } from '@forge-dev/core'
+import { laneSessions } from '../config/lane.js'
+import { sessionKey, sessionLabel } from '../config/types.js'
+import { missingFor, type VoiceCommand, type VoiceMissing } from '../config/voiceCommand.js'
+import type { ProjectMap, QuickStart } from '../config/quickStart.js'
+
+type States = Record<string, SessionStateEntry>
+
+// one session on the phone's list, with the one thing to do about it
+export interface PhoneCard {
+  key: string
+  session: CWSession
+  label: string
+  state: SessionState | null
+  // how long it has been in its state; null without a live state
+  waitMs: number | null
+  // what it asks: "<tool>: <target>" for a permission; a waiting session's last message comes with the conversation
+  ask: string | null
+  action: 'permission' | 'reply' | 'open' | 'resume'
+  // it has a terminal on the Mac right now
+  live: boolean
+}
+
+const IDLE_TODAY_MAX = 10
+
+function cardOf(session: CWSession, states: States, now: number): PhoneCard {
+  const key = sessionKey(session)
+  const entry = states[key]
+  const live = Boolean(entry && entry.state !== 'exited')
+  const permission = entry?.state === 'permission' ? entry.permission : undefined
+  return {
+    key,
+    session,
+    label: sessionLabel(session),
+    state: entry?.state ?? null,
+    waitMs: entry ? Math.max(0, now - entry.since) : null,
+    ask: permission ? (permission.target ? `${permission.tool}: ${permission.target}` : permission.tool) : null,
+    action: !live ? 'resume' : entry!.state === 'permission' ? 'permission' : entry!.state === 'waiting' ? 'reply' : 'open',
+    live,
+  }
+}
+
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
+
+// the list: what needs you (the lane's order), what works, then what was opened today and rests, newest first
+export function phoneSections(spaces: CWSession[], states: States, now: number): { needs: PhoneCard[]; working: PhoneCard[]; idleToday: PhoneCard[] } {
+  const needSessions = laneSessions(spaces, states)
+  const taken = new Set(needSessions.map(sessionKey))
+  const working = spaces.filter(s => !taken.has(sessionKey(s)) && states[sessionKey(s)]?.state === 'working')
+  for (const s of working) taken.add(sessionKey(s))
+  const idleToday = spaces
+    .filter(s => !taken.has(sessionKey(s)) && s.status !== 'done')
+    .map(s => ({ s, opened: Date.parse(s.last_opened) }))
+    .filter(({ opened }) => Number.isFinite(opened) && sameDay(opened, now))
+    .sort((a, b) => b.opened - a.opened)
+    .slice(0, IDLE_TODAY_MAX)
+    .map(({ s }) => s)
+  const card = (s: CWSession) => cardOf(s, states, now)
+  return { needs: needSessions.map(card), working: working.map(card), idleToday: idleToday.map(card) }
+}
+
+// a glance's worth of time: seconds under a minute, whole minutes under an hour
+export function shortWait(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} m`
+  const h = Math.floor(m / 60), rest = m % 60
+  return rest ? `${h} h ${rest} m` : `${h} h`
+}
+
+/* ── The header's awake line, from /api/phone/me ── */
+
+export interface PhoneMe {
+  device: { id: string; name: string; createdAt: number; lastSeen: number } | null
+  // running: sessions working now, as the Mac counts them
+  keepAwake: { enabled: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null; running?: number }
+}
+
+// whether the Mac stays up and why; nothing while keep-awake is off or unknown
+export function awakeLine(me: PhoneMe | null, spaces: CWSession[], workingCount: number, now: number): string | null {
+  const k = me?.keepAwake
+  if (!k?.enabled) return null
+  if (k.onPower === false) return 'on battery · will sleep'
+  const running = k.running ?? workingCount
+  if (k.holding && running > 0) return `on power · awake while ${running} run`
+  if (k.holding && k.until && k.reason) {
+    const held = spaces.find(s => sessionKey(s) === k.reason)
+    const name = held ? sessionLabel(held) : k.reason.slice(k.reason.indexOf('::') + 2)
+    return `awake ${shortWait(k.until - now)} more for ${name}`
+  }
+  return k.onPower ? 'on power · will sleep when idle' : null
+}
+
+/* ── Starting from the phone ── */
+
+const MISSING_REASON: Record<VoiceMissing, string> = {
+  project: 'it needs a project: say “en <project>”',
+  task: 'it needs a ticket, a PR or what to do',
+  loop: 'a loop needs its prompt and interval, set in New task',
+}
+
+// what the spoken or typed start posts through quickStart, or why only the Mac's New task can start it
+export function phoneStartFrom(cmd: VoiceCommand, projects: ProjectMap, accounts: string[] = []): QuickStart | { finishOnMac: string } {
+  const missing = missingFor(cmd)
+  if (missing.length) return { finishOnMac: MISSING_REASON[missing[0]] }
+  // "with what I copied" means the Mac's clipboard, which the phone cannot read
+  if (cmd.clipboard) return { finishOnMac: 'the phone cannot read what was copied' }
+  const project = cmd.project && projects[cmd.project] ? cmd.project : ''
+  if (cmd.project && !project) return { finishOnMac: `${cmd.project} is not a CW project` }
+  const said = cmd.account && accounts.includes(cmd.account) ? cmd.account : undefined
+  const account = said || (project ? projects[project].account : '') || (cmd.type === 'general' ? accounts[0] ?? '' : '')
+  if (!account) return { finishOnMac: 'no account to run it on' }
+  return {
+    type: cmd.type,
+    project,
+    account,
+    value: cmd.task ?? '',
+    projects,
+    ...(cmd.harness ? { harness: cmd.harness } : {}),
+    ...(cmd.model ? { model: cmd.model } : {}),
+    ...(cmd.description ? { description: cmd.description } : {}),
+  }
+}

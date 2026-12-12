@@ -30,6 +30,12 @@ describe('quickStart', () => {
     expect(JSON.parse(init.body)).toEqual({ type: 'dev', project: 'app', task: 'MOB-1', account: 'acme', disabledMcps: ['mcp__slack'] })
   })
 
+  it('keeps a spoken description beside the task', async () => {
+    await quickStart({ type: 'dev', project: 'app', account: 'acme', value: 'export-csv', projects, description: 'export the session list as CSV' })
+    const [, init] = fetchMock.mock.calls.find(([u]) => u === '/api/cw/start') as [string, { body: string }]
+    expect(JSON.parse(init.body)).toMatchObject({ task: 'export-csv', description: 'export the session list as CSV' })
+  })
+
   it('sends a loop to New task instead of starting it', async () => {
     expect(await quickStart({ type: 'loop', project: 'app', account: 'acme', value: 'every hour', projects })).toEqual({ kind: 'drawer' })
     expect(fetchMock).not.toHaveBeenCalledWith('/api/cw/start', expect.anything())

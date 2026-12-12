@@ -38,6 +38,23 @@ describe('Forge Server', () => {
     expect(await res.json()).toEqual({ classifier: 'local', shadow: false, states: {} })
   })
 
+  it('GET /api/cw/screen/:project/:sessionDir reads a tracked terminal\'s screen, its last 120 rows', async () => {
+    server.states.track('app::task-SCR-1', 'claude')
+    server.states.output('app::task-SCR-1', Array.from({ length: 150 }, (_, i) => `row ${i}`).join('\r\n') + '\r\n')
+    const res = await server.fetch('/api/cw/screen/app/task-SCR-1')
+    expect(res.status).toBe(200)
+    const { screen } = await res.json() as { screen: string }
+    const rows = screen.split('\n')
+    expect(rows).toHaveLength(120)
+    expect(rows[0]).toBe('row 30')
+    expect(rows[119]).toBe('row 149')
+    server.states.forget('app::task-SCR-1')
+
+    const unknown = await server.fetch('/api/cw/screen/app/task-NOPE')
+    expect(unknown.status).toBe(404)
+    expect(await unknown.json()).toEqual({ error: 'The session has no live terminal' })
+  })
+
   it('POST /api/cw/terminal/command checks the line and the session before typing', async () => {
     const send = (body: unknown) => server.fetch('/api/cw/terminal/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     expect((await send({ project: 'forge', sessionDir: 'task-a', line: 'rm -rf ~' })).status).toBe(400)

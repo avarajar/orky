@@ -1,0 +1,134 @@
+import { describe, it, expect } from 'vitest'
+import type { CWSession, SessionStateEntry } from '@forge-dev/core'
+import { awakeLine, phoneSections, phoneStartFrom, shortWait } from './config.js'
+import { parseVoiceCommand } from '../config/voiceCommand.js'
+
+const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
+const MIN = 60_000
+
+const session = (task: string, opened = NOW - 5 * MIN, extra: Partial<CWSession> = {}): CWSession => ({
+  project: 'app', task, type: 'task', account: 'acme', worktree: '/w', notes: '', status: 'active',
+  created: new Date(opened).toISOString(), last_opened: new Date(opened).toISOString(), opens: 1, sessionDir: `task-${task}`, ...extra,
+})
+const entry = (state: SessionStateEntry['state'], since: number, extra: Partial<SessionStateEntry> = {}): SessionStateEntry =>
+  ({ state, since, confidence: 1, source: 'hook', ...extra })
+
+describe('phoneSections', () => {
+  it('puts the sessions that need you first, longest wait first, then the working ones, then today\'s idle ones', () => {
+    const spaces = [session('A-1'), session('A-2'), session('A-3'), session('A-4'), session('A-5')]
+    const states = {
+      'app::task-A-1': entry('working', NOW - 2 * MIN),
+      'app::task-A-2': entry('waiting', NOW - 1 * MIN),
+      'app::task-A-3': entry('permission', NOW - 3 * MIN, { permission: { tool: 'Bash', target: 'pnpm test' } }),
+      'app::task-A-4': entry('idle', NOW - 30 * MIN),
+    }
+    const { needs, working, idleToday } = phoneSections(spaces, states, NOW)
+    expect(needs.map(c => c.session.task)).toEqual(['A-3', 'A-2'])
+    expect(working.map(c => c.session.task)).toEqual(['A-1'])
+    expect(idleToday.map(c => c.session.task).sort()).toEqual(['A-4', 'A-5'])
+    expect(needs[0]).toMatchObject({ key: 'app::task-A-3', label: 'A-3', state: 'permission', waitMs: 3 * MIN, action: 'permission', live: true })
+    expect(needs[1]).toMatchObject({ state: 'waiting', action: 'reply', ask: null, live: true })
+    expect(working[0]).toMatchObject({ state: 'working', action: 'open', waitMs: 2 * MIN })
+  })
+
+  it('reads a permission as the tool and what it acts on', () => {
+    const spaces = [session('B-1'), session('B-2')]
+    const states = {
+      'app::task-B-1': entry('permission', NOW, { permission: { tool: 'Bash', target: 'pnpm test' } }),
+      'app::task-B-2': entry('permission', NOW, { permission: { tool: 'WebFetch' } }),
+    }
+    const asks = phoneSections(spaces, states, NOW).needs.map(c => c.ask)
+    expect(asks).toEqual(['Bash: pnpm test', 'WebFetch'])
+  })
+
+  it('offers Resume for a session with no live terminal', () => {
+    const spaces = [session('C-1'), session('C-2')]
+    const states = { 'app::task-C-2': entry('exited', NOW - MIN, { exitCode: 0 }) }
+    const { idleToday } = phoneSections(spaces, states, NOW)
+    expect(idleToday.map(c => [c.session.task, c.action, c.live, c.state])).toEqual([
+      ['C-1', 'resume', false, null],
+      ['C-2', 'resume', false, 'exited'],
+    ])
+    expect(idleToday[0].waitMs).toBeNull()
+  })
+
+  it('leaves yesterday\'s and closed sessions out of idle today, newest first, ten at most', () => {
+    const yesterday = new Date(2026, 11, 10, 23, 30).getTime()
+    const spaces = [
+      session('Y-1', yesterday),
+      session('D-1', NOW - MIN, { status: 'done' }),
+      ...Array.from({ length: 12 }, (_, i) => session(`T-${i}`, NOW - (i + 1) * MIN)),
+    ]
+    const { idleToday } = phoneSections(spaces.reverse(), {}, NOW)
+    expect(idleToday).toHaveLength(10)
+    expect(idleToday.map(c => c.session.task)).toEqual(Array.from({ length: 10 }, (_, i) => `T-${i}`))
+  })
+
+  it('keeps a working session that was opened yesterday', () => {
+    const spaces = [session('W-1', new Date(2026, 11, 9).getTime())]
+    expect(phoneSections(spaces, { 'app::task-W-1': entry('working', NOW) }, NOW).working).toHaveLength(1)
+  })
+})
+
+describe('shortWait', () => {
+  it('reads seconds, minutes and hours the way a glance needs', () => {
+    expect(shortWait(12_000)).toBe('12 s')
+    expect(shortWait(3 * MIN + 20_000)).toBe('3 m')
+    expect(shortWait(60 * MIN)).toBe('1 h')
+    expect(shortWait(80 * MIN)).toBe('1 h 20 m')
+  })
+})
+
+describe('awakeLine', () => {
+  const spaces = [session('K-1')]
+  const keepAwake = (k: Partial<{ enabled: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null }>) =>
+    ({ device: null, keepAwake: { enabled: true, onPower: true, holding: false, until: null, reason: null, ...k } })
+
+  it('says nothing until the Mac answers, or when keep-awake is off', () => {
+    expect(awakeLine(null, spaces, 0, NOW)).toBeNull()
+    expect(awakeLine(keepAwake({ enabled: false }), spaces, 0, NOW)).toBeNull()
+  })
+
+  it('says the Mac sleeps on battery', () => {
+    expect(awakeLine(keepAwake({ onPower: false }), spaces, 2, NOW)).toBe('on battery · will sleep')
+  })
+
+  it('says why it stays awake', () => {
+    expect(awakeLine(keepAwake({ holding: true, until: NOW + 20 * MIN, reason: 'app::task-K-1' }), spaces, 3, NOW)).toBe('on power · awake while 3 run')
+    expect(awakeLine(keepAwake({ holding: true, until: NOW + 80 * MIN, reason: 'app::task-K-1' }), spaces, 0, NOW)).toBe('awake 1 h 20 m more for K-1')
+    expect(awakeLine(keepAwake({ holding: true, until: NOW + 5 * MIN, reason: 'app::gone' }), spaces, 0, NOW)).toBe('awake 5 m more for gone')
+    expect(awakeLine(keepAwake({}), spaces, 0, NOW)).toBe('on power · will sleep when idle')
+  })
+
+  it('counts the running sessions the Mac reports over the ones the phone sees', () => {
+    const me = keepAwake({ holding: true, until: NOW + 20 * MIN, reason: 'app::task-K-1' })
+    expect(awakeLine({ ...me, keepAwake: { ...me.keepAwake, running: 2 } }, spaces, 0, NOW)).toBe('on power · awake while 2 run')
+  })
+})
+
+describe('phoneStartFrom', () => {
+  const projects = { orky: { path: '/p/orky', account: 'acme' }, kioku: { path: '/p/kioku', account: 'other' } }
+  const known = { projects: Object.keys(projects), accounts: ['acme', 'other'] }
+  const heard = (text: string) => parseVoiceCommand(text, known)
+
+  it('sends a command without a project to the Mac', () => {
+    const out = phoneStartFrom(heard('task ABC-12'), projects, known.accounts)
+    expect(out).toEqual({ finishOnMac: expect.stringContaining('project') })
+  })
+
+  it('sends a loop and a clipboard start to the Mac', () => {
+    expect(phoneStartFrom(heard('loop en orky'), projects, known.accounts)).toHaveProperty('finishOnMac')
+    expect(phoneStartFrom({ ...heard('task en orky'), clipboard: true }, projects, known.accounts)).toHaveProperty('finishOnMac')
+  })
+
+  it('starts a task with the project\'s account, or the one said', () => {
+    const cmd = heard('task en orky ABC-12')
+    expect(phoneStartFrom(cmd, projects, known.accounts)).toMatchObject({ type: 'dev', project: 'orky', account: 'acme', value: cmd.task, projects })
+    expect(phoneStartFrom({ ...cmd, account: 'other' }, projects, known.accounts)).toMatchObject({ account: 'other' })
+  })
+
+  it('starts a general session without a project on the first account', () => {
+    expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, known.accounts)).toMatchObject({ type: 'general', project: '', account: 'acme' })
+    expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, [])).toHaveProperty('finishOnMac')
+  })
+})

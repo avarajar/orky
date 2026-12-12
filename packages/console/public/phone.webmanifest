@@ -1,0 +1,15 @@
+{
+  "name": "Orky",
+  "short_name": "Orky",
+  "description": "Attend Orky's sessions from the phone",
+  "start_url": "/phone",
+  "scope": "/phone",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0D22",
+  "theme_color": "#0B0D22",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/orky-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
