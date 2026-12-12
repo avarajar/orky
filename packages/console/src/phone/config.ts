@@ -122,3 +122,33 @@ export function phoneStartFrom(cmd: VoiceCommand, projects: ProjectMap, accounts
     ...(cmd.description ? { description: cmd.description } : {}),
   }
 }
+
+/* ── The conversation, from /api/cw/conversation ── */
+
+// one line of a session's Claude Code conversation; a tool call is a pointer, never its output
+export interface ConversationItem { id: string; role: 'user' | 'agent' | 'tool'; text?: string; tool?: string; target?: string; at: number | null }
+
+// polling with ?after= hands back what came since; anything seen twice is kept once, in order
+export function mergeConversation(prev: ConversationItem[], next: ConversationItem[]): ConversationItem[] {
+  if (!next.length) return prev
+  const seen = new Set(prev.map(i => i.id))
+  const added = next.filter(i => !seen.has(i.id))
+  return added.length ? [...prev, ...added] : prev
+}
+
+const ASK_MAX = 200
+
+// what a waiting session last said, short enough for its card
+export function lastAgentLine(items: ConversationItem[]): string | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const text = items[i]!.role === 'agent' ? items[i]!.text?.replace(/\s+/g, ' ').trim() : ''
+    if (text) return text.length > ASK_MAX ? `${text.slice(0, ASK_MAX - 1)}…` : text
+  }
+  return null
+}
+
+// what the bottom of a session's page offers: a reply box (Claude Code with a terminal), Resume (no terminal), or nothing to type into
+export function composerMode(card: PhoneCard, harness: string | undefined): 'reply' | 'resume' | 'readonly' {
+  if ((harness ?? 'claude') !== 'claude') return 'readonly'
+  return card.live ? 'reply' : 'resume'
+}

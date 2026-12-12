@@ -45,6 +45,14 @@ describe('GET /conversation/:project/:sessionDir', () => {
     expect((await missing.app.request('/conversation/app/task-1')).status).toBe(404)
   })
 
+  it('answers only the newest items with ?limit=, capped at 200', async () => {
+    const { app } = setup({ transcript: () => FIXTURE })
+    const body = await (await app.request('/conversation/app/task-1?limit=2')).json() as { items: Array<{ id: string }> }
+    expect(body.items.map(i => i.id)).toEqual(['u-009:0', 'u-010:0'])
+    expect((await app.request('/conversation/app/task-1?limit=0')).status).toBe(400)
+    expect((await app.request('/conversation/app/task-1?limit=999')).status).toBe(400)
+  })
+
   it('answers 400 for another harness', async () => {
     const { app } = setup({ session: () => ({ harness: 'codex', account: 'work' }), transcript: () => FIXTURE })
     expect((await app.request('/conversation/app/task-1')).status).toBe(400)

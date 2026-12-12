@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, phoneSections, phoneStartFrom, shortWait } from './config.js'
+import { awakeLine, composerMode, lastAgentLine, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
@@ -130,5 +130,42 @@ describe('phoneStartFrom', () => {
   it('starts a general session without a project on the first account', () => {
     expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, known.accounts)).toMatchObject({ type: 'general', project: '', account: 'acme' })
     expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, [])).toHaveProperty('finishOnMac')
+  })
+})
+
+describe('mergeConversation', () => {
+  const item = (id: string, text = id): ConversationItem => ({ id, role: 'agent', text, at: null })
+  it('adds newer items once and keeps their order', () => {
+    expect(mergeConversation([item('a'), item('b')], [item('b'), item('c')]).map(i => i.id)).toEqual(['a', 'b', 'c'])
+    expect(mergeConversation([], [item('x')]).map(i => i.id)).toEqual(['x'])
+    expect(mergeConversation([item('a')], []).map(i => i.id)).toEqual(['a'])
+  })
+})
+
+describe('lastAgentLine', () => {
+  it('is the last agent message, clipped to 200 characters', () => {
+    const items: ConversationItem[] = [
+      { id: '1', role: 'agent', text: 'old', at: null },
+      { id: '2', role: 'agent', text: 'x'.repeat(250), at: null },
+      { id: '3', role: 'tool', tool: 'Read', target: 'a.ts', at: null },
+    ]
+    expect(lastAgentLine(items)).toBe(`${'x'.repeat(199)}…`)
+    expect(lastAgentLine([{ id: '1', role: 'user', text: 'hi', at: null }])).toBeNull()
+  })
+})
+
+describe('composerMode', () => {
+  const card = (action: 'permission' | 'reply' | 'open' | 'resume') => phoneSections(
+    [session('C-1')],
+    action === 'resume' ? {} : { 'app::task-C-1': entry(action === 'permission' ? 'permission' : action === 'reply' ? 'waiting' : 'working', NOW) },
+    NOW,
+  )
+  it('replies to a live Claude Code session, resumes one without a terminal, reads others', () => {
+    const live = card('reply')
+    expect(composerMode(live.needs[0]!, 'claude')).toBe('reply')
+    expect(composerMode(live.needs[0]!, undefined)).toBe('reply')
+    expect(composerMode(card('open').working[0]!, 'claude')).toBe('reply')
+    expect(composerMode(card('resume').idleToday[0]!, 'claude')).toBe('resume')
+    expect(composerMode(live.needs[0]!, 'codex')).toBe('readonly')
   })
 })

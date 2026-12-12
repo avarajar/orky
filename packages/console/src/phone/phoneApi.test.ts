@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath } from './phoneApi.js'
+import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath, screenPath } from './phoneApi.js'
 
 const fetchMock = vi.fn()
 const answer = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
@@ -70,6 +70,11 @@ describe('phoneRoute', () => {
     expect(phoneRoute('/phone/s/my%20app/task-ABC-1')).toEqual({ view: 'session', project: 'my app', sessionDir: 'task-ABC-1' })
     expect(phoneRoute('/phone/s/only-one')).toEqual({ view: 'list' })
     expect(phoneRoute('/phone/s/%E0%A4%A/x')).toEqual({ view: 'list' })
+  })
+
+  it("reads a session's read-only screen", () => {
+    expect(phoneRoute('/phone/s/app/task-1/screen')).toEqual({ view: 'screen', project: 'app', sessionDir: 'task-1' })
+    expect(screenPath('my app', 'task-ABC/1')).toBe('/phone/s/my%20app/task-ABC%2F1/screen')
   })
 
   it('builds the path a session opens at', () => {

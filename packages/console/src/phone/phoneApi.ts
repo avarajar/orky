@@ -46,7 +46,7 @@ export const phonePost = <T>(path: string, body: unknown) =>
 
 /* ── Routes ── */
 
-export type PhoneRoute = { view: 'list' } | { view: 'session'; project: string; sessionDir: string }
+export type PhoneRoute = { view: 'list' } | { view: 'session' | 'screen'; project: string; sessionDir: string }
 
 const decode = (part: string): string | null => {
   try { return decodeURIComponent(part) } catch { return null }
@@ -54,14 +54,17 @@ const decode = (part: string): string | null => {
 
 // /phone is the list, /phone/s/<project>/<sessionDir> one session; anything else falls back to the list
 export function phoneRoute(pathname: string): PhoneRoute {
-  const m = /^\/phone\/s\/([^/]+)\/([^/]+)\/?$/.exec(pathname)
+  const m = /^\/phone\/s\/([^/]+)\/([^/]+)(\/screen)?\/?$/.exec(pathname)
   if (!m) return { view: 'list' }
   const project = decode(m[1]), sessionDir = decode(m[2])
-  return project && sessionDir ? { view: 'session', project, sessionDir } : { view: 'list' }
+  return project && sessionDir ? { view: m[3] ? 'screen' : 'session', project, sessionDir } : { view: 'list' }
 }
 
 export const sessionPath = (project: string, sessionDir: string): string =>
   `/phone/s/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`
+
+// the session's terminal as it looks on the Mac, read only
+export const screenPath = (project: string, sessionDir: string): string => `${sessionPath(project, sessionDir)}/screen`
 
 /* ── Pairing ── */
 

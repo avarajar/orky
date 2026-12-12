@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { phoneFetch, phonePost } from './phoneApi.js'
-import type { PhoneMe } from './config.js'
+import { lastAgentLine, type ConversationItem, type PhoneMe } from './config.js'
 
 // the phone's own copies of what the desktop console polls, read through phoneFetch so a 401 or a dead Mac shows
 export const phoneSpaces = signal<CWSession[] | null>(null)
@@ -66,4 +66,58 @@ export async function resumeSession(project: string, sessionDir: string): Promis
   if (!res.data.live) showToast('Resumed on the Mac', 'success')
   void loadStates()
   return true
+}
+
+/* ── Acting on one session ── */
+
+const sessionApi = (what: string, project: string, sessionDir: string) =>
+  `/api/cw/${what}/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`
+
+export type PermissionAnswer = 'allow' | 'deny' | 'allow-session'
+
+// the Mac re-reads the prompt first: one already answered there comes back refused, and the card refreshes
+export async function answerPermission(project: string, sessionDir: string, answer: PermissionAnswer): Promise<boolean> {
+  const res = await phonePost<{ ok: true; option: { key: string; label: string } }>(sessionApi('permission', project, sessionDir), { answer })
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(res.status === 409 ? `Not sent: ${res.error}` : `Could not answer: ${res.error}`, 'error')
+    void loadStates()
+    return false
+  }
+  void loadStates()
+  return true
+}
+
+export async function sendReply(project: string, sessionDir: string, text: string): Promise<boolean> {
+  const res = await phonePost<{ ok: true }>(sessionApi('reply', project, sessionDir), { text })
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(`Not sent: ${res.error}`, 'error')
+    return false
+  }
+  void loadStates()
+  return true
+}
+
+// Claude Code's Remote Control: the session's link on claude.ai, for the Claude app signed in as `account`
+export async function openRemoteControl(project: string, sessionDir: string): Promise<{ url: string; account: string | null } | null> {
+  const res = await phonePost<{ url: string; account: string | null }>(sessionApi('remote-control', project, sessionDir), {})
+  if (res.ok) return res.data
+  if (res.kind === 'refused') showToast(res.error ?? 'Remote Control did not start', 'error')
+  return null
+}
+
+export const conversationUrl = (project: string, sessionDir: string, query = '') => `${sessionApi('conversation', project, sessionDir)}${query}`
+
+// a waiting card shows what the session last said; read once per wait
+export const phoneAsks = signal<Record<string, string>>({})
+const askFor = new Map<string, number>()
+
+export async function loadAsk(key: string, project: string, sessionDir: string, since: number): Promise<void> {
+  if (askFor.get(key) === since) return
+  askFor.set(key, since)
+  const res = await phoneFetch<{ items: ConversationItem[] }>(conversationUrl(project, sessionDir, '?limit=20'))
+  const line = res.ok ? lastAgentLine(res.data.items) : null
+  const next = { ...phoneAsks.value }
+  if (line) next[key] = line
+  else delete next[key]
+  phoneAsks.value = next
 }

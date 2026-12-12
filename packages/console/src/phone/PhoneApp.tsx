@@ -7,6 +7,7 @@ import { Pairing } from './Pairing.js'
 import { NeedsList } from './NeedsList.js'
 import { Unreachable } from './Unreachable.js'
 import { ScreenView } from './ScreenView.js'
+import { Conversation } from './Conversation.js'
 
 export const PhoneApp: FunctionComponent = () => {
   useEffect(() => {
@@ -20,8 +21,8 @@ export const PhoneApp: FunctionComponent = () => {
     <div class="ph-app">
       <Unreachable />
       {paired.value === false ? <Pairing />
-        // the conversation replaces this with the read-only screen one tap away
-        : current.view === 'session' ? <ScreenView key={`${current.project}::${current.sessionDir}`} project={current.project} sessionDir={current.sessionDir} />
+        : current.view === 'session' ? <Conversation key={`${current.project}::${current.sessionDir}`} project={current.project} sessionDir={current.sessionDir} />
+        : current.view === 'screen' ? <ScreenView key={`${current.project}::${current.sessionDir}::screen`} project={current.project} sessionDir={current.sessionDir} />
         : <NeedsList />}
       <ToastContainer />
     </div>

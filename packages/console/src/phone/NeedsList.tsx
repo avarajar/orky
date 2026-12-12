@@ -5,7 +5,8 @@ import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
 import { awakeLine, phoneSections, shortWait, type PhoneCard } from './config.js'
-import { phoneMe, phoneSpaces, phoneStates, resumeSession, watchPhoneData } from './store.js'
+import { answerPermission, loadAsk, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
+import { useDictation } from '../hooks/useDictation.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
 import { navigate } from './nav.js'
@@ -30,8 +31,44 @@ const TypeBlock: FunctionComponent<{ type: string }> = ({ type }) => {
   return <span class="ph-tblk" style={style.vars}>{style.label}</span>
 }
 
+// hold the answer in your voice: what Whisper hears goes straight to the session
+const VoiceReply: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
+  const dir = card.session.sessionDir
+  const dictation = useDictation((text) => { if (dir) void sendReply(card.session.project, dir, text) })
+  const { phase } = dictation
+  if (!dir) return null
+  return (
+    <button
+      class={phase === 'recording' ? 'ph-btn rec' : 'ph-btn'}
+      style={{ flex: '.6' }}
+      aria-label={phase === 'recording' ? 'Stop and send' : 'Reply by voice'}
+      disabled={phase === 'opening' || phase === 'transcribing'}
+      onClick={() => phase === 'recording' ? dictation.stop() : void dictation.start()}
+    >{phase === 'recording' ? `■ ${dictation.seconds} s` : phase === 'transcribing' ? '…' : '🎤'}</button>
+  )
+}
+
+const PermissionButtons: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
+  const [busy, setBusy] = useState(false)
+  const dir = card.session.sessionDir
+  const answer = async (a: 'allow' | 'deny') => {
+    if (!dir) return
+    setBusy(true)
+    try { await answerPermission(card.session.project, dir, a) } finally { setBusy(false) }
+  }
+  return <>
+    <button class="ph-btn ok" disabled={busy} onClick={() => answer('allow')}>Allow</button>
+    <button class="ph-btn" disabled={busy} onClick={() => answer('deny')}>Deny</button>
+  </>
+}
+
 const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }> = ({ card, entry }) => {
   const project = projectOf(card.session)
+  const dir = card.session.sessionDir
+  useEffect(() => {
+    if (card.action === 'reply' && dir) void loadAsk(card.key, card.session.project, dir, entry.since)
+  }, [card.key, card.action, entry.since])
+  const ask = card.ask ?? (card.action === 'reply' ? phoneAsks.value[card.key] ?? null : null)
   return (
     <div class="ph-card need" style={{ '--c': `var(${stateToken(entry)})` }}>
       <div class="ph-row1">
@@ -41,15 +78,16 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
         {card.waitMs != null && <span class="ph-wait">{shortWait(card.waitMs)}</span>}
       </div>
       <button class="ph-title" onClick={() => open(card)}>{card.label}</button>
-      {card.ask && <div class="ph-ask"><code>{card.ask}</code></div>}
+      {card.ask ? <div class="ph-ask"><code>{card.ask}</code></div> : ask && <div class="ph-ask">“{ask}”</div>}
       <div class="ph-acts">
         {card.action === 'permission' ? <>
-          {/* answering a permission comes with the conversation; until then the Mac answers it */}
-          <button class="ph-btn ok" disabled title="Answer it on the Mac for now">Allow</button>
-          <button class="ph-btn" disabled title="Answer it on the Mac for now">Deny</button>
+          <PermissionButtons card={card} />
           <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
         </> : card.action === 'reply' ? (
-          <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
+          <>
+            <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
+            <VoiceReply card={card} />
+          </>
         ) : card.action === 'resume' ? <>
           <ResumeButton card={card} />
           <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>

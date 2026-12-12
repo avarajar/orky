@@ -53,8 +53,11 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
   app.get('/conversation/:project/:sessionDir', async (c) => {
     const { project, sessionDir } = c.req.param()
     if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'The conversation is shown for Claude Code sessions' }, 400)
+    const limitRaw = c.req.query('limit')
+    const limit = limitRaw === undefined ? undefined : Number(limitRaw)
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= 200)) return c.json({ error: 'limit must be a whole number from 1 to 200' }, 400)
     const path = deps.transcript(keyOf(project, sessionDir))
-    const conversation = path ? await readConversation(path, { after: c.req.query('after') || undefined }) : null
+    const conversation = path ? await readConversation(path, { after: c.req.query('after') || undefined, limit }) : null
     if (!conversation) return c.json({ error: 'No conversation known for this session yet' }, 404)
     return c.json(conversation)
   })
