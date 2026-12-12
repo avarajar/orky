@@ -43,6 +43,9 @@ import { Kioku } from './kioku.js'
 import { installsOf } from './plugins.js'
 import { KeepAwake } from './keep-awake.js'
 import { readPhoneSettings } from './phone-settings.js'
+import { PhoneDevices } from './phone-devices.js'
+import { PhoneAccess } from './phone-access.js'
+import { phoneRoutes } from './phone-routes.js'
 import type { SessionStateEntry } from './session-state.js'
 
 interface ServerOptions {
@@ -59,6 +62,8 @@ interface ServerOptions {
   forgeNodeModules?: string
   // versión de Forge que reporta /api/health
   version?: string
+  // opens the phone listener (start.ts serves the phone gateway there); without it Phone access cannot turn on
+  phoneListen?: (host: string, port: number) => Promise<{ close: () => void }>
 }
 
 // An event carries tool input and output, which can be megabytes after a large Read. Forge keeps a few short
@@ -204,6 +209,20 @@ export function createForgeServer(options: ServerOptions) {
     stateListeners.add((key, entry, prev) => keepAwake.onState(key, entry, prev))
     keepAwake.setEnabled(readPhoneSettings(join(dataDir, 'phone.json')).keepAwake)
   }
+  // --- phone access (local mode only): pairing, devices, the phone listener; see phone-access.ts ---
+  let mainPort: number | null = null
+  const phoneDevices = keepAwake ? new PhoneDevices({ file: join(dataDir, 'devices.json') }) : null
+  const phoneAccess = keepAwake && phoneDevices ? new PhoneAccess({
+    dataDir,
+    run: createRunner(),
+    keepAwake,
+    devices: phoneDevices,
+    mainPort: () => mainPort,
+    listen: options.phoneListen ?? (() => Promise.reject(new Error('this Orky was started without a phone listener'))),
+    hostOverride: process.env.FORGE_PHONE_HOST || undefined,
+  }) : null
+  if (phoneAccess && phoneDevices) app.route('/api/phone', phoneRoutes(phoneAccess, phoneDevices))
+  // --- end phone access ---
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
   if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
@@ -510,13 +529,15 @@ export function createForgeServer(options: ServerOptions) {
     fetch,
     attachTerminalWs: (server: import('node:http').Server) => terminalWss.attachToServer(server),
     // the hook settings carry the port, so they are written once the server listens
-    listening: (port: number, host?: string) => hooks.listen(port, host),
+    listening: (port: number, host?: string) => { mainPort = port; return hooks.listen(port, host) },
     hooks,
     // tests start tracking a key as a terminal would
     states,
     modulesReady,
     keepAwake,
     stateListeners,
-    close: () => { keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    // null in team mode
+    phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
+    close: () => { phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

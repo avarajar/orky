@@ -34,6 +34,8 @@ export interface KeepAwakeStatus {
   holding: boolean
   until: number | null
   reason: string | null
+  // sessions working right now (the phone header's "awake while 3 run")
+  running: number
 }
 
 export interface KeepAwakeOptions {
@@ -83,7 +85,8 @@ export class KeepAwake {
   async status(): Promise<KeepAwakeStatus> {
     let onPower: boolean | null = null
     try { onPower = !(await this.onBattery()) } catch { onPower = null }
-    return { enabled: this.enabled, onPower, holding: this.holder !== null, until: this.reason?.until ?? null, reason: this.reason?.key ?? null }
+    const running = Object.values(this.states.snapshot()).filter((e) => e.state === 'working').length
+    return { enabled: this.enabled, onPower, holding: this.holder !== null, until: this.reason?.until ?? null, reason: this.reason?.key ?? null, running }
   }
 
   dispose(): void {

@@ -66,6 +66,17 @@ describe('KeepAwake', () => {
     awake.dispose(); states.dispose()
   })
 
+  it('reports how many sessions are working, for the phone header', async () => {
+    const { states, awake } = setup()
+    awake.setEnabled(true)
+    states.track('p::a', 'claude')
+    states.track('p::b', 'claude')
+    states.hookEvent('p::b', { name: 'Stop', sessionId: 'b' })
+    const status = await awake.status()
+    expect(status).toMatchObject({ enabled: true, onPower: true, holding: true, running: 1 })
+    awake.dispose(); states.dispose()
+  })
+
   it('releases when switched off', () => {
     const { spawned, states, awake } = setup()
     awake.setEnabled(true)
