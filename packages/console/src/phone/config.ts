@@ -1,6 +1,8 @@
 import type { CWSession, SessionState, SessionStateEntry } from '@forge-dev/core'
 import { laneSessions } from '../config/lane.js'
 import { sessionKey, sessionLabel } from '../config/types.js'
+import { missingFor, type VoiceCommand, type VoiceMissing } from '../config/voiceCommand.js'
+import type { ProjectMap, QuickStart } from '../config/quickStart.js'
 
 type States = Record<string, SessionStateEntry>
 
@@ -86,4 +88,35 @@ export function awakeLine(me: PhoneMe | null, spaces: CWSession[], workingCount:
     return `awake ${shortWait(k.until - now)} more for ${name}`
   }
   return k.onPower ? 'on power · will sleep when idle' : null
+}
+
+/* ── Starting from the phone ── */
+
+const MISSING_REASON: Record<VoiceMissing, string> = {
+  project: 'it needs a project: say “en <project>”',
+  task: 'it needs a ticket, a PR or what to do',
+  loop: 'a loop needs its prompt and interval, set in New task',
+}
+
+// what the spoken or typed start posts through quickStart, or why only the Mac's New task can start it
+export function phoneStartFrom(cmd: VoiceCommand, projects: ProjectMap, accounts: string[] = []): QuickStart | { finishOnMac: string } {
+  const missing = missingFor(cmd)
+  if (missing.length) return { finishOnMac: MISSING_REASON[missing[0]] }
+  // "with what I copied" means the Mac's clipboard, which the phone cannot read
+  if (cmd.clipboard) return { finishOnMac: 'the phone cannot read what was copied' }
+  const project = cmd.project && projects[cmd.project] ? cmd.project : ''
+  if (cmd.project && !project) return { finishOnMac: `${cmd.project} is not a CW project` }
+  const said = cmd.account && accounts.includes(cmd.account) ? cmd.account : undefined
+  const account = said || (project ? projects[project].account : '') || (cmd.type === 'general' ? accounts[0] ?? '' : '')
+  if (!account) return { finishOnMac: 'no account to run it on' }
+  return {
+    type: cmd.type,
+    project,
+    account,
+    value: cmd.task ?? '',
+    projects,
+    ...(cmd.harness ? { harness: cmd.harness } : {}),
+    ...(cmd.model ? { model: cmd.model } : {}),
+    ...(cmd.description ? { description: cmd.description } : {}),
+  }
 }

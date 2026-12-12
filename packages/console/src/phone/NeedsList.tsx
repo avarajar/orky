@@ -1,16 +1,28 @@
 import type { FunctionComponent } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
 import { awakeLine, phoneSections, shortWait, type PhoneCard } from './config.js'
-import { phoneMe, phoneSpaces, phoneStates, watchPhoneData } from './store.js'
+import { phoneMe, phoneSpaces, phoneStates, resumeSession, watchPhoneData } from './store.js'
+import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
 import { navigate } from './nav.js'
 
 const open = (card: PhoneCard) => {
   if (card.session.sessionDir) navigate(sessionPath(card.session.project, card.session.sessionDir))
+}
+
+const ResumeButton: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
+  const [busy, setBusy] = useState(false)
+  const dir = card.session.sessionDir
+  if (!dir) return null
+  const resume = async () => {
+    setBusy(true)
+    try { await resumeSession(card.session.project, dir) } finally { setBusy(false) }
+  }
+  return <button class="ph-btn" disabled={busy} onClick={resume}>{busy ? 'Resuming…' : 'Resume'}</button>
 }
 
 const TypeBlock: FunctionComponent<{ type: string }> = ({ type }) => {
@@ -38,7 +50,10 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
           <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
         </> : card.action === 'reply' ? (
           <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
-        ) : (
+        ) : card.action === 'resume' ? <>
+          <ResumeButton card={card} />
+          <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
+        </> : (
           <button class="ph-btn" onClick={() => open(card)}>Open</button>
         )}
       </div>
@@ -97,6 +112,11 @@ export const NeedsList: FunctionComponent = () => {
           </>}
         </>}
       </div>
+      <div class="ph-dock">
+        <button class="ph-field" onClick={() => { newTaskSheet.value = 'type' }}>New task…</button>
+        <button class="ph-mic" aria-label="Start by voice" onClick={() => { newTaskSheet.value = 'voice' }}><MicIcon /></button>
+      </div>
+      <NewTaskSheet />
     </div>
   )
 }

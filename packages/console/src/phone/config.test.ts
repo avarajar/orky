@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, phoneSections, shortWait } from './config.js'
+import { awakeLine, phoneSections, phoneStartFrom, shortWait } from './config.js'
+import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
 const MIN = 60_000
@@ -97,5 +98,32 @@ describe('awakeLine', () => {
     expect(awakeLine(keepAwake({ holding: true, until: NOW + 80 * MIN, reason: 'app::task-K-1' }), spaces, 0, NOW)).toBe('awake 1 h 20 m more for K-1')
     expect(awakeLine(keepAwake({ holding: true, until: NOW + 5 * MIN, reason: 'app::gone' }), spaces, 0, NOW)).toBe('awake 5 m more for gone')
     expect(awakeLine(keepAwake({}), spaces, 0, NOW)).toBe('on power · will sleep when idle')
+  })
+})
+
+describe('phoneStartFrom', () => {
+  const projects = { orky: { path: '/p/orky', account: 'acme' }, kioku: { path: '/p/kioku', account: 'other' } }
+  const known = { projects: Object.keys(projects), accounts: ['acme', 'other'] }
+  const heard = (text: string) => parseVoiceCommand(text, known)
+
+  it('sends a command without a project to the Mac', () => {
+    const out = phoneStartFrom(heard('task ABC-12'), projects, known.accounts)
+    expect(out).toEqual({ finishOnMac: expect.stringContaining('project') })
+  })
+
+  it('sends a loop and a clipboard start to the Mac', () => {
+    expect(phoneStartFrom(heard('loop en orky'), projects, known.accounts)).toHaveProperty('finishOnMac')
+    expect(phoneStartFrom({ ...heard('task en orky'), clipboard: true }, projects, known.accounts)).toHaveProperty('finishOnMac')
+  })
+
+  it('starts a task with the project\'s account, or the one said', () => {
+    const cmd = heard('task en orky ABC-12')
+    expect(phoneStartFrom(cmd, projects, known.accounts)).toMatchObject({ type: 'dev', project: 'orky', account: 'acme', value: cmd.task, projects })
+    expect(phoneStartFrom({ ...cmd, account: 'other' }, projects, known.accounts)).toMatchObject({ account: 'other' })
+  })
+
+  it('starts a general session without a project on the first account', () => {
+    expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, known.accounts)).toMatchObject({ type: 'general', project: '', account: 'acme' })
+    expect(phoneStartFrom({ ...heard('sesión general'), type: 'general' }, projects, [])).toHaveProperty('finishOnMac')
   })
 })

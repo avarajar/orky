@@ -15,6 +15,7 @@ import { CWReader } from './cw-reader.js'
 import { cwRoutes, resolveCwBin } from './cw-routes.js'
 import { skillRoutes } from './skill-routes.js'
 import { PTYManager, slashLine } from './pty-manager.js'
+import { launchSession } from './cw-start.js'
 import { StateTracker, remoteClassifierFromEnv } from './session-state.js'
 import { createStateLog } from './state-log.js'
 import { ClaudeHooks, HOOK_PATH, SESSION_HEADER, TOKEN_HEADER } from './claude-hooks.js'
@@ -322,6 +323,16 @@ export function createForgeServer(options: ServerOptions) {
     if (cwReader.getSession(project, sessionDir)?.harness !== 'claude') return c.json({ error: 'only Claude Code sessions run plugin commands' }, 400)
     if (!ptyManager.typeLine(project, sessionDir, command)) return c.json({ error: 'the session has no live terminal' }, 409)
     return c.json({ ok: true })
+  })
+
+  // ── Phone: resume a session headless ──
+  // a session with no terminal (the Mac's console never opened it, or Orky restarted) starts with no browser tab;
+  // one already live is left as it is
+  app.post('/api/cw/launch/:project/:sessionDir', (c) => {
+    const outcome = launchSession(c.req.param('project'), c.req.param('sessionDir'), { reader: cwReader, manager: ptyManager, general: generalSessions })
+    if (outcome === 'unknown') return c.json({ error: 'Unknown session' }, 404)
+    if (outcome === 'failed') return c.json({ error: 'The session\'s terminal could not start' }, 500)
+    return c.json({ ok: true, live: outcome === 'live' })
   })
 
   async function resolveAction(c: Context): Promise<

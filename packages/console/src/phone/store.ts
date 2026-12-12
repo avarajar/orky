@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { phoneFetch } from './phoneApi.js'
+import { showToast } from '@forge-dev/ui'
+import { phoneFetch, phonePost } from './phoneApi.js'
 import type { PhoneMe } from './config.js'
 
 // the phone's own copies of what the desktop console polls, read through phoneFetch so a 401 or a dead Mac shows
@@ -53,4 +54,16 @@ export function watchPhoneData(): () => void {
     timers = []
     document.removeEventListener('visibilitychange', onVisibility)
   }
+}
+
+// a session with no terminal starts on the Mac with no console open; Orky leaves a live one as it is
+export async function resumeSession(project: string, sessionDir: string): Promise<boolean> {
+  const res = await phonePost<{ ok: true; live: boolean }>(`/api/cw/launch/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`, {})
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(`Could not resume it: ${res.error}`, 'error')
+    return false
+  }
+  if (!res.data.live) showToast('Resumed on the Mac', 'success')
+  void loadStates()
+  return true
 }
