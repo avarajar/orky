@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.71 (2026-12-12)
+
 ### Added
 
 - The phone lists every open task under All tasks, folded at the bottom of its home, with a search by task, project or ticket, so an old one can be picked up and resumed from the phone.
