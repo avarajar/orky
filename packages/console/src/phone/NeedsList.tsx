@@ -1,0 +1,102 @@
+import type { FunctionComponent } from 'preact'
+import { useEffect } from 'preact/hooks'
+import type { SessionStateEntry } from '@forge-dev/core'
+import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
+import { useNow } from '../hooks/useNow.js'
+import { StateSticker } from '../components/StateSticker.js'
+import { awakeLine, phoneSections, shortWait, type PhoneCard } from './config.js'
+import { phoneMe, phoneSpaces, phoneStates, watchPhoneData } from './store.js'
+import { sessionPath } from './phoneApi.js'
+import { navigate } from './nav.js'
+
+const open = (card: PhoneCard) => {
+  if (card.session.sessionDir) navigate(sessionPath(card.session.project, card.session.sessionDir))
+}
+
+const TypeBlock: FunctionComponent<{ type: string }> = ({ type }) => {
+  const style = getTypeStyle(type)
+  return <span class="ph-tblk" style={style.vars}>{style.label}</span>
+}
+
+const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }> = ({ card, entry }) => {
+  const project = projectOf(card.session)
+  return (
+    <div class="ph-card need" style={{ '--c': `var(${stateToken(entry)})` }}>
+      <div class="ph-row1">
+        <TypeBlock type={card.session.type} />
+        {project && <span class="ph-proj">{project}</span>}
+        <StateSticker entry={entry} />
+        {card.waitMs != null && <span class="ph-wait">{shortWait(card.waitMs)}</span>}
+      </div>
+      <button class="ph-title" onClick={() => open(card)}>{card.label}</button>
+      {card.ask && <div class="ph-ask"><code>{card.ask}</code></div>}
+      <div class="ph-acts">
+        {card.action === 'permission' ? <>
+          {/* answering a permission comes with the conversation; until then the Mac answers it */}
+          <button class="ph-btn ok" disabled title="Answer it on the Mac for now">Allow</button>
+          <button class="ph-btn" disabled title="Answer it on the Mac for now">Deny</button>
+          <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
+        </> : card.action === 'reply' ? (
+          <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
+        ) : (
+          <button class="ph-btn" onClick={() => open(card)}>Open</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean }> = ({ card, now, idle }) => {
+  const opened = Date.parse(card.session.last_opened)
+  const ms = !idle && card.waitMs != null ? card.waitMs : Number.isFinite(opened) ? now - opened : null
+  return (
+    <button class={idle ? 'ph-mini idle' : 'ph-mini'} onClick={() => open(card)}>
+      <span class="ph-dot" />
+      <TypeBlock type={card.session.type} />
+      <span class="ph-mini-t">{card.label}</span>
+      {ms != null && <span class="ph-mini-m">{shortWait(ms)}</span>}
+    </button>
+  )
+}
+
+// the phone's home: what needs you with the action at hand, then what works, then what rested today
+export const NeedsList: FunctionComponent = () => {
+  useEffect(() => watchPhoneData(), [])
+  const now = useNow()
+  const spaces = phoneSpaces.value
+  const states = phoneStates.value
+  const { needs, working, idleToday } = phoneSections(spaces ?? [], states, now)
+  const line = awakeLine(phoneMe.value, spaces ?? [], working.length, now)
+
+  return (
+    <div class="ph-view">
+      <div class="ph-aurora" />
+      <header class="ph-hdr">
+        <div>
+          <h1>Orky</h1>
+          {line && <div class="ph-sub">{line}</div>}
+        </div>
+        <div class="ph-counts">
+          <span class="led" style={{ '--lc': 'var(--state-wait)' }} aria-label={`${needs.length} need you`}>{needs.length}</span>
+          <span class="led" style={{ '--lc': 'var(--state-work)' }} aria-label={`${working.length} working`}>{working.length}</span>
+        </div>
+      </header>
+      <div class="ph-scroll">
+        {spaces === null ? <div class="ph-empty">Loading sessions…</div> : <>
+          <div class="ph-sec"><span>Needs you</span>{needs.length > 1 && <span>oldest first</span>}</div>
+          {needs.length === 0
+            ? <div class="ph-done">Nothing needs you ✓</div>
+            : needs.map(card => <NeedCard key={card.key} card={card} entry={states[card.key]!} />)}
+          {working.length > 0 && <>
+            <div class="ph-sec"><span>Working</span><span>{working.length}</span></div>
+            {working.map(card => <MiniRow key={card.key} card={card} now={now} />)}
+          </>}
+          {idleToday.length > 0 && <>
+            <div class="ph-sec"><span>Idle today</span><span>{idleToday.length}</span></div>
+            {idleToday.map(card => <MiniRow key={card.key} card={card} now={now} idle />)}
+          </>}
+        </>}
+      </div>
+    </div>
+  )
+}
