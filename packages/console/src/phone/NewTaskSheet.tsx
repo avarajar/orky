@@ -47,7 +47,7 @@ async function runStart(q: QuickStart): Promise<boolean> {
   const s = outcome.session
   if (s?.sessionDir) {
     const launched = await phonePost(`/api/cw/launch/${encodeURIComponent(s.project)}/${encodeURIComponent(s.sessionDir)}`, {})
-    if (!launched.ok) showToast(launched.kind === 'unreachable' ? 'Orky is not reachable — the Mac may be asleep.' : `Started, but it did not run yet: ${launched.error ?? 'unknown error'}`, 'error')
+    if (!launched.ok) showToast(launched.kind === 'unreachable' ? "Can't reach the Mac: it may be asleep, offline or off Tailscale." : `Started, but it did not run yet: ${launched.error ?? 'unknown error'}`, 'error')
   }
   void loadSpaces()
   void loadStates()

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath, screenPath, trackedFetch } from './phoneApi.js'
+import { pairMessage, paired, phoneFetch, phoneRoute, reachable, resetReachability, sessionPath, screenPath, trackedFetch, UNREACHABLE_AFTER_MS } from './phoneApi.js'
 
 const fetchMock = vi.fn()
 const answer = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
 
 beforeEach(() => {
   paired.value = null
-  reachable.value = true
+  resetReachability()
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -26,18 +26,62 @@ describe('phoneFetch', () => {
     expect(paired.value).toBe(false)
   })
 
-  it('reads a network error as an unreachable Orky', async () => {
+  it('reads a network error as an unreachable Orky, without raising the banner for one lost request', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await phoneFetch('/api/cw/spaces')).toEqual({ ok: false, kind: 'unreachable' })
-    expect(reachable.value).toBe(false)
+    expect(reachable.value).toBe(true)
+  })
+
+  it('raises the banner only once nothing has answered for 20 s, and drops it on the next answer', async () => {
+    vi.useFakeTimers()
+    // each read that fails is tried again 500 ms later
+    const poll = async () => { const p = phoneFetch('/api/cw/session-states'); await vi.advanceTimersByTimeAsync(500); return p }
+    try {
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+      await poll()
+      await vi.advanceTimersByTimeAsync(UNREACHABLE_AFTER_MS - 1000)
+      await poll()
+      expect(reachable.value).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      await poll()
+      expect(reachable.value).toBe(false)
+      fetchMock.mockResolvedValue(answer(200, {}))
+      await poll()
+      expect(reachable.value).toBe(true)
+      // an answer in between starts the count again
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+      await poll()
+      await vi.advanceTimersByTimeAsync(UNREACHABLE_AFTER_MS - 1000)
+      await poll()
+      expect(reachable.value).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tries a read again once when the network drops it, and never a write', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(answer(200, { states: {} }))
+    expect(await phoneFetch('/api/cw/session-states')).toEqual({ ok: true, data: { states: {} } })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fetchMock.mockReset()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(answer(200, { ok: true }))
+    expect(await phoneFetch('/api/cw/reply/p/s', { method: 'POST' })).toEqual({ ok: false, kind: 'unreachable' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('reads a gateway error from the proxy in front as an unreachable Orky', async () => {
-    for (const status of [502, 503, 504]) {
-      reachable.value = true
-      fetchMock.mockResolvedValue(answer(status, {}))
-      expect(await phoneFetch('/api/cw/spaces')).toMatchObject({ ok: false, kind: 'unreachable', status })
-      expect(reachable.value).toBe(false)
+    vi.useFakeTimers()
+    try {
+      for (const status of [502, 503, 504]) {
+        resetReachability()
+        fetchMock.mockResolvedValue(answer(status, {}))
+        expect(await phoneFetch('/api/cw/spaces')).toMatchObject({ ok: false, kind: 'unreachable', status })
+        await vi.advanceTimersByTimeAsync(UNREACHABLE_AFTER_MS)
+        await phoneFetch('/api/cw/spaces')
+        expect(reachable.value).toBe(false)
+      }
+    } finally {
+      vi.useRealTimers()
     }
   })
 
@@ -102,13 +146,14 @@ describe('trackedFetch', () => {
     expect(paired.value).toBe(false)
     base.mockResolvedValueOnce(answer(502, {}))
     expect((await f('/api/voice/transcribe')).status).toBe(502)
-    expect(reachable.value).toBe(false)
+    // one lost request is not a dead Mac
+    expect(reachable.value).toBe(true)
     base.mockResolvedValueOnce(answer(200, {}))
     await f('/api/voice/status')
     expect(reachable.value).toBe(true)
     base.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await expect(f('/api/cw/start')).rejects.toThrow('Failed to fetch')
-    expect(reachable.value).toBe(false)
+    expect(reachable.value).toBe(true)
   })
 
   it('gives up on a Mac that never answers after 15 s, unless the caller brings its own signal', async () => {
@@ -120,7 +165,13 @@ describe('trackedFetch', () => {
     const hung = f('/api/cw/start').catch(e => e as Error)
     await vi.advanceTimersByTimeAsync(15_000)
     expect(((await hung) as Error).name).toBe('AbortError')
-    expect(reachable.value).toBe(false)
+    // still within 20 s of the first loss after the second hang, past it after the third
+    for (const expected of [true, false]) {
+      const again = f('/api/cw/start').catch(e => e as Error)
+      await vi.advanceTimersByTimeAsync(15_000)
+      await again
+      expect(reachable.value).toBe(expected)
+    }
     const own = new AbortController()
     let settled = false
     void f('/api/cw/remote-control/a/b', { signal: own.signal }).catch(() => {}).finally(() => { settled = true })

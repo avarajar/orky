@@ -2,8 +2,33 @@ import { signal } from '@preact/signals'
 
 // null until the first answer; false once anything answers 401 (no device cookie, or a revoked one)
 export const paired = signal<boolean | null>(null)
-// false while the Mac does not answer: asleep, Orky stopped, or the network gone
+// false once the Mac has not answered for UNREACHABLE_AFTER_MS: asleep, Orky stopped, or the network gone. Over the
+// Tailscale relay, and when the phone moves between Wi-Fi and mobile data, a request now and then is lost while
+// the Mac is fine; with polls every 2 s, one lost request must not raise the banner
 export const reachable = signal<boolean>(true)
+export const UNREACHABLE_AFTER_MS = 20_000
+let failingSince: number | null = null
+
+function answered(): void {
+  failingSince = null
+  reachable.value = true
+}
+
+function lost(): void {
+  const now = Date.now()
+  if (failingSince === null) failingSince = now
+  if (now - failingSince >= UNREACHABLE_AFTER_MS) reachable.value = false
+}
+
+export function resetReachability(): void {
+  failingSince = null
+  reachable.value = true
+}
+
+// a read the network dropped (not one that timed out) is tried again once; a write never is, so a reply is not sent twice
+const RETRY_DELAY_MS = 500
+const isRead = (init?: RequestInit) => !init?.method || init.method.toUpperCase() === 'GET'
+const dropped = (err: unknown) => !(err instanceof DOMException && err.name === 'AbortError')
 
 export type PhoneFailure = { ok: false; kind: 'unpaired' | 'unreachable' | 'refused'; status?: number; error?: string }
 export type PhoneResult<T> = { ok: true; data: T } | PhoneFailure
@@ -17,20 +42,27 @@ const GATEWAY_DOWN = new Set([502, 503, 504])
 export async function phoneFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<PhoneResult<T>> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeoutMs)
+  const send = () => fetch(path, { credentials: 'same-origin', ...init, signal: abort.signal })
   let res: Response
   try {
-    res = await fetch(path, { credentials: 'same-origin', ...init, signal: abort.signal })
+    try {
+      res = await send()
+    } catch (err) {
+      if (!isRead(init) || !dropped(err)) throw err
+      await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS))
+      res = await send()
+    }
   } catch {
-    reachable.value = false
+    lost()
     return { ok: false, kind: 'unreachable' }
   } finally {
     clearTimeout(timer)
   }
   if (GATEWAY_DOWN.has(res.status)) {
-    reachable.value = false
+    lost()
     return { ok: false, kind: 'unreachable', status: res.status }
   }
-  reachable.value = true
+  answered()
   if (res.status === 401) {
     paired.value = false
     return { ok: false, kind: 'unpaired', status: 401 }
@@ -60,14 +92,14 @@ export function trackedFetch(base: typeof fetch): typeof fetch {
     }
     try {
       const res = await base(input, { ...init, signal })
-      if (GATEWAY_DOWN.has(res.status)) reachable.value = false
+      if (GATEWAY_DOWN.has(res.status)) lost()
       else {
-        reachable.value = true
+        answered()
         if (res.status === 401) paired.value = false
       }
       return res
     } catch (err) {
-      reachable.value = false
+      lost()
       throw err
     } finally {
       clearTimeout(timer)
