@@ -14,9 +14,9 @@ const TIMEOUT_MS = 15_000
 const GATEWAY_DOWN = new Set([502, 503, 504])
 
 // every request of the phone layout goes through here, so a 401 always lands on the pairing screen and a dead Mac on the banner
-export async function phoneFetch<T>(path: string, init?: RequestInit): Promise<PhoneResult<T>> {
+export async function phoneFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<PhoneResult<T>> {
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => abort.abort(), timeoutMs)
   let res: Response
   try {
     res = await fetch(path, { credentials: 'same-origin', ...init, signal: abort.signal })
@@ -41,8 +41,39 @@ export async function phoneFetch<T>(path: string, init?: RequestInit): Promise<P
   return { ok: true, data: body as T }
 }
 
-export const phonePost = <T>(path: string, body: unknown) =>
-  phoneFetch<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export const phonePost = <T>(path: string, body: unknown, timeoutMs?: number) =>
+  phoneFetch<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, timeoutMs)
+
+// The shared console code the phone reuses (starting a task, dictation, MCP defaults) calls fetch itself; the
+// phone page wraps window.fetch with this so those requests also time out on a sleeping Mac, raise the banner
+// and land on pairing after a 401
+export function trackedFetch(base: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (!new URL(url, 'http://phone').pathname.startsWith('/api/')) return base(input, init)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let signal = init?.signal ?? undefined
+    if (!signal) {
+      const abort = new AbortController()
+      timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
+      signal = abort.signal
+    }
+    try {
+      const res = await base(input, { ...init, signal })
+      if (GATEWAY_DOWN.has(res.status)) reachable.value = false
+      else {
+        reachable.value = true
+        if (res.status === 401) paired.value = false
+      }
+      return res
+    } catch (err) {
+      reachable.value = false
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
 
 /* ── Routes ── */
 

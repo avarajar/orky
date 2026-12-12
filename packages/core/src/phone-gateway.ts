@@ -13,7 +13,7 @@ const API: Record<string, RegExp[]> = {
   GET: exact([
     '/api/health', '/api/cw/spaces', '/api/cw/projects', '/api/cw/accounts', '/api/cw/session/:p/:s', '/api/cw/session-states',
     '/api/cw/review-state/:p/:s', '/api/cw/tools', '/api/cw/mcps', '/api/cw/mcp-defaults', '/api/cw/harnesses', '/api/cw/agents',
-    '/api/cw/models', '/api/cw/usage', '/api/cw/session/:p/:s/mcps', '/api/cw/conversation/:p/:s', '/api/cw/screen/:p/:s',
+    '/api/cw/models', '/api/cw/usage', '/api/cw/session/:p/:s/mcps', '/api/cw/conversation/:p/:s', '/api/cw/screen/:p/:s', '/api/cw/permission/:p/:s',
     '/api/voice/status', '/api/phone/me', '/api/phone/push/key',
   ]),
   POST: exact([
@@ -113,6 +113,13 @@ export function createPhoneGateway(o: {
     })
     if (deviceId !== null) headers.set('x-forge-device', deviceId)
     const body = method === 'GET' || method === 'HEAD' ? undefined : await req.arrayBuffer()
+    // a phone starts sessions that still ask before acting, and never creates projects
+    if (path === '/api/cw/start' && body) {
+      let start: { type?: unknown; skipPermissions?: unknown }
+      try { start = JSON.parse(new TextDecoder().decode(body)) as typeof start } catch { return json({ error: 'A JSON body is required' }, 400) }
+      if (!start || typeof start !== 'object') return json({ error: 'A JSON body is required' }, 400)
+      if (start.skipPermissions === true || start.type === 'create') return json({ error: 'The phone starts sessions with permission prompts on' }, 403)
+    }
     return forward(new Request(`http://127.0.0.1:${mainPort}${path}${url.search}`, { method, headers, body }))
   }
 }

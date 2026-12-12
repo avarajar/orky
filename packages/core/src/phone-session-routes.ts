@@ -68,10 +68,22 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     const body = await c.req.json<{ text?: unknown }>().catch(() => ({} as { text?: unknown }))
     const text = typeof body.text === 'string' ? replyText(body.text).trim() : ''
     if (!text || text.length > REPLY_MAX) return c.json({ error: `A reply of 1 to ${REPLY_MAX} characters is required` }, 400)
+    // Claude Code runs a prompt starting with ! as a shell line and one starting with / as a command, past its
+    // permission prompts; the phone's full control is Remote Control, behind the claude.ai sign-in
+    if (text.startsWith('!') || text.startsWith('/')) return c.json({ error: 'Shell lines (!) and slash commands (/) are not sent from the phone; use Open in Claude' }, 400)
     if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'Replies go to Claude Code sessions only' }, 400)
     if (deps.state(keyOf(project, sessionDir))?.state === 'permission') return c.json({ error: 'The session is asking for a permission' }, 409)
     if (!deps.typeLine(project, sessionDir, text)) return c.json({ error: 'The session has no live terminal' }, 409)
     return c.json({ ok: true })
+  })
+
+  // the prompt on screen and which answers the phone can give it; none for a prompt it cannot read (a plan, a
+  // question with choices), which the phone sends to Open in Claude or the Mac
+  app.get('/permission/:project/:sessionDir', async (c) => {
+    const { project, sessionDir } = c.req.param()
+    const prompt = parsePermissionPrompt((await deps.readScreen(keyOf(project, sessionDir))) ?? '')
+    const answers = prompt ? (['allow', 'allow-session', 'deny'] as PermissionAnswer[]).filter(a => optionFor(a, prompt.options)) : []
+    return c.json({ prompt, answers })
   })
 
   // Allow, Deny or Allow for this session: the option is read off the screen right before its digit is typed
@@ -125,7 +137,7 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
       const problem = remoteControlEchoes(screen) > echoes ? remoteControlProblem(screen) : null
       if (problem) return c.json({ error: problem }, 409)
     }
-    return c.json({ error: 'Claude Code did not show a Remote Control link' }, 504)
+    return c.json({ error: 'Claude Code did not show a Remote Control link' }, 409)
   })
 
   return app

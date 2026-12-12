@@ -130,10 +130,10 @@ describe('POST /remote-control/:project/:sessionDir', () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/^Remote Control requires a claude\.ai subscription/)
   })
 
-  it('answers 504 when no link shows in time', async () => {
+  it('answers 409 when no link shows in time, so the phone does not read it as a sleeping Mac', async () => {
     const { post } = setup([await fixture('turn-done.ansi')])
     const res = await post()
-    expect(res.status).toBe(504)
+    expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'Claude Code did not show a Remote Control link' })
   })
 

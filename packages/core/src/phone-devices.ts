@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writePrivateFile } from './private-file.js'
+import { existsSync, readFileSync } from 'node:fs'
 
 // Phones paired with Orky. A pairing code (6 digits, single use, 5 minutes, 5 wrong tries) is exchanged
 // for a device token: 32 random bytes the phone keeps in an HttpOnly cookie. Only the token's SHA-256
@@ -141,8 +142,7 @@ export class PhoneDevices {
   }
 
   private write(devices: StoredDevice[]): void {
-    writeFileSync(this.file, JSON.stringify({ devices }, null, 2), { mode: 0o600 })
-    chmodSync(this.file, 0o600)
+    writePrivateFile(this.file, JSON.stringify({ devices }, null, 2))
   }
 }
 

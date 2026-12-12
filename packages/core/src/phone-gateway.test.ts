@@ -11,6 +11,7 @@ const TOKEN = 'master-token-0123456789abcdef'
 
 describe('phoneAllowed', () => {
   it('allows what the phone layout needs', () => {
+    expect(phoneAllowed('GET', '/api/cw/permission/app/task-1')).toBe(true)
     expect(phoneAllowed('GET', '/api/cw/spaces')).toBe(true)
     expect(phoneAllowed('GET', '/api/cw/session/proj/task-1')).toBe(true)
     expect(phoneAllowed('GET', '/api/cw/session/proj/task-1/mcps')).toBe(true)
@@ -111,6 +112,21 @@ describe('createPhoneGateway', () => {
     expect(req.headers.get('x-forge-device')).toBe(device.id)
     expect(req.headers.get('content-type')).toBe('application/json')
     expect(await req.json()).toEqual({ text: 'hi' })
+  })
+
+  it('refuses a start that would skip permissions or create a project', async () => {
+    const token = pair()
+    const start = (body: unknown) => gateway(new Request(`${PHONE}/api/cw/start`, {
+      method: 'POST', headers: { cookie: `${DEVICE_COOKIE}=${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }))
+    const skip = await start({ type: 'general', account: 'x', directory: '/', task: 'go', skipPermissions: true })
+    expect(skip.status).toBe(403)
+    expect(await skip.json()).toEqual({ error: 'The phone starts sessions with permission prompts on' })
+    expect((await start({ type: 'create', project: 'p' })).status).toBe(403)
+    expect((await start('not json')).status).toBe(400)
+    expect(forwarded).toHaveLength(0)
+    expect((await start({ type: 'task', project: 'app', task: 'ABC-1', skipPermissions: false })).status).toBe(200)
+    expect(forwarded).toHaveLength(1)
   })
 
   it('takes the master token as a bearer, with no device id', async () => {

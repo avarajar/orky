@@ -43,7 +43,7 @@ import type { CWSession } from './cw-types.js'
 import { Kioku } from './kioku.js'
 import { installsOf } from './plugins.js'
 import { KeepAwake } from './keep-awake.js'
-import { PushNotifier } from './push.js'
+import { PushNotifier, pushLabel } from './push.js'
 import { readPhoneSettings } from './phone-settings.js'
 import { PhoneDevices } from './phone-devices.js'
 import { PhoneAccess } from './phone-access.js'
@@ -231,8 +231,7 @@ export function createForgeServer(options: ServerOptions) {
     devices: phoneDevices,
     label: (key) => {
       const sep = key.indexOf('::')
-      const s = cwReader.getSession(key.slice(0, sep), key.slice(sep + 2)) ?? generalSessions.get(key)
-      return s ? (s.task || (s.pr ? `PR #${s.pr}` : '') || key.slice(sep + 2)) : key.slice(sep + 2)
+      return pushLabel(cwReader.getSession(key.slice(0, sep), key.slice(sep + 2)) ?? generalSessions.get(key), key.slice(sep + 2))
     },
   }) : null
   if (push) stateListeners.add((key, entry, prev) => push.onState(key, entry, prev))

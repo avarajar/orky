@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PhoneDevices } from './phone-devices.js'
-import { PushNotifier, type PushSubscriptionJSON } from './push.js'
+import { PushNotifier, pushLabel, type PushSubscriptionJSON } from './push.js'
 import type { SessionStateEntry } from './session-state.js'
 
 const dirs: string[] = []
@@ -80,5 +80,14 @@ describe('PhoneDevices subscriptions', () => {
     expect(devices.subscriptions()).toEqual([{ deviceId: id, subscription: sub(2) }])
     devices.revoke(id)
     expect(devices.subscriptions()).toEqual([])
+  })
+})
+
+describe('pushLabel', () => {
+  it('names a session by its ticket or pull request, never by the words of its task', () => {
+    expect(pushLabel({ project: 'app', type: 'task', task: 'ABC-123' }, 'task-ABC-123')).toBe('ABC-123')
+    expect(pushLabel({ project: 'app', type: 'review', pr: '88' }, 'review-pr-88')).toBe('app · PR #88')
+    expect(pushLabel({ project: 'app', type: 'task', task: 'export the client list of Acme to CSV' }, 'task-export-the-client-list')).toBe('app · task')
+    expect(pushLabel(undefined, 'task-x')).toBe('A session')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath, screenPath } from './phoneApi.js'
+import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath, screenPath, trackedFetch } from './phoneApi.js'
 
 const fetchMock = vi.fn()
 const answer = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
@@ -90,5 +90,63 @@ describe('pairMessage', () => {
     expect(pairMessage('?pair=locked')).toBe('Too many tries — make a new code on the Mac')
     expect(pairMessage('?pair=other')).toBe('')
     expect(pairMessage('')).toBe('')
+  })
+})
+
+describe('trackedFetch', () => {
+  it('lets the page see a 401 and a dead Mac from any request, and passes the response on', async () => {
+    const base = vi.fn()
+    const f = trackedFetch(base as unknown as typeof fetch)
+    base.mockResolvedValueOnce(answer(401, {}))
+    expect((await f('/api/cw/start', { method: 'POST' })).status).toBe(401)
+    expect(paired.value).toBe(false)
+    base.mockResolvedValueOnce(answer(502, {}))
+    expect((await f('/api/voice/transcribe')).status).toBe(502)
+    expect(reachable.value).toBe(false)
+    base.mockResolvedValueOnce(answer(200, {}))
+    await f('/api/voice/status')
+    expect(reachable.value).toBe(true)
+    base.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(f('/api/cw/start')).rejects.toThrow('Failed to fetch')
+    expect(reachable.value).toBe(false)
+  })
+
+  it('gives up on a Mac that never answers after 15 s, unless the caller brings its own signal', async () => {
+    vi.useFakeTimers()
+    const base = vi.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_r, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    }))
+    const f = trackedFetch(base as unknown as typeof fetch)
+    const hung = f('/api/cw/start').catch(e => e as Error)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(((await hung) as Error).name).toBe('AbortError')
+    expect(reachable.value).toBe(false)
+    const own = new AbortController()
+    let settled = false
+    void f('/api/cw/remote-control/a/b', { signal: own.signal }).catch(() => {}).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(settled).toBe(false)
+    own.abort()
+    vi.useRealTimers()
+  })
+
+  it('leaves requests outside the API alone', async () => {
+    const base = vi.fn().mockResolvedValue(answer(401, {}))
+    await trackedFetch(base as unknown as typeof fetch)('/assets/x.js')
+    expect(paired.value).toBeNull()
+  })
+})
+
+describe('phoneFetch timeout', () => {
+  it('waits longer when asked', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementation((_: string, init?: RequestInit) => new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      setTimeout(() => resolve(answer(200, { url: 'u' })), 20_000)
+    }))
+    const res = phoneFetch('/api/cw/remote-control/a/b', { method: 'POST' }, 30_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await res).toEqual({ ok: true, data: { url: 'u' } })
+    vi.useRealTimers()
   })
 })

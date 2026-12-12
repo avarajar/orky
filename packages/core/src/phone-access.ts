@@ -33,6 +33,9 @@ export interface PhoneAccessOptions {
   hostOverride?: string
 }
 
+const RESUME_EVERY_MS = 30_000
+const RESUME_TRIES = 20
+
 export class PhoneAccess {
   private readonly o: PhoneAccessOptions
   private readonly file: string
@@ -40,6 +43,8 @@ export class PhoneAccess {
   private error: string | undefined
   // serialises on/off so two clicks never open two listeners
   private queue: Promise<unknown> = Promise.resolve()
+
+  private retry: ReturnType<typeof setTimeout> | null = null
 
   constructor(o: PhoneAccessOptions) {
     this.o = o
@@ -100,15 +105,25 @@ export class PhoneAccess {
     return this.serial(async () => {
       this.error = undefined
       if (on) await this.open()
-      else await this.shut()
+      else { this.stopRetry(); await this.shut() }
       return this.status()
     })
   }
 
-  // at startup, after the main listener is up: back on if it was on (a failure leaves phone.json as is)
-  async resume(): Promise<void> {
+  // at startup, after the main listener is up: back on if it was on (a failure leaves phone.json as is). Tailscale
+  // often has no address yet right after a login or a reboot, so it tries again every 30 s for 10 minutes
+  async resume(attempt = 0): Promise<void> {
+    this.stopRetry()
     if (!this.settings().enabled) return
     await this.serial(async () => { this.error = undefined; await this.open() })
+    if (this.listener || attempt >= RESUME_TRIES || !this.settings().enabled) return
+    this.retry = setTimeout(() => { void this.resume(attempt + 1) }, RESUME_EVERY_MS)
+    this.retry.unref?.()
+  }
+
+  private stopRetry(): void {
+    if (this.retry) clearTimeout(this.retry)
+    this.retry = null
   }
 
   private async open(): Promise<void> {
@@ -175,6 +190,7 @@ export class PhoneAccess {
 
   // Orky quitting leaves the serve entry: it points at a closed port and the next start reuses it
   dispose(): void {
+    this.stopRetry()
     this.listener?.close()
     this.listener = null
   }

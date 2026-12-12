@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Runner, RunResult } from './task-review.js'
@@ -99,6 +99,40 @@ describe('PhoneAccess', () => {
     const status = await local.setEnabled(true)
     expect(status.listening).toEqual({ host: '127.0.0.2', port: 4555 })
     local.dispose()
+  })
+
+  it('keeps trying after a start where Tailscale had no address yet', async () => {
+    vi.useFakeTimers()
+    try {
+      writeFileSync(join(dir, 'phone.json'), JSON.stringify({ enabled: true, keepAwake: false, port: null, serveOwned: false }))
+      ts.ip = null
+      await access.resume()
+      expect(listens).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(listens).toHaveLength(0)
+      ts.ip = IP
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(listens.map(l => l.host)).toEqual([IP])
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(listens).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops trying once turned off', async () => {
+    vi.useFakeTimers()
+    try {
+      writeFileSync(join(dir, 'phone.json'), JSON.stringify({ enabled: true, keepAwake: false, port: null, serveOwned: false }))
+      ts.ip = null
+      await access.resume()
+      await access.setEnabled(false)
+      ts.ip = IP
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(listens).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('refuses to turn on without a Tailscale IP', async () => {

@@ -4,8 +4,8 @@ import type { SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
-import { awakeLine, blockText, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
-import { answerPermission, loadAsk, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
+import { awakeLine, blockText, permissionView, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
+import { answerPermission, loadAsk, loadPrompt, phonePrompts, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { useDictation } from '../hooks/useDictation.js'
 import { enablePush, phonePush, refreshPush } from './push.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
@@ -49,17 +49,21 @@ const VoiceReply: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
   )
 }
 
-const PermissionButtons: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
+const PermissionButtons: FunctionComponent<{ card: PhoneCard; since: number }> = ({ card, since }) => {
   const [busy, setBusy] = useState(false)
   const dir = card.session.sessionDir
+  useEffect(() => { if (dir) void loadPrompt(card.key, card.session.project, dir, since) }, [card.key, since])
+  const view = permissionView(phonePrompts.value[card.key])
   const answer = async (a: 'allow' | 'deny') => {
     if (!dir) return
     setBusy(true)
     try { await answerPermission(card.session.project, dir, a) } finally { setBusy(false) }
   }
+  if (view.kind === 'elsewhere') return <button class="ph-btn" onClick={() => open(card)}>Answer on the Mac</button>
+  const can = (a: 'allow' | 'deny') => view.kind === 'answer' && view.answers.includes(a)
   return <>
-    <button class="ph-btn ok" disabled={busy} onClick={() => answer('allow')}>Allow</button>
-    <button class="ph-btn" disabled={busy} onClick={() => answer('deny')}>Deny</button>
+    <button class="ph-btn ok" disabled={busy || !can('allow')} onClick={() => answer('allow')}>Allow</button>
+    <button class="ph-btn" disabled={busy || !can('deny')} onClick={() => answer('deny')}>Deny</button>
   </>
 }
 
@@ -88,7 +92,7 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
       {card.ask ? <div class="ph-ask"><code>{card.ask}</code></div> : ask && <div class="ph-ask">“{ask}”</div>}
       <div class="ph-acts">
         {card.action === 'permission' ? <>
-          <PermissionButtons card={card} />
+          <PermissionButtons card={card} since={entry.since} />
           <button class="ph-btn ghost" style={{ flex: '.5' }} aria-label="Open" onClick={() => open(card)}>⋯</button>
         </> : card.action === 'reply' ? (
           <>

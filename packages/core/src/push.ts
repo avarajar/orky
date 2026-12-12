@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { writePrivateFile } from './private-file.js'
 import * as webpush from 'web-push'
 import type { PhoneDevices, PushSubscriptionJSON } from './phone-devices.js'
 import type { SessionStateEntry } from './session-state.js'
@@ -45,8 +46,7 @@ function readOrCreateKeys(file: string): Keys {
     } catch { /* made again below */ }
   }
   const keys = webpush.generateVAPIDKeys()
-  writeFileSync(file, JSON.stringify(keys, null, 2), { mode: 0o600 })
-  chmodSync(file, 0o600)
+  writePrivateFile(file, JSON.stringify(keys, null, 2))
   return keys
 }
 
@@ -100,4 +100,15 @@ export class PushNotifier {
       if (gone) this.o.devices.dropSubscription(subscription.endpoint)
     }))
   }
+}
+
+const TICKET = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/
+
+// a notification's title: a ticket id or a pull request, else the project and kind of session. A task's own
+// words can be a client's request, and the title passes through the push service
+export function pushLabel(session: { project: string; type: string; task?: string; pr?: string } | undefined, _sessionDir: string): string {
+  if (!session) return 'A session'
+  if (session.task && TICKET.test(session.task)) return session.task
+  if (session.pr && /^\d+$/.test(session.pr)) return `${session.project} · PR #${session.pr}`
+  return `${session.project} · ${session.type}`
 }

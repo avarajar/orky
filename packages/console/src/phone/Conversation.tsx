@@ -10,8 +10,8 @@ import { composerMode, mergeConversation, phoneSections, shortWait, type Convers
 import { answerPermission, conversationUrl, openRemoteControl, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { MicIcon } from './NewTaskSheet.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
-import { blockText, toolBlock } from './config.js'
-import { loadTools, phoneTools } from './store.js'
+import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
+import { loadPrompt, loadTools, phonePrompts, phoneTools } from './store.js'
 
 const POLL_MS = 2000
 
@@ -22,9 +22,14 @@ const Bubble: FunctionComponent<{ item: ConversationItem }> = ({ item }) => {
   return <div class={item.role === 'user' ? 'ph-msg u' : 'ph-msg a'}>{item.text}</div>
 }
 
-const PermissionCard: FunctionComponent<{ project: string; sessionDir: string; tool?: string; target?: string }> = ({ project, sessionDir, tool, target }) => {
+const ANSWER_LABEL: Record<PromptAnswer, string> = { allow: 'Allow', deny: 'Deny', 'allow-session': "Allow and don't ask again" }
+
+const PermissionCard: FunctionComponent<{ project: string; sessionDir: string; since: number; tool?: string; target?: string }> = ({ project, sessionDir, since, tool, target }) => {
   const [busy, setBusy] = useState(false)
-  const answer = async (a: 'allow' | 'deny' | 'allow-session') => {
+  const key = `${project}::${sessionDir}`
+  useEffect(() => { void loadPrompt(key, project, sessionDir, since) }, [key, since])
+  const view = permissionView(phonePrompts.value[key])
+  const answer = async (a: PromptAnswer) => {
     setBusy(true)
     try { await answerPermission(project, sessionDir, a) } finally { setBusy(false) }
   }
@@ -32,11 +37,17 @@ const PermissionCard: FunctionComponent<{ project: string; sessionDir: string; t
     <div class="ph-permcard">
       <div class="ph-permcard-h">Wants to use {tool ?? 'a tool'}</div>
       {target && <pre>{target}</pre>}
-      <div class="ph-acts" style={{ flexWrap: 'wrap' }}>
-        <button class="ph-btn ok" disabled={busy} onClick={() => answer('allow')}>Allow</button>
-        <button class="ph-btn" disabled={busy} onClick={() => answer('deny')}>Deny</button>
-        <button class="ph-btn ghost" style={{ flexBasis: '100%', height: '36px', lineHeight: '36px', fontSize: '12.5px' }} disabled={busy} onClick={() => answer('allow-session')}>Allow and don't ask again</button>
-      </div>
+      {view.kind === 'loading' ? <div class="ph-hint" style={{ margin: 0 }}>Reading the prompt…</div>
+        : view.kind === 'elsewhere' ? <div class="ph-hint" style={{ margin: 0 }}>The phone cannot answer this kind of prompt. Answer it on the Mac; Screen shows what it asks.</div>
+        : (
+          <div class="ph-acts" style={{ flexWrap: 'wrap' }}>
+            {view.answers.map(a => (
+              <button key={a} class={a === 'allow' ? 'ph-btn ok' : a === 'deny' ? 'ph-btn' : 'ph-btn ghost'}
+                style={a === 'allow-session' ? { flexBasis: '100%', height: '36px', lineHeight: '36px', fontSize: '12.5px' } : undefined}
+                disabled={busy} onClick={() => answer(a)}>{ANSWER_LABEL[a]}</button>
+            ))}
+          </div>
+        )}
     </div>
   )
 }
@@ -186,7 +197,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
                 <div class="ph-acts"><button class="ph-btn" onClick={() => { toolsSheetOpen.value = true }}>Tools</button></div>
               </div>
             )}
-            {entry?.state === 'permission' && <PermissionCard project={project} sessionDir={sessionDir} tool={entry.permission?.tool} target={entry.permission?.target} />}
+            {entry?.state === 'permission' && <PermissionCard project={project} sessionDir={sessionDir} since={entry.since} tool={entry.permission?.tool} target={entry.permission?.target} />}
           </div>
         )}
       </div>

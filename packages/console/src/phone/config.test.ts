@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, blockText, composerMode, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
+import { awakeLine, blockText, composerMode, permissionView, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
@@ -212,5 +212,13 @@ describe('pushState', () => {
     expect(pushState({ ...base, permission: 'granted' })).toBe('ask')
     expect(pushState({ ...base, permission: 'denied' })).toBe('blocked')
     expect(pushState({ ...base, supported: false })).toBe('unsupported')
+  })
+})
+
+describe('permissionView', () => {
+  it('offers the answers the prompt has, and sends an unreadable prompt to the Mac or Open in Claude', () => {
+    expect(permissionView(undefined)).toEqual({ kind: 'loading' })
+    expect(permissionView({ prompt: { question: 'Do you want to proceed?', options: [] }, answers: ['allow', 'deny'] })).toEqual({ kind: 'answer', answers: ['allow', 'deny'] })
+    expect(permissionView({ prompt: null, answers: [] })).toEqual({ kind: 'elsewhere' })
   })
 })

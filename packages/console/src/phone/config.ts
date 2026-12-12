@@ -186,3 +186,15 @@ export function pushState(env: { supported: boolean; standalone: boolean; ios: b
   if (env.permission === 'denied') return 'blocked'
   return env.permission === 'granted' && env.subscribed ? 'on' : 'ask'
 }
+
+/* ── The open prompt ── */
+
+export type PromptAnswer = 'allow' | 'allow-session' | 'deny'
+export interface PromptInfo { prompt: { question: string; options: Array<{ key: string; label: string }> } | null; answers: PromptAnswer[] }
+
+// what a permission card offers: the answers the prompt on screen has, or, for one the phone cannot read
+// (a plan to approve, a question with choices), a pointer to the Mac
+export function permissionView(info: PromptInfo | undefined): { kind: 'loading' } | { kind: 'answer'; answers: PromptAnswer[] } | { kind: 'elsewhere' } {
+  if (!info) return { kind: 'loading' }
+  return info.prompt && info.answers.length ? { kind: 'answer', answers: info.answers } : { kind: 'elsewhere' }
+}

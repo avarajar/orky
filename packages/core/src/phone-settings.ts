@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { writePrivateFile } from './private-file.js'
 
 // <dataDir>/phone.json: whether the phone can reach Orky, whether Orky keeps the Mac awake, and the
 // tailscale serve entry Orky made itself (only that one is removed when phone access is turned off)
@@ -27,6 +28,5 @@ export function readPhoneSettings(file: string): PhoneSettings {
 }
 
 export function writePhoneSettings(file: string, settings: PhoneSettings): void {
-  writeFileSync(file, JSON.stringify(settings, null, 2), { mode: 0o600 })
-  chmodSync(file, 0o600)
+  writePrivateFile(file, JSON.stringify(settings, null, 2))
 }

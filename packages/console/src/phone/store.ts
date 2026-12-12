@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { phoneFetch, phonePost } from './phoneApi.js'
-import { lastAgentLine, type ConversationItem, type PhoneMe } from './config.js'
+import { lastAgentLine, type ConversationItem, type PhoneMe, type PromptInfo } from './config.js'
 import { sessionMcpsUrl, toolsUrl, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
 
 // the phone's own copies of what the desktop console polls, read through phoneFetch so a 401 or a dead Mac shows
@@ -100,7 +100,8 @@ export async function sendReply(project: string, sessionDir: string, text: strin
 
 // Claude Code's Remote Control: the session's link on claude.ai, for the Claude app signed in as `account`
 export async function openRemoteControl(project: string, sessionDir: string): Promise<{ url: string; account: string | null } | null> {
-  const res = await phonePost<{ url: string; account: string | null }>(sessionApi('remote-control', project, sessionDir), {})
+  // the Mac waits up to 15 s for Claude Code to show the link, so the phone waits longer than that
+  const res = await phonePost<{ url: string; account: string | null }>(sessionApi('remote-control', project, sessionDir), {}, 30_000)
   if (res.ok) return res.data
   if (res.kind === 'refused') showToast(res.error ?? 'Remote Control did not start', 'error')
   return null
@@ -165,4 +166,16 @@ export async function restartSession(session: CWSession): Promise<boolean> {
   const ok = await resumeSession(session.project, dir)
   if (ok) void loadTools(session)
   return ok
+}
+
+// the prompt a session in `permission` shows, read once per prompt
+export const phonePrompts = signal<Record<string, PromptInfo>>({})
+const promptFor = new Map<string, number>()
+
+export async function loadPrompt(key: string, project: string, sessionDir: string, since: number): Promise<void> {
+  if (promptFor.get(key) === since) return
+  promptFor.set(key, since)
+  const res = await phoneFetch<PromptInfo>(sessionApi('permission', project, sessionDir))
+  if (res.ok) phonePrompts.value = { ...phonePrompts.value, [key]: res.data }
+  else promptFor.delete(key)
 }
