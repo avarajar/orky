@@ -243,9 +243,8 @@ const UNEXPECTED: PullRequestInfo = { status: 'unavailable', reason: 'gh returne
 
 const MAX_BRANCH_PRS = 20
 
-// every pull request opened from the branch, newest first, in any state
-export async function readPullRequestsForBranch(run: Runner, cwd: string, branch: string): Promise<FoundPullRequest[] | PullRequestInfo> {
-  const result = await run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', String(MAX_BRANCH_PRS), '--json', PR_FIELDS], cwd)
+async function listPullRequests(run: Runner, cwd: string, filter: string[]): Promise<FoundPullRequest[] | PullRequestInfo> {
+  const result = await run('gh', ['pr', 'list', ...filter, '--state', 'all', '--limit', String(MAX_BRANCH_PRS), '--json', PR_FIELDS], cwd)
   if (result.code !== 0) return ghUnavailable(result)
   try {
     const list = JSON.parse(result.stdout) as RawPullRequest[]
@@ -254,6 +253,14 @@ export async function readPullRequestsForBranch(run: Runner, cwd: string, branch
     return UNEXPECTED
   }
 }
+
+// every pull request opened from the branch, newest first, in any state
+export const readPullRequestsForBranch = (run: Runner, cwd: string, branch: string): Promise<FoundPullRequest[] | PullRequestInfo> =>
+  listPullRequests(run, cwd, ['--head', branch])
+
+// every pull request that contains the commit, whatever branch it was opened from (merge/<task>-to-dev and the like)
+export const readPullRequestsWithCommit = (run: Runner, cwd: string, sha: string): Promise<FoundPullRequest[] | PullRequestInfo> =>
+  listPullRequests(run, cwd, ['--search', sha])
 
 // the one a task is about: the newest open pull request, else the newest
 export const mainPullRequest = (prs: FoundPullRequest[]): PullRequestInfo =>
@@ -304,6 +311,20 @@ async function isAncestor(run: Runner, cwd: string, ancestor: string, descendant
   return (await run('git', ['merge-base', '--is-ancestor', ancestor, descendant], cwd)).code === 0
 }
 
+async function hasCommit(run: Runner, cwd: string, oid: string): Promise<boolean> {
+  return OBJECT_ID_RE.test(oid) && (await run('git', ['cat-file', '-e', `${oid}^{commit}`], cwd)).code === 0
+}
+
+// HEAD when it is the task's own, not a commit its base already has (then every pull request after it would match)
+async function ownCommit(run: Runner, cwd: string, baseBranch: string | undefined): Promise<string | null> {
+  const head = await run('git', ['rev-parse', 'HEAD'], cwd)
+  const sha = head.stdout.trim()
+  if (head.code !== 0 || !OBJECT_ID_RE.test(sha)) return null
+  const base = await resolveBase(run, cwd, [baseBranch, 'origin/HEAD', 'origin/main'])
+  if (!base || await isAncestor(run, cwd, sha, base)) return null
+  return sha
+}
+
 export async function buildTaskReviewState(session: CWSession, projectPath: string | null, deps: ReviewDeps): Promise<TaskReviewState> {
   if (session.type === 'review') return buildReviewSessionState(session, projectPath, deps)
   if (session.type !== 'task') return idleState('none')
@@ -319,9 +340,16 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
 
   const { branch, repo, uncommitted, upstream } = snapshot
   let { unpushed } = snapshot
-  const listed = !repo ? NOT_GITHUB
+  const byBranch = !repo ? NOT_GITHUB
     : branch ? await deps.limitGh(() => readPullRequestsForBranch(deps.run, worktree, branch))
     : []
+  // some teams open their pull requests from other branches (merge/<task>-to-dev), so ask for the ones holding the task's own commit too
+  const own = repo && Array.isArray(byBranch) ? await ownCommit(deps.run, worktree, session.base_branch) : null
+  const byCommit = own ? await deps.limitGh(() => readPullRequestsWithCommit(deps.run, worktree, own)) : []
+  const listed = !Array.isArray(byBranch) ? byBranch
+    : [...byBranch, ...(Array.isArray(byCommit) ? byCommit.filter(c => !byBranch.some(b => b.number === c.number)) : [])]
+      .sort((a, b) => b.number - a.number)
+  const foundByCommit = new Set(Array.isArray(byCommit) ? byCommit.map(c => c.number) : [])
   // a branch name can be reused, so a pull request only belongs to this task when its head shares HEAD's history
   const relation = new Map<string, Promise<'contains' | 'behind' | 'other'>>()
   const relate = (oid: string) => {
@@ -336,7 +364,12 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
   }
   // a pull request closed without merging is left out
   const candidates = Array.isArray(listed) ? listed.filter(c => c.state !== 'CLOSED') : []
-  const relations = await Promise.all(candidates.map(c => relate(c.headRefOid)))
+  // GitHub says those found by commit hold HEAD; only a head we have and know to be unrelated overrules it
+  const relations = await Promise.all(candidates.map(async c => {
+    const known = await relate(c.headRefOid)
+    if (known !== 'other' || !foundByCommit.has(c.number)) return known
+    return await hasCommit(deps.run, worktree, c.headRefOid) ? 'other' : 'contains'
+  }))
   const prs = candidates.filter((_, i) => relations[i] !== 'other')
   // everything up to HEAD is on GitHub, even when the branch was deleted after a merge
   if (relations.includes('contains')) unpushed = 0
