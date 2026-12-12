@@ -15,6 +15,7 @@ import { CWReader } from './cw-reader.js'
 import { cwRoutes, resolveCwBin } from './cw-routes.js'
 import { skillRoutes } from './skill-routes.js'
 import { PTYManager, slashLine } from './pty-manager.js'
+import { launchSession } from './cw-start.js'
 import { StateTracker, remoteClassifierFromEnv } from './session-state.js'
 import { createStateLog } from './state-log.js'
 import { ClaudeHooks, HOOK_PATH, SESSION_HEADER, TOKEN_HEADER } from './claude-hooks.js'
@@ -41,6 +42,15 @@ import { ModuleEvents } from './module-events.js'
 import type { CWSession } from './cw-types.js'
 import { Kioku } from './kioku.js'
 import { installsOf } from './plugins.js'
+import { KeepAwake } from './keep-awake.js'
+import { PushNotifier, pushLabel } from './push.js'
+import { readPhoneSettings } from './phone-settings.js'
+import { PhoneDevices } from './phone-devices.js'
+import { PhoneAccess } from './phone-access.js'
+import { phoneRoutes } from './phone-routes.js'
+import type { SessionStateEntry } from './session-state.js'
+import { phoneSessionRoutes } from './phone-session-routes.js'
+import { claudeTranscriptPath } from './conversation.js'
 
 interface ServerOptions {
   dataDir: string
@@ -56,6 +66,8 @@ interface ServerOptions {
   forgeNodeModules?: string
   // versión de Forge que reporta /api/health
   version?: string
+  // opens the phone listener (start.ts serves the phone gateway there); without it Phone access cannot turn on
+  phoneListen?: (host: string, port: number) => Promise<{ close: () => void }>
 }
 
 // An event carries tool input and output, which can be megabytes after a large Read. Forge keeps a few short
@@ -127,7 +139,7 @@ export function createForgeServer(options: ServerOptions) {
 
   const app = new Hono()
   // The API starts agents and deletes files, so a local server only answers its own machine
-  app.use('*', localOnly ? localOriginGuard() : cors())
+  app.use('*', localOnly ? localOriginGuard({ authToken }) : cors())
   // Nothing frames the console; refusing frames stops another site from overlaying its click-only actions
   app.use('*', async (c, next) => {
     await next()
@@ -182,7 +194,10 @@ export function createForgeServer(options: ServerOptions) {
   if (logPath && !remote) console.warn('[state] FORGE_STATE_LOG only records remote classifier calls; set FORGE_STATE_CLASSIFIER=jev')
   const onRemote = logPath && remote ? createStateLog(logPath, (err) => console.warn(`[state] could not write ${logPath}: ${err.message}`)) : undefined
   let lastStateError = ''
+  // keep-awake and push follow every state change
+  const stateListeners = new Set<(key: string, entry: SessionStateEntry, prev: SessionStateEntry | undefined) => void>()
   const states = new StateTracker({
+    onChange: (key, entry, prev) => { for (const listener of stateListeners) listener(key, entry, prev) },
     remote,
     shadow,
     onRemote,
@@ -192,6 +207,36 @@ export function createForgeServer(options: ServerOptions) {
     },
   })
   const subagents = new SubagentTracker()
+  // only this machine's own Orky keeps it awake
+  const keepAwake = localOnly ? new KeepAwake({ states }) : null
+  if (keepAwake) {
+    stateListeners.add((key, entry, prev) => keepAwake.onState(key, entry, prev))
+    keepAwake.setEnabled(readPhoneSettings(join(dataDir, 'phone.json')).keepAwake)
+  }
+  // --- phone access (local mode only): pairing, devices, the phone listener; see phone-access.ts ---
+  let mainPort: number | null = null
+  const phoneDevices = keepAwake ? new PhoneDevices({ file: join(dataDir, 'devices.json') }) : null
+  const phoneAccess = keepAwake && phoneDevices ? new PhoneAccess({
+    dataDir,
+    run: createRunner(),
+    keepAwake,
+    devices: phoneDevices,
+    mainPort: () => mainPort,
+    listen: options.phoneListen ?? (() => Promise.reject(new Error('this Orky was started without a phone listener'))),
+    hostOverride: process.env.FORGE_PHONE_HOST || undefined,
+  }) : null
+  // paired phones hear about sessions that start needing the user
+  const push = phoneDevices ? new PushNotifier({
+    file: join(dataDir, 'push.json'),
+    devices: phoneDevices,
+    label: (key) => {
+      const sep = key.indexOf('::')
+      return pushLabel(cwReader.getSession(key.slice(0, sep), key.slice(sep + 2)) ?? generalSessions.get(key), key.slice(sep + 2))
+    },
+  }) : null
+  if (push) stateListeners.add((key, entry, prev) => push.onState(key, entry, prev))
+  if (phoneAccess && phoneDevices) app.route('/api/phone', phoneRoutes(phoneAccess, phoneDevices, push ?? undefined))
+  // --- end phone access ---
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
   if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
@@ -310,6 +355,54 @@ export function createForgeServer(options: ServerOptions) {
     if (cwReader.getSession(project, sessionDir)?.harness !== 'claude') return c.json({ error: 'only Claude Code sessions run plugin commands' }, 400)
     if (!ptyManager.typeLine(project, sessionDir, command)) return c.json({ error: 'the session has no live terminal' }, 409)
     return c.json({ ok: true })
+  })
+
+  // ── Phone: a session's conversation, replies, permission answers and Remote Control ──
+  {
+    const sessionOf = (project: string, sessionDir: string): CWSession | null =>
+      cwReader.getSession(project, sessionDir) ?? generalSessions.get(`${project}::${sessionDir}`) ?? null
+    app.route('/api/cw', phoneSessionRoutes({
+      session: sessionOf,
+      state: (key) => states.get(key),
+      readScreen: (key) => states.readScreen(key),
+      hasTerminal: (key) => ptyManager.has(key),
+      write: (key, data) => {
+        const live = ptyManager.get(key)
+        if (!live) return false
+        live.pty.write(data)
+        return true
+      },
+      typeLine: (project, sessionDir, text) => ptyManager.typeLine(project, sessionDir, text),
+      // hooks name it while the session runs; a general session keeps it, and CW's session id finds it after a restart
+      transcript: (key) => {
+        const live = subagents.sessionTranscript(key)
+        if (live) return live
+        const [project, sessionDir] = [key.slice(0, key.indexOf('::')), key.slice(key.indexOf('::') + 2)]
+        const s = sessionOf(project, sessionDir)
+        if (s?.transcriptPath?.endsWith('.jsonl')) return s.transcriptPath
+        if (!s?.harness_session_id || !s.worktree || !s.account) return null
+        return claudeTranscriptPath(cwReader.accountConfigDir(s.account), s.worktree, s.harness_session_id)
+      },
+    }))
+  }
+
+  // ── Phone: resume a session headless ──
+  // a session with no terminal (the Mac's console never opened it, or Orky restarted) starts with no browser tab;
+  // one already live is left as it is
+  app.post('/api/cw/launch/:project/:sessionDir', (c) => {
+    const outcome = launchSession(c.req.param('project'), c.req.param('sessionDir'), { reader: cwReader, manager: ptyManager, general: generalSessions })
+    if (outcome === 'unknown') return c.json({ error: 'Unknown session' }, 404)
+    if (outcome === 'failed') return c.json({ error: 'The session\'s terminal could not start' }, 500)
+    return c.json({ ok: true, live: outcome === 'live' })
+  })
+
+  // ── Phone: read-only terminal screen ──
+  // what a session's terminal shows, read through its headless emulator, for the phone's read-only view; nothing can be typed here
+  const SCREEN_ROWS = 120
+  app.get('/api/cw/screen/:project/:sessionDir', async (c) => {
+    const text = await states.readScreen(`${c.req.param('project')}::${c.req.param('sessionDir')}`)
+    if (text === null) return c.json({ error: 'The session has no live terminal' }, 404)
+    return c.json({ screen: text.split('\n').slice(-SCREEN_ROWS).join('\n') })
   })
 
   async function resolveAction(c: Context): Promise<
@@ -498,11 +591,15 @@ export function createForgeServer(options: ServerOptions) {
     fetch,
     attachTerminalWs: (server: import('node:http').Server) => terminalWss.attachToServer(server),
     // the hook settings carry the port, so they are written once the server listens
-    listening: (port: number, host?: string) => hooks.listen(port, host),
+    listening: (port: number, host?: string) => { mainPort = port; return hooks.listen(port, host) },
     hooks,
     // tests start tracking a key as a terminal would
     states,
     modulesReady,
-    close: () => { moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    keepAwake,
+    stateListeners,
+    // null in team mode
+    phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
+    close: () => { push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

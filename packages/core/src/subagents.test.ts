@@ -101,6 +101,15 @@ describe('SubagentTracker', () => {
     expect(tracker.view('p::a').agents).toEqual([])
     expect(tracker.transcriptPath('p::a', '../../etc')).toBeNull()
   })
+
+  it('keeps the main session\'s transcript, never a subagent\'s', () => {
+    expect(tracker.sessionTranscript('p::a')).toBeNull()
+    send({ name: 'SessionStart', source: 'startup', transcriptPath: '/home/.claude/projects/x/lead.jsonl' })
+    send({ name: 'PreToolUse', agentId: 'a1', toolName: 'Read', transcriptPath: '/home/.claude/projects/x/lead/subagents/agent-a1.jsonl' })
+    expect(tracker.sessionTranscript('p::a')).toBe('/home/.claude/projects/x/lead.jsonl')
+    tracker.event('p::b', { name: 'SessionStart', sessionId: 'b', transcriptPath: '/home/.claude/projects/x/notes.txt' })
+    expect(tracker.sessionTranscript('p::b')).toBeNull()
+  })
 })
 
 describe('readSubagentTranscript', () => {

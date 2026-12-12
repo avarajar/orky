@@ -1,0 +1,73 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h
+[38;5;220m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[2G[38;5;220m[1mAccessing[12Gworkspace:[22m[39m
+
+[2G[1m/Users/user/project[22m
+
+[2GQuick[8Gsafety[15Gcheck:[22GIs[25Gthis[30Ga[32Gproject[40Gyou[44Gcreated[52Gor[55Gone[59Gyou[63Gtrust?[70G(Like[76Gyour[81Gown[85Gcode,[91Ga[93Gwell-known[104Gopen[109Gsource
+[2Gproject,[11Gor[14Gwork[19Gfrom[24Gyour[29Gteam).[36GIf[39Gnot,[44Gtake[49Ga[51Gmoment[58Gto[61Greview[68Gwhat's[75Gin[78Gthis[83Gfolder[90Gfirst.
+
+[2GClaude[9GCode'll[17Gbe[20Gable[25Gto[28Gread,[34Gedit,[40Gand[44Gexecute[52Gfiles[58Ghere.
+
+[2G]8;id=zaxmda;https://code.claude.com/docs/en/security[38;5;246mSecurity guide[39m]8;;
+
+[2G[38;5;153m❯[4GNo,[8Gexit[39m
+[4GYes,[9GI[11Gtrust[17Gthis[22Gfolder
+
+[2G[38;5;246menter[8Gto[11Gconfirm[19G·[21Gesc[25Gto[28Gcancel[39m
+[1C[4A[>0q[?u]7501;?[c(B[?2004h[1D[4B[1C[4A [4GNo, exit[1C[1B[38;5;153m❯[4GYes, I trust this folder[39m
+
+
+[1C[3A[>4m[<u[?1004l[?2031l[?2004l[1D[3B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1A[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[16A[?2004h[?2031h[?1004h]0;Claude Code[38;5;174m ▐[48;5;16m▛███▛█[12G[39m[49m[1mClaude[19GCode[24G[22m[38;5;246mv2.1.346[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[12G[38;5;246mOpus[17G5.5[21G·[23GAPI[27GUsage[33GBilling[39m
+[38;5;174m ▝▝[7G▝▝[12G[38;5;246m/Users/user/project[39m
+
+[3G[1mUpdated:[12G69[15Gfeatures,[25G417[29Gfixes,[36G209[40Gother[46Gchanges[22m
+[3G[38;5;246m[4m/changelog[14G[24mfor[18Gdetails[39m
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+❯ [7m [27m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[3G[38;5;220m⏵⏵[6Gauto[11Gmode[16Gon[93G[38;5;211mNot[97Glogged[104Gin[107G·[109Grun[113G/login[39m
+[101G[38;5;246m◐[103Gmedium[110G·[112G/effort[39m
+[2C[4A]0;✳ Claude Code[2D[4B[5A[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[1B[39m  [38;5;153m[1mAutocompact now defaults to 400k tokens[1B[22m[39m[K[2C[1BAuto will now compact[25Gnear[30G400k[35Gtokens[42Ginstead[50Gof[53G1M.[57GQuality[65Gshould[72Gstay[77Gthe[81Gsame[86Gfor[90Gmost tasks at lower usage and[2C[1Bcost,[9Gespecially[20Gon[23Glong[28Gsessions.[38GYou[42Gcan[46Gchange[53Gyour[58Gmodel's[66Gcompaction[77Gthreshold[87Gat[90Gany[94Gtime[99Gwith /autocompact.[K
+
+[3G[38;5;153m❯[5G[1mApply[11G(all[16Gmodels)[22m[39m
+[5GApply[11G(Opus[17G5.5[21Gonly)
+[5GKeep[10G1M
+
+[3G[38;5;246menter[9Gto[12Gconfirm[20G·[22Gesc[26Gto[29Gclose[39m
+[2C[5A[>0q[c[2D[5B[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1A[6A[38;5;246m∷[39m [38;5;246m[3mAutocompact is on auto, near 400k, for your 1M models · /autocompact to change[23m[39m[K[2C[1B[K[1B[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[1B[39m❯ [7m [27m[K[1B[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[2C[1B[38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle) · ← for agents[93G[38;5;211mNot logged in · run /login[1B[39m[K[1B[K[1B[K[1B[K[1B[K[4A[2C[3A[2D[3B[2C[1A[38;5;51mwork[38;5;246m [38;5;245m│[38;5;246m [38;5;213mOpus 5.5[19G[38;5;245m│[38;5;246m [38;5;245meffort:medium[38;5;246m [38;5;226mthink[38;5;246m [38;5;245m│[38;5;246m [38;5;82m$0.00[38;5;246m [38;5;245m⏱14s[38;5;246m [38;5;245m│[38;5;246m [38;5;245mv2.1.346[39m
+[3G[38;5;220m⏵⏵[6Gauto[11Gmode[16Gon[38;5;246m (shift+tab[30Gto[33Gcycle)[40G·[42G←[44Gfor[48Gagents[39m
+[2C[4A[2D[4B[38C[1A[K
+[2C[4A(B[?2004h[2D[4B[2C[4A[38;5;153m/remote-control[39m[7m [2C[2B[27m[38;5;153m❯ /[1mremote-control[22m             Control this session from your phone or claude.ai/code[93G[39m[K[2C[1B[K
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[17C[22A[17D[22B[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[1A[2K[G[1A[1A[48;5;237m[38;5;246m❯ [38;5;231m/remote-control[39m                                                                                                       [1B[49m[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[21A[1C[1A[48;5;237m [19G[49m[K
+[38;5;246m [3G⎿[5G [39mRemote[13GControl[21Grequires[30Ga[32Gclaude.ai[42Gsubscription.[56GRun[60G[38;5;153mclaude[67Gauth[72Glogin[78G[39mto[81Gsign[86Gin[89Gwith[94Gyour[99Gclaude.ai[109Gaccount.
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+❯ [7m [27m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[3G[38;5;51mwork[38;5;246m [38;5;245m│[38;5;246m [38;5;213mOpus[15G5.5[38;5;246m [38;5;245m│[38;5;246m [38;5;245meffort:medium[38;5;246m [38;5;226mthink[38;5;246m [38;5;245m│[38;5;246m [38;5;82m$0.00[38;5;246m [38;5;245m⏱14s[38;5;246m [38;5;245m│[38;5;246m [38;5;245mv2.1.346[93G[38;5;211mNot[97Glogged[104Gin[107G·[109Grun[113G/login[39m
+[3G[38;5;220m⏵⏵[6Gauto[11Gmode[16Gon[38;5;246m (shift+tab[30Gto[33Gcycle)[39m
+[2C[4A[2D[4B[49C[2A[38;5;245m28[39m
+
+[2C[4A

@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono'
+import { isAuthorized } from './auth.js'
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
@@ -15,9 +16,18 @@ export function isLoopbackHost(host: string | undefined): boolean {
 // The console's Vite dev server proxies /api and /ws with changeOrigin, so its Origin differs from the Host
 const DEV_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173'])
 
+const FORWARDED_HEADERS = ['x-forwarded-for', 'forwarded', 'x-forwarded-host']
+
+// A reverse proxy pointed at 127.0.0.1 (tailscale serve, ngrok, nginx) makes a remote request arrive on
+// loopback; these headers are what gives it away, so such a request never rides the local trust
+export function hasForwardedHeaders(get: (name: string) => string | undefined): boolean {
+  return FORWARDED_HEADERS.some((name) => get(name) !== undefined)
+}
+
 // A loopback Host stops DNS rebinding; browsers add Origin to cross-site requests, the CLI sends none.
 // The Origin must be Forge's own address: a page on another loopback port is another program's page.
-export function isLocalRequest(host: string | undefined, origin: string | undefined): boolean {
+export function isLocalRequest(host: string | undefined, origin: string | undefined, forwarded = false): boolean {
+  if (forwarded) return false
   if (!isLoopbackHost(host)) return false
   if (origin === undefined) return true
   try {
@@ -36,9 +46,12 @@ export function resolveListenOptions(isTeam: boolean, envHost = process.env.FORG
   return { host, localOnly: !isTeam && isLoopbackHost(host) }
 }
 
-export function localOriginGuard(): MiddlewareHandler {
+// A forwarded request passes only with the token (when Forge has one); the token check itself is bearerAuth's
+export function localOriginGuard({ authToken }: { authToken?: string } = {}): MiddlewareHandler {
   return async (c, next) => {
-    if (!isLocalRequest(new URL(c.req.url).host, c.req.header('Origin'))) {
+    const forwarded = hasForwardedHeaders((name) => c.req.header(name))
+    const tokenVouches = forwarded && !!authToken && isAuthorized(authToken, c.req.header('Authorization'), c.req.header('Cookie'))
+    if (!isLocalRequest(new URL(c.req.url).host, c.req.header('Origin'), forwarded && !tokenVouches)) {
       return c.json({ error: 'Forbidden' }, 403)
     }
     return next()

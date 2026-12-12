@@ -15,7 +15,7 @@ import { moduleCounts } from '../hooks/useModuleNotifications.js'
 import { infra, watchInfra } from '../hooks/useInfra.js'
 import { formatBytes, infraBadge } from '../config/infra.js'
 
-export type BuiltinView = 'list' | 'accounts' | 'agents' | 'skills' | 'prototypes' | 'qa' | 'memory' | 'infra'
+export type BuiltinView = 'list' | 'accounts' | 'agents' | 'skills' | 'prototypes' | 'qa' | 'memory' | 'infra' | 'phone'
 export type View = BuiltinView | `module:${string}`
 
 export const NAV: Array<{ view: BuiltinView; label: string; glyph: string }> = [
@@ -27,6 +27,7 @@ export const NAV: Array<{ view: BuiltinView; label: string; glyph: string }> = [
   { view: 'qa', label: 'QA', glyph: 'Q' },
   { view: 'memory', label: 'Memory', glyph: 'M' },
   { view: 'infra', label: 'Infra', glyph: 'I' },
+  { view: 'phone', label: 'Phone', glyph: 'O' },
 ]
 
 export interface SidebarProps {
@@ -66,6 +67,7 @@ const NAV_ICON: Record<BuiltinView, string> = {
   qa: 'i-lucide-shield-check',
   memory: 'i-lucide-brain',
   infra: 'i-lucide-container',
+  phone: 'i-lucide-smartphone',
 }
 
 const Label: FunctionComponent = ({ children }) => (

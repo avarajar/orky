@@ -38,6 +38,23 @@ describe('Forge Server', () => {
     expect(await res.json()).toEqual({ classifier: 'local', shadow: false, states: {} })
   })
 
+  it('GET /api/cw/screen/:project/:sessionDir reads a tracked terminal\'s screen, its last 120 rows', async () => {
+    server.states.track('app::task-SCR-1', 'claude')
+    server.states.output('app::task-SCR-1', Array.from({ length: 150 }, (_, i) => `row ${i}`).join('\r\n') + '\r\n')
+    const res = await server.fetch('/api/cw/screen/app/task-SCR-1')
+    expect(res.status).toBe(200)
+    const { screen } = await res.json() as { screen: string }
+    const rows = screen.split('\n')
+    expect(rows).toHaveLength(120)
+    expect(rows[0]).toBe('row 30')
+    expect(rows[119]).toBe('row 149')
+    server.states.forget('app::task-SCR-1')
+
+    const unknown = await server.fetch('/api/cw/screen/app/task-NOPE')
+    expect(unknown.status).toBe(404)
+    expect(await unknown.json()).toEqual({ error: 'The session has no live terminal' })
+  })
+
   it('POST /api/cw/terminal/command checks the line and the session before typing', async () => {
     const send = (body: unknown) => server.fetch('/api/cw/terminal/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     expect((await send({ project: 'forge', sessionDir: 'task-a', line: 'rm -rf ~' })).status).toBe(400)
@@ -391,5 +408,40 @@ describe('General sessions in /api/cw/spaces', () => {
     expect(await dirs()).toContain('general-default-9')
     expect((await post('/api/cw/done', { project: '__general', sessionDir: 'general-default-9', type: 'general' })).status).toBe(200)
     expect(await dirs()).not.toContain('general-default-9')
+  })
+})
+
+describe('Phone session routes', () => {
+  const DIR = join(import.meta.dirname, '../.test-server-phone-session')
+  afterAll(() => rmSync(DIR, { recursive: true, force: true }))
+
+  it('serves a session\'s conversation from the transcript its hooks named', async () => {
+    mkdirSync(DIR, { recursive: true })
+    const server = createForgeServer({ dataDir: DIR, port: 0, cwDir: join(DIR, 'cw') })
+    server.listening(4561)
+    expect((await server.fetch('/api/cw/conversation/app/a')).status).toBe(404)
+    const a = server.hooks.launch('app::a')!
+    server.states.track('app::a', 'claude')
+    const transcript = join(import.meta.dirname, '__fixtures__', 'transcripts', 'session.jsonl')
+    await server.fetch('/api/cw/hook-events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forge-Hook-Session': 'app%3A%3Aa', 'X-Forge-Hook-Token': a.token },
+      body: JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart', source: 'startup', transcript_path: transcript }),
+    })
+    const res = await server.fetch('/api/cw/conversation/app/a')
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { cursor: string }).cursor).toBe('u-010:0')
+    server.close()
+  })
+
+  it('refuses a reply, a permission answer or Remote Control for a session with no live terminal', async () => {
+    mkdirSync(DIR, { recursive: true })
+    const server = createForgeServer({ dataDir: DIR, port: 0, cwDir: join(DIR, 'cw') })
+    const post = (path: string, body: unknown) => server.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    expect((await post('/api/cw/reply/app/a', { text: 'hi' })).status).toBe(409)
+    expect((await post('/api/cw/permission/app/a', { answer: 'allow' })).status).toBe(409)
+    expect((await post('/api/cw/permission/app/a', { answer: 'always' })).status).toBe(400)
+    expect((await post('/api/cw/remote-control/app/a', {})).status).toBe(409)
+    server.close()
   })
 })

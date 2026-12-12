@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orky mobile — prototype v1</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B0D22;--bg-2:#0F1230;--card:#161A3D;--card-2:#1C2049;--hair:rgba(178,188,255,.10);--hair-2:rgba(178,188,255,.18);
+  --ink:#EEF0FF;--ink-2:#B7BCE6;--ink-3:#8C92C6;--ink-4:#4B5183;--blue:#86A4FF;--green:#4FE0A0;--red:#FF6680;--purple:#AD95FF;
+  --state-work:#4FE0A0;--state-wait:#FFC75F;--state-perm:#FF8A4C;--state-err:#FF6680;--on:#0B0D22;
+  --type-task:#86A4FF;--type-review:#AD95FF;--type-loop:#52BFEF;--type-general:#A9AFD6;--type-create:#C6E465;
+  --serif:'Bricolage Grotesque','Onest',sans-serif;--font:'Onest',-apple-system,sans-serif;--mono:'JetBrains Mono',monospace;
+  --ease:cubic-bezier(.32,.72,0,1);--bounce:cubic-bezier(.34,1.56,.64,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#05060f;color:var(--ink);font:400 14px/20px var(--font);min-height:100vh;display:flex;gap:56px;justify-content:center;align-items:flex-start;padding:40px 24px}
+.side{max-width:360px;padding-top:24px}
+.side h1{font:600 28px/32px var(--serif);margin-bottom:8px}
+.side p{color:var(--ink-2);margin-bottom:14px}
+.side .jump{display:flex;flex-direction:column;gap:8px;margin:18px 0}
+.side .jump button{all:unset;cursor:pointer;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--hair);color:var(--ink-2)}
+.side .jump button:hover{border-color:var(--hair-2);color:var(--ink)}
+.side .note{font-size:12.5px;color:var(--ink-3);border-left:2px solid var(--hair-2);padding-left:10px;margin-top:10px}
+.side kbd{font:500 11px var(--mono);background:var(--card-2);padding:1px 5px;border-radius:4px}
+
+/* phone */
+.phone{width:390px;height:844px;border-radius:54px;background:#000;padding:12px;box-shadow:0 0 0 2px #2a2d45,0 40px 80px -20px rgba(0,0,0,.8);flex:none}
+.screen{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.status{height:48px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 30px;font:600 15px var(--font)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:120px;height:34px;border-radius:20px;background:#000;z-index:5}
+.aurora{position:absolute;inset:-40% -20% auto -20%;height:340px;background:radial-gradient(closest-side at 30% 60%,rgba(71,211,227,.30),transparent),radial-gradient(closest-side at 70% 40%,rgba(173,149,255,.30),transparent),radial-gradient(closest-side at 50% 80%,rgba(229,133,236,.18),transparent);filter:blur(20px);pointer-events:none}
+.view{position:absolute;inset:48px 0 0 0;display:flex;flex-direction:column;transition:transform .35s var(--ease),opacity .25s}
+.view.off{transform:translateX(24px);opacity:0;pointer-events:none}
+.scroll{flex:1;overflow-y:auto;padding:0 16px 16px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+
+/* header */
+.hdr{position:relative;padding:8px 20px 14px;display:flex;align-items:flex-end;justify-content:space-between}
+.hdr h2{font:650 30px/34px var(--serif);letter-spacing:-.01em}
+.hdr .sub{color:var(--ink-3);font-size:12.5px}
+.counts{display:flex;gap:6px}
+.led{min-width:34px;height:30px;border-radius:9px;background:#070917;display:grid;place-items:center;font:500 17px var(--mono);box-shadow:inset 0 2px 5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(178,188,255,.06);text-shadow:0 0 9px currentColor}
+
+.sec{font:600 11px/16px var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:14px 4px 8px;display:flex;justify-content:space-between}
+
+/* cards */
+.card{position:relative;background:var(--card);border-radius:18px;padding:14px 14px 12px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(214,220,255,.06),0 0 0 1px var(--hair)}
+.card.need{box-shadow:inset 0 1px 0 rgba(214,220,255,.06),0 0 0 1.5px color-mix(in srgb,var(--c) 55%,transparent)}
+.row1{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.tblk{font:600 11px var(--font);padding:3px 7px;border-radius:6px;background:var(--t);color:var(--on)}
+.proj{font-size:12px;color:var(--ink-3)}
+.wait{margin-left:auto;font:500 12px var(--mono);color:var(--c)}
+.sticker{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px 0 7px;border-radius:7px;background:var(--c);color:var(--on);font:600 11.5px var(--font);transform:rotate(-2deg);box-shadow:0 2px 0 color-mix(in srgb,var(--c) 55%,#000)}
+.sticker i{width:7px;height:7px;border-radius:50%;background:var(--on)}
+.title{font:600 16px/21px var(--serif);margin-bottom:6px}
+.ask{font-size:13.5px;color:var(--ink-2);background:var(--bg-2);border-radius:12px;padding:9px 11px;margin-bottom:10px}
+.ask code{font:500 12px var(--mono);color:var(--ink)}
+.acts{display:flex;gap:8px}
+.btn{all:unset;cursor:pointer;flex:1;text-align:center;height:42px;line-height:42px;border-radius:12px;font:600 14px var(--font);background:var(--card-2);color:var(--ink);box-shadow:0 0 0 1px var(--hair-2);transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--blue);color:var(--on);box-shadow:0 3px 0 #4E5F94}
+.btn.ok{background:var(--green);color:var(--on);box-shadow:0 3px 0 #2a8c62}
+.btn.ghost{background:transparent}
+.mini{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--card);margin-bottom:6px;box-shadow:0 0 0 1px var(--hair);cursor:pointer}
+.mini .dot{width:9px;height:9px;border-radius:50%;background:var(--state-work);box-shadow:0 0 8px var(--state-work);animation:pulse 1.6s infinite}
+.mini .t{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .m{font:500 11.5px var(--mono);color:var(--ink-3)}
+@keyframes pulse{50%{opacity:.4}}
+.done-flash{text-align:center;color:var(--green);font-weight:600;padding:18px 0}
+
+/* bottom bar */
+.dock{flex:none;padding:10px 16px 30px;background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:10px;align-items:center}
+.dock .field{flex:1;height:50px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--hair-2);display:flex;align-items:center;padding:0 16px;color:var(--ink-3);cursor:pointer}
+.mic{all:unset;cursor:pointer;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--blue);color:var(--on);box-shadow:0 4px 0 #4E5F94,0 10px 24px -8px rgba(134,164,255,.7);flex:none}
+.mic svg{width:24px;height:24px}
+.mic.rec{background:var(--red);box-shadow:0 4px 0 #8f2a3d,0 0 0 8px rgba(255,102,128,.18);animation:ring 1.2s infinite}
+@keyframes ring{50%{box-shadow:0 4px 0 #8f2a3d,0 0 0 14px rgba(255,102,128,.08)}}
+
+/* chat */
+.chathdr{display:flex;align-items:center;gap:10px;padding:6px 14px 12px;border-bottom:1px solid var(--hair)}
+.back{all:unset;cursor:pointer;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--card);font-size:18px}
+.chathdr .ti{flex:1;min-width:0}
+.chathdr .ti b{display:block;font:600 15px/19px var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chathdr .ti span{font-size:11.5px;color:var(--ink-3)}
+.more{all:unset;cursor:pointer;font-size:12px;color:var(--ink-3);padding:6px 8px;border-radius:8px;background:var(--card)}
+.msgs{padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:86%;padding:10px 13px;border-radius:18px;font-size:14px;line-height:20px}
+.msg.a{background:var(--card);border-bottom-left-radius:6px;align-self:flex-start}
+.msg.u{background:var(--blue);color:var(--on);border-bottom-right-radius:6px;align-self:flex-end}
+.tool{align-self:flex-start;font:500 11.5px var(--mono);color:var(--ink-3);padding:4px 10px;border-radius:8px;background:var(--bg-2);display:flex;gap:6px}
+.tool b{color:var(--ink-2);font-weight:500}
+.permcard{align-self:stretch;border-radius:18px;padding:13px;background:color-mix(in srgb,var(--state-perm) 12%,var(--card));box-shadow:0 0 0 1.5px color-mix(in srgb,var(--state-perm) 60%,transparent)}
+.permcard .h{font:600 13px var(--font);color:var(--state-perm);margin-bottom:6px}
+.permcard pre{font:500 12.5px/18px var(--mono);background:#070917;border-radius:10px;padding:9px 10px;margin-bottom:10px;white-space:pre-wrap}
+.permcard .acts{flex-wrap:wrap}
+.permcard .always{flex-basis:100%;font-size:12.5px;height:36px;line-height:36px}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:12px 14px;background:var(--card);border-radius:18px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ink-3);animation:pulse 1s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+.composer{flex:none;display:flex;gap:8px;align-items:flex-end;padding:10px 12px 30px;border-top:1px solid var(--hair);background:var(--bg)}
+.composer textarea{flex:1;resize:none;height:44px;border-radius:14px;border:0;background:var(--card);color:var(--ink);font:400 14px/20px var(--font);padding:12px 14px;box-shadow:0 0 0 1px var(--hair-2);outline:none}
+.composer .mic{width:44px;height:44px}
+.composer .mic svg{width:19px;height:19px}
+.send{all:unset;cursor:pointer;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--card-2);font-size:18px}
+.quick{display:flex;gap:6px;padding:0 12px 8px;overflow-x:auto;scrollbar-width:none;flex:none}
+.quick button{all:unset;cursor:pointer;white-space:nowrap;font-size:12.5px;padding:6px 11px;border-radius:99px;background:var(--card);box-shadow:0 0 0 1px var(--hair-2);color:var(--ink-2)}
+
+/* new task sheet */
+.scrim{position:absolute;inset:0;background:rgba(4,5,18,.6);opacity:0;pointer-events:none;transition:opacity .25s;z-index:8}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:9;background:var(--bg-2);border-radius:28px 28px 44px 44px;padding:10px 18px 34px;transform:translateY(105%);transition:transform .4s var(--ease);box-shadow:0 -1px 0 var(--hair-2)}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--hair-2);margin:0 auto 14px}
+.sheet h3{font:650 22px/26px var(--serif);margin-bottom:4px}
+.sheet .hint{color:var(--ink-3);font-size:12.5px;margin-bottom:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{all:unset;cursor:pointer;font:600 12.5px var(--font);padding:7px 11px;border-radius:10px;background:var(--card);color:var(--ink-2);box-shadow:0 0 0 1px var(--hair)}
+.chip.on{background:var(--t,var(--blue));color:var(--on);box-shadow:none}
+.lbl{font:600 11px var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:6px 0 7px}
+.sheet textarea{width:100%;height:86px;resize:none;border:0;border-radius:14px;background:var(--card);color:var(--ink);font:400 14px/20px var(--font);padding:12px 14px;box-shadow:0 0 0 1px var(--hair-2);outline:none;margin-bottom:14px}
+.voicebox{display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0 6px}
+.voicebox .mic{width:84px;height:84px}
+.voicebox .mic svg{width:32px;height:32px}
+.wave{display:flex;gap:3px;align-items:center;height:30px}
+.wave i{width:4px;border-radius:2px;background:var(--red);animation:w .9s infinite ease-in-out}
+@keyframes w{0%,100%{height:6px}50%{height:28px}}
+.heard{width:100%;background:var(--card);border-radius:16px;padding:12px 14px;box-shadow:0 0 0 1px var(--hair-2)}
+.heard q{display:block;font-style:italic;color:var(--ink-2);margin-bottom:10px}
+.parsed{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.parsed span{font-size:12px;padding:4px 8px;border-radius:8px;background:var(--bg-2);color:var(--ink-2)}
+.parsed span b{color:var(--ink);font-weight:600}
+.count{height:4px;border-radius:2px;background:var(--hair);overflow:hidden;margin-bottom:10px}
+.count i{display:block;height:100%;width:100%;background:var(--blue);transform-origin:left;animation:shrink 3s linear forwards}
+@keyframes shrink{to{transform:scaleX(0)}}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;margin-bottom:14px}
+.seg button{all:unset;cursor:pointer;flex:1;text-align:center;height:34px;line-height:34px;border-radius:9px;font:600 13px var(--font);color:var(--ink-3)}
+.seg button.on{background:var(--card-2);color:var(--ink);box-shadow:0 0 0 1px var(--hair-2)}
+.toast{position:absolute;left:16px;right:16px;top:58px;z-index:20;background:var(--card-2);border-radius:16px;padding:12px 14px;box-shadow:0 0 0 1px var(--hair-2),0 20px 40px -10px rgba(0,0,0,.6);transform:translateY(-140%);transition:transform .4s var(--bounce);font-size:13.5px}
+.toast.on{transform:none}
+.toast b{display:block;font-size:12px;color:var(--ink-3);font-weight:500}
+
+.tsheet h3{font:650 22px/26px var(--serif);margin-bottom:4px}
+.mcp{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--card);margin-bottom:6px;box-shadow:0 0 0 1px var(--hair)}
+.mcp .nm{flex:1;min-width:0}
+.mcp .nm b{display:block;font:600 14px var(--font)}
+.mcp .nm span{font-size:11.5px;color:var(--ink-3)}
+.src{font:600 10.5px var(--font);padding:2px 6px;border-radius:5px;background:var(--bg-2);color:var(--ink-3)}
+.src.ai{background:color-mix(in srgb,var(--purple) 22%,transparent);color:#C3B1FF}
+.sw{all:unset;cursor:pointer;width:46px;height:28px;border-radius:99px;background:var(--card-2);box-shadow:inset 0 0 0 1px var(--hair-2);position:relative;transition:background .2s;flex:none}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--ink-3);transition:transform .25s var(--bounce),background .2s}
+.sw.on{background:var(--green)}.sw.on::after{transform:translateX(18px);background:var(--on)}
+.mcp.pend{box-shadow:0 0 0 1.5px var(--state-wait)}
+.link{all:unset;cursor:pointer;font:600 12.5px var(--font);padding:7px 10px;border-radius:10px;background:var(--purple);color:var(--on);flex:none}
+.link.mac{background:var(--card-2);color:var(--ink-3);box-shadow:0 0 0 1px var(--hair-2)}
+.applybar{display:none;margin-top:12px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--state-wait) 14%,var(--card));box-shadow:0 0 0 1px color-mix(in srgb,var(--state-wait) 50%,transparent)}
+.applybar.on{display:block}
+.applybar p{font-size:13px;color:var(--ink-2);margin-bottom:10px}
+.fixcard{align-self:stretch;border-radius:18px;padding:12px 13px;background:color-mix(in srgb,var(--purple) 12%,var(--card));box-shadow:0 0 0 1.5px color-mix(in srgb,var(--purple) 55%,transparent)}
+.fixcard .h{font:600 13px var(--font);color:#C3B1FF;margin-bottom:4px}
+.fixcard p{font-size:13px;color:var(--ink-2);margin-bottom:10px}
+</style>
+</head>
+<body>
+
+<div class="phone"><div class="screen" id="scr">
+  <div class="island"></div>
+  <div class="status"><span>9:41</span><span>􀙇 􀛨</span></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- LIST -->
+  <section class="view" id="v-list">
+    <div class="aurora"></div>
+    <div class="hdr">
+      <div><h2>Orky</h2><div class="sub">MacBook Pro · on power · awake while 5 run</div></div>
+      <div class="counts"><div class="led" style="color:var(--state-wait)" id="needN">3</div><div class="led" style="color:var(--state-work)">3</div></div>
+    </div>
+    <div class="scroll" id="listScroll">
+      <div class="sec"><span>Needs you</span><span>oldest first</span></div>
+      <div id="needs">
+        <div class="card need" style="--c:var(--state-perm)" id="c-perm">
+          <div class="row1"><span class="tblk" style="--t:var(--type-task)">task</span><span class="proj">orky</span><span class="sticker" style="--c:var(--state-perm)"><i></i>permission</span><span class="wait">3 m</span></div>
+          <div class="title" onclick="openChat('perm')">Export the session list as CSV</div>
+          <div class="ask">Run <code>pnpm --filter @forge-dev/core test</code>?</div>
+          <div class="acts"><button class="btn ok" onclick="resolve('c-perm','Allowed · Bash: pnpm test')">Allow</button><button class="btn" onclick="resolve('c-perm','Denied')">Deny</button><button class="btn ghost" style="flex:.5" onclick="openChat('perm')">⋯</button></div>
+        </div>
+        <div class="card need" style="--c:var(--state-wait)" id="c-wait">
+          <div class="row1"><span class="tblk" style="--t:var(--type-review)">review</span><span class="proj">kioku</span><span class="sticker" style="--c:var(--state-wait)"><i></i>waiting</span><span class="wait">12 m</span></div>
+          <div class="title" onclick="openChat('wait')">PR #88 · brain publish flow</div>
+          <div class="ask">"Found two issues and a nit. Should I post them as inline comments or as one summary?"</div>
+          <div class="acts"><button class="btn primary" onclick="openChat('wait')">Reply</button><button class="btn" style="flex:.6" onclick="quickVoice('c-wait')">🎤</button></div>
+        </div>
+        <div class="card need" style="--c:var(--state-wait)" id="c-mcp">
+          <div class="row1"><span class="tblk" style="--t:var(--type-task)">task</span><span class="proj">orky</span><span class="sticker" style="--c:var(--state-wait)"><i></i>waiting</span><span class="wait">1 m</span></div>
+          <div class="title" onclick="openChat('mcp')">ORK-214 · Lane counters drift</div>
+          <div class="ask">"I can't read ORK-214: this session has no Linear tools."</div>
+          <div class="acts"><button class="btn primary" style="background:var(--purple);box-shadow:0 3px 0 #5d4aa8" onclick="openChat('mcp');setTimeout(openTools,350)">Turn on Linear</button><button class="btn" style="flex:.6" onclick="openChat('mcp')">Open</button></div>
+        </div>
+      </div>
+      <div class="sec"><span>Working</span><span>3</span></div>
+      <div class="mini" onclick="openChat('work')"><span class="dot"></span><span class="tblk" style="--t:var(--type-task)">task</span><span class="t">Voice start: read glued PR numbers</span><span class="m">8 m</span></div>
+      <div class="mini" onclick="openChat('work')"><span class="dot"></span><span class="tblk" style="--t:var(--type-loop)">loop</span><span class="t">Watch CI on release.yml</span><span class="m">41 m</span></div>
+      <div class="mini" onclick="openChat('work')"><span class="dot"></span><span class="tblk" style="--t:var(--type-general)">general</span><span class="t">Benchmark Kiri bridge network</span><span class="m">2 m</span></div>
+      <div class="sec"><span>Idle today</span><span>4</span></div>
+      <div class="mini" style="opacity:.6"><span class="dot" style="background:var(--ink-4);box-shadow:none;animation:none"></span><span class="tblk" style="--t:var(--type-task)">task</span><span class="t">Infra page: loose volumes step</span><span class="m">1 h</span></div>
+    </div>
+    <div class="dock">
+      <div class="field" onclick="openSheet('type')">New task…</div>
+      <button class="mic" onclick="openSheet('voice')" title="Start by voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    </div>
+  </section>
+
+  <!-- CHAT -->
+  <section class="view off" id="v-chat">
+    <div class="chathdr">
+      <button class="back" onclick="show('list')">‹</button>
+      <div class="ti"><b id="chTitle">PR #88 · brain publish flow</b><span id="chSub">review · kioku · Claude Code · waiting 12 m</span></div>
+      <button class="more" onclick="openTools()">Tools</button><button class="more" onclick="toast('Terminal','Opens the read-only screen of the terminal')">⌨︎</button>
+    </div>
+    <div class="scroll"><div class="msgs" id="msgs"></div></div>
+    <div class="quick" id="quick"></div>
+    <div class="composer">
+      <textarea id="inp" placeholder="Reply to the agent…"></textarea>
+      <button class="mic" onclick="dictate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="send" onclick="send()">➤</button>
+    </div>
+  </section>
+
+  <!-- NEW TASK SHEET -->
+  <div class="scrim" id="scrim" onclick="closeSheet()"></div>
+  <div class="sheet" id="sheet">
+    <div class="grab"></div>
+    <div class="seg"><button id="sg-voice" onclick="sheetMode('voice')">🎤 Say it</button><button id="sg-type" onclick="sheetMode('type')">⌨︎ Type it</button></div>
+    <div id="sh-voice">
+      <h3>Say what to start</h3>
+      <div class="hint">"task en orky: exportar sesiones a CSV, cuenta monoku"</div>
+      <div class="voicebox" id="vbox"></div>
+    </div>
+    <div id="sh-type" style="display:none">
+      <div class="lbl">Type</div>
+      <div class="chips" id="types"></div>
+      <div class="lbl">Project</div>
+      <div class="chips" id="projs"></div>
+      <div class="lbl">What should it do</div>
+      <textarea placeholder="Ticket id, PR number or a sentence…"></textarea>
+      <div class="acts"><button class="btn primary" onclick="started('task','orky','Export the session list as CSV')">Start</button></div>
+      <div class="hint" style="margin:10px 0 0">Account, harness and model come from the Agents page defaults.</div>
+    </div>
+  </div>
+  <div class="sheet tsheet" id="tsheet">
+    <div class="grab"></div>
+    <h3>Tools in this session</h3>
+    <div class="hint">Claude Code reads them when it starts: a change restarts the session and keeps the conversation.</div>
+    <div class="mcp" id="m-linear"><div class="nm"><b>Linear <span class="src ai">claude.ai</span></b><span id="lin-s">off for this session</span></div><button class="sw" id="sw-lin" onclick="toggleLin(this)"></button></div>
+    <div class="mcp"><div class="nm"><b>Notion <span class="src ai">claude.ai</span></b><span>needs sign-in</span></div><button class="link" onclick="toast('Opens claude.ai','Settings › Connectors › Notion, signed in as the session\'s account')">Sign in ↗</button></div>
+    <div class="mcp"><div class="nm"><b>supabase <span class="src">plugin</span></b><span>needs sign-in · the sign-in comes back to the Mac</span></div><button class="link mac" onclick="toast('Needs the Mac','This MCP signs in through a page on the Mac itself; Orky reminds you when you are back')">On the Mac</button></div>
+    <div class="mcp"><div class="nm"><b>kioku <span class="src">account</span></b><span>on</span></div><button class="sw on" onclick="this.classList.toggle('on')"></button></div>
+    <div class="mcp"><div class="nm"><b>Slack <span class="src ai">claude.ai</span></b><span>on</span></div><button class="sw on" onclick="this.classList.toggle('on')"></button></div>
+    <div class="applybar" id="apply"><p>1 change · the agent is waiting, so a restart loses nothing.</p><button class="btn primary" style="width:100%" onclick="applyLinear()">Restart to apply</button></div>
+  </div>
+</div></div>
+
+<div class="side">
+  <h1>Orky on the phone</h1>
+  <p>Clickable prototype. Everything on the phone works: approve, reply, open a conversation, start a task by voice or by typing.</p>
+  <div class="jump">
+    <button onclick="show('list')">① Needs you list</button>
+    <button onclick="openChat('perm')">② Conversation with a permission</button>
+    <button onclick="openChat('wait')">③ Conversation waiting for a reply</button>
+    <button onclick="openChat('mcp')">③b Missing tool (Linear off)</button>
+    <button onclick="openChat('mcp');setTimeout(openTools,350)">③c Tools in this session</button>
+    <button onclick="openSheet('voice')">④ New task by voice</button>
+    <button onclick="openSheet('type')">⑤ New task by typing</button>
+  </div>
+  <p class="note">The conversation is read from Claude Code's transcript. What you type or dictate reaches the session as if typed in its terminal. "Terminal" shows the raw screen, read only.</p>
+  <p class="note">Voice is recorded on the phone and transcribed by Whisper on the Mac, then read by the same rules as <kbd>⇧ + right ⌥</kbd> today. It starts after 3 s unless you cancel.</p>
+  <p class="note">The header says whether the Mac is on power and kept awake, and why.</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const micSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+function show(v){['list','chat'].forEach(x=>$('v-'+x).classList.toggle('off',x!==v));closeSheet()}
+function toast(t,b){const el=$('toast');el.innerHTML='<b>'+t+'</b>'+b;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),2400)}
+function resolve(id,msg){const c=$(id);if(!c)return;c.style.transition='transform .3s var(--ease),opacity .3s';c.style.transform='translateX(60px)';c.style.opacity='0';setTimeout(()=>{c.remove();const n=document.querySelectorAll('#needs .card').length;$('needN').textContent=n;if(!n)$('needs').innerHTML='<div class="done-flash">Nothing needs you ✓</div>'},300);toast('Sent',msg)}
+function quickVoice(id){toast('Listening…','Hold to talk, release to send');setTimeout(()=>resolve(id,'"Una sola con el resumen" → review PR #88'),1600)}
+
+const chats={
+ wait:{title:'PR #88 · brain publish flow',sub:'review · kioku · Claude Code · waiting 12 m',msgs:[
+  ['u','Revisa el PR 88, enfocado en el flujo de publish.'],
+  ['tool','Read','src/publish.ts'],['tool','Grep','"understood"'],['tool','Bash','gh pr diff 88'],
+  ['a','Found two issues and a nit:\n1. publish runs without the confirmation when --yes is passed from a script.\n2. The error on a missing remote is swallowed.\nNit: a typo in the help text.\n\nShould I post them as inline comments or as one summary?']],
+  quick:['Inline comments','One summary','Skip the nit']},
+ perm:{title:'Export the session list as CSV',sub:'task · orky · Claude Code · permission 3 m',msgs:[
+  ['u','Exporta la lista de sesiones a CSV desde la vista de tareas.'],
+  ['tool','Edit','cw-routes.ts'],['tool','Edit','TaskList.tsx'],
+  ['a','Added GET /api/cw/spaces.csv and an Export button. Running the core tests now.'],
+  ['perm','pnpm --filter @forge-dev/core test']],quick:[]},
+ mcp:{title:'ORK-214 · Lane counters drift',sub:'task · orky · Claude Code · waiting 1 m',msgs:[
+  ['u','Trabaja el ticket ORK-214.'],
+  ['a','I can\'t read ORK-214: this session has no Linear tools. Turn Linear on, or paste the ticket here.'],
+  ['fix']],quick:['I\'ll paste it']},
+ work:{title:'Voice start: read glued PR numbers',sub:'task · orky · Claude Code · working 8 m',msgs:[
+  ['u','Arregla que "PR 1 2 3" no se lea como 123 en el voice start.'],
+  ['tool','Read','voiceCommand.ts'],['tool','Edit','voiceCommand.ts'],['tool','Bash','pnpm vitest voiceCommand'],
+  ['typing']],quick:['Stop','Status?']}
+};
+function bubble(m){
+ if(m[0]==='tool')return '<div class="tool">'+m[1]+' <b>'+m[2]+'</b></div>';
+ if(m[0]==='typing')return '<div class="typing"><i></i><i></i><i></i></div>';
+ if(m[0]==='fix')return '<div class="fixcard" id="fx"><div class="h">Linear is off for this session</div><p>It was left out when the task started. Turning it on restarts the session; the conversation carries on.</p><div class="acts"><button class="btn primary" style="background:var(--purple);box-shadow:0 3px 0 #5d4aa8" onclick="applyLinear()">Turn on and restart</button><button class="btn" style="flex:.6" onclick="openTools()">All tools</button></div></div>';
+ if(m[0]==='perm')return '<div class="permcard" id="pc"><div class="h">Wants to run a command</div><pre>'+m[1]+'</pre><div class="acts"><button class="btn ok" onclick="permDone(\'Allowed\')">Allow</button><button class="btn" onclick="permDone(\'Denied\')">Deny</button><button class="btn ghost always" onclick="permDone(\'Allowed for this session\')">Allow pnpm test for this session</button></div></div>';
+ return '<div class="msg '+m[0]+'">'+m[1].replace(/\n/g,'<br>')+'</div>'}
+function openChat(k){const c=chats[k];$('chTitle').textContent=c.title;$('chSub').textContent=c.sub;$('msgs').innerHTML=c.msgs.map(bubble).join('');$('quick').innerHTML=c.quick.map(q=>'<button onclick="send(this.textContent)">'+q+'</button>').join('');show('chat');setTimeout(()=>{const s=$('msgs').parentElement;s.scrollTop=s.scrollHeight},30)}
+function permDone(t){$('pc').outerHTML='<div class="tool">'+t+' <b>pnpm test</b></div><div class="typing"><i></i><i></i><i></i></div>';resolve('c-perm',t)}
+function send(text){const v=text||$('inp').value.trim();if(!v)return;$('inp').value='';$('quick').innerHTML='';$('msgs').insertAdjacentHTML('beforeend',bubble(['u',v])+'<div class="typing"><i></i><i></i><i></i></div>');const s=$('msgs').parentElement;s.scrollTop=s.scrollHeight;resolve('c-wait','Sent to review PR #88')}
+function dictate(){const b=event.currentTarget;b.classList.add('rec');setTimeout(()=>{b.classList.remove('rec');$('inp').value='Una sola con el resumen, y no comentes el typo.'},1500)}
+
+const TYPES=[['task','--type-task'],['review','--type-review'],['loop','--type-loop'],['general','--type-general']];
+$('types').innerHTML=TYPES.map((t,i)=>'<button class="chip'+(i?'':' on')+'" style="--t:var('+t[1]+')" onclick="pick(this)">'+t[0]+'</button>').join('');
+$('projs').innerHTML=['orky','kioku','cw','liveframe'].map((p,i)=>'<button class="chip'+(i?'':' on')+'" onclick="pick(this)">'+p+'</button>').join('');
+function pick(el){[...el.parentElement.children].forEach(c=>c.classList.remove('on'));el.classList.add('on')}
+
+function openTools(){$('scrim').classList.add('on');$('tsheet').classList.add('on')}
+function toggleLin(b){b.classList.toggle('on');const on=b.classList.contains('on');$('m-linear').classList.toggle('pend',on);$('lin-s').textContent=on?'on after restart':'off for this session';$('apply').classList.toggle('on',on)}
+function applyLinear(){closeSheet();const fx=$('fx');if(fx)fx.outerHTML='<div class="tool">Restarted with <b>Linear</b></div><div class="tool">mcp__claude_ai_Linear__get_issue <b>ORK-214</b></div><div class="typing"><i></i><i></i><i></i></div>';$('quick').innerHTML='';resolve('c-mcp','Linear on · session restarted')}
+function openSheet(m){$('scrim').classList.add('on');$('sheet').classList.add('on');sheetMode(m)}
+function closeSheet(){$('scrim').classList.remove('on');$('sheet').classList.remove('on');$('tsheet').classList.remove('on')}
+function sheetMode(m){$('sg-voice').classList.toggle('on',m==='voice');$('sg-type').classList.toggle('on',m==='type');$('sh-voice').style.display=m==='voice'?'':'none';$('sh-type').style.display=m==='type'?'':'none';if(m==='voice')voiceIdle()}
+function voiceIdle(){$('vbox').innerHTML='<button class="mic" onclick="voiceRec()">'+micSvg+'</button><div class="hint" style="margin:0">Tap to talk · tap again to stop</div>'}
+function voiceRec(){$('vbox').innerHTML='<button class="mic rec" onclick="voiceHeard()">'+micSvg+'</button><div class="wave">'+Array.from({length:14},(_,i)=>'<i style="animation-delay:'+(i*.07)+'s"></i>').join('')+'</div><div class="hint" style="margin:0">Listening… tap to stop</div>'}
+let startTimer;
+function voiceHeard(){$('vbox').innerHTML='<div class="heard"><q>"task en orky, exportar la lista de sesiones a CSV, cuenta monoku"</q><div class="parsed"><span>type <b>task</b></span><span>project <b>orky</b></span><span>account <b>monoku</b></span><span>agent <b>Claude Code · default</b></span></div><div class="count"><i></i></div><div class="acts"><button class="btn" onclick="clearTimeout(startTimer);voiceIdle()">Cancel</button><button class="btn" onclick="clearTimeout(startTimer);sheetMode(\'type\')">Edit</button><button class="btn primary" onclick="clearTimeout(startTimer);started(\'task\',\'orky\',\'Export the session list as CSV\')">Start now</button></div></div>';clearTimeout(startTimer);startTimer=setTimeout(()=>started('task','orky','Export the session list as CSV'),3000)}
+function started(t,p,title){clearTimeout(startTimer);closeSheet();show('list');toast('Started · '+t+' · '+p,title)}
+</script>
+</body>
+</html>

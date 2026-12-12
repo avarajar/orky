@@ -185,6 +185,12 @@ export class SubagentTracker {
     return `${s.transcriptPath.slice(0, -'.jsonl'.length)}/subagents/agent-${agentId}.jsonl`
   }
 
+  // the main session's own transcript, as its hooks named it
+  sessionTranscript(key: string): string | null {
+    const path = this.sessions.get(key)?.transcriptPath
+    return path?.endsWith('.jsonl') ? path : null
+  }
+
   forget(key: string): void {
     this.sessions.delete(key)
   }

@@ -375,3 +375,12 @@ export function launchHeadless(project: string, sessionDir: string, deps: { read
   if (pty && taken.isNew) noteLaunch(`${project}::${sessionDir}`, taken.session)
   return pty
 }
+
+// Resumes a known session's terminal with no browser tab, for the phone; a live one is left as it is
+export function launchSession(project: string, sessionDir: string, deps: { reader: CWReader; manager: PTYManager; general: GeneralSessions }): 'live' | 'started' | 'unknown' | 'failed' {
+  const key = `${project}::${sessionDir}`
+  if (deps.manager.has(key)) return 'live'
+  const known = pendingSessions.has(key) || deps.reader.getSession(project, sessionDir) || deps.general.get(key)
+  if (!known) return 'unknown'
+  return launchHeadless(project, sessionDir, deps) ? 'started' : 'failed'
+}

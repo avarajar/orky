@@ -8,6 +8,7 @@ import { ensureForgeDir } from './init.js'
 import { resolveListenOptions } from './origin-guard.js'
 import { remoteAuthProblem } from './auth.js'
 import { probePort, waitForListening, type PortHolder } from './port-in-use.js'
+import { createPhoneGateway } from './phone-gateway.js'
 
 export interface StartForgeOptions {
   port: number
@@ -40,7 +41,24 @@ export async function startForge(options: StartForgeOptions): Promise<StartForge
   const remoteToken = localOnly ? undefined : authToken
 
   const db = await createDatabase({ mode: isTeam ? 'team' : 'local', dataDir: forgeDir, databaseUrl })
+
+  // --- phone access: the phone gateway on its own listener (no terminal WebSocket there) ---
+  // FORGE_AUTH_TOKEN works on the phone listener as a bearer, with the same allowlist, when it is long enough
+  const phoneToken = authToken && !remoteAuthProblem(false, authToken) ? authToken : undefined
+  let mainPort = port
+  const phoneListen = async (hostname: string, phonePort: number) => {
+    const { serve } = await import('@hono/node-server')
+    const phone = server.phone
+    if (!phone) throw new Error('phone access is local mode only')
+    const gateway = createPhoneGateway({ devices: phone.devices, authToken: phoneToken, mainPort, forward: (req) => server.app.fetch(req) })
+    const s = serve({ fetch: gateway, port: phonePort, hostname }) as unknown as HttpServer
+    await waitForListening(s as NetServer)
+    return { close: () => { s.close(); s.closeAllConnections?.() } }
+  }
+  // --- end phone access ---
+
   const server = createForgeServer({
+    phoneListen,
     dataDir: forgeDir,
     port,
     db,
@@ -53,6 +71,13 @@ export async function startForge(options: StartForgeOptions): Promise<StartForge
   if (consoleDist && existsSync(join(consoleDist, 'index.html'))) {
     const { serveStatic } = await import('@hono/node-server/serve-static')
     server.app.use('/*', serveStatic({ root: consoleDist }))
+    // the phone layout is its own shell: /phone and every path under it get phone.html
+    const phoneFile = join(consoleDist, 'phone.html')
+    if (existsSync(phoneFile)) {
+      const phoneHtml = readFileSync(phoneFile, 'utf-8')
+      server.app.get('/phone', (c) => c.html(phoneHtml))
+      server.app.get('/phone/*', (c) => c.html(phoneHtml))
+    }
     // SPA fallback: serve index.html for non-API routes
     const indexHtml = readFileSync(join(consoleDist, 'index.html'), 'utf-8')
     server.app.get('*', (c) => c.html(indexHtml))
@@ -80,6 +105,9 @@ export async function startForge(options: StartForgeOptions): Promise<StartForge
   const address = (httpServer as NetServer).address()
   const actualPort = typeof address === 'object' && address ? address.port : port
   server.listening(actualPort, typeof address === 'object' && address ? address.address : host)
+  // phone access comes back on after a restart when it was on; a failure shows on the Phone page
+  mainPort = actualPort
+  void server.phone?.access.resume().catch((err) => console.warn(`[phone] could not turn phone access back on: ${(err as Error).message}`))
   return {
     status: 'listening',
     url: `http://localhost:${actualPort}`,

@@ -5,7 +5,7 @@ import { connect as netConnect, type AddressInfo } from 'node:net'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { isLocalRequest, isLoopbackHost, localOriginGuard, resolveListenOptions } from './origin-guard.js'
+import { hasForwardedHeaders, isLocalRequest, isLoopbackHost, localOriginGuard, resolveListenOptions } from './origin-guard.js'
 import { createForgeServer } from './server.js'
 import { createTerminalWss } from './pty-routes.js'
 import { PTYManager } from './pty-manager.js'
@@ -43,6 +43,20 @@ describe('isLocalRequest', () => {
 
   it('rejects a missing Host', () => {
     expect(isLocalRequest(undefined, undefined)).toBe(false)
+  })
+
+  it('rejects a loopback request that a proxy forwarded', () => {
+    expect(isLocalRequest('localhost:3000', undefined, true)).toBe(false)
+  })
+})
+
+describe('hasForwardedHeaders', () => {
+  it('spots each header a reverse proxy adds', () => {
+    const from = (headers: Record<string, string>) => (name: string) => headers[name]
+    expect(hasForwardedHeaders(from({}))).toBe(false)
+    expect(hasForwardedHeaders(from({ 'x-forwarded-for': '100.64.0.9' }))).toBe(true)
+    expect(hasForwardedHeaders(from({ forwarded: 'for=100.64.0.9' }))).toBe(true)
+    expect(hasForwardedHeaders(from({ 'x-forwarded-host': 'mac.example.ts.net' }))).toBe(true)
   })
 })
 
@@ -91,6 +105,25 @@ describe('localOriginGuard', () => {
   it('refuses a request addressed to a foreign host', async () => {
     const res = await app.request('http://evil.example:3000/api/thing', { method: 'POST' })
     expect(res.status).toBe(403)
+  })
+
+  for (const [name, value] of [['X-Forwarded-For', '100.64.0.9'], ['Forwarded', 'for=100.64.0.9'], ['X-Forwarded-Host', 'mac.example.ts.net']]) {
+    it(`refuses a loopback request that carries ${name}`, async () => {
+      const res = await app.request('http://localhost:3000/api/thing', { method: 'POST', headers: { [name]: value } })
+      expect(res.status).toBe(403)
+    })
+  }
+
+  it('lets a forwarded request through when it carries the token', async () => {
+    const guarded = new Hono()
+    guarded.use('*', localOriginGuard({ authToken: 'local-token-0123456789abcdef' }))
+    guarded.post('/api/thing', (c) => c.json({ ok: true }))
+    const without = await guarded.request('http://localhost:3000/api/thing', { method: 'POST', headers: { 'X-Forwarded-For': '100.64.0.9' } })
+    expect(without.status).toBe(403)
+    const withToken = await guarded.request('http://localhost:3000/api/thing', {
+      method: 'POST', headers: { 'X-Forwarded-For': '100.64.0.9', Authorization: 'Bearer local-token-0123456789abcdef' },
+    })
+    expect(withToken.status).toBe(200)
   })
 })
 
@@ -168,6 +201,15 @@ describe('terminal WebSocket origin check', () => {
 
   it('accepts an upgrade from the Forge console', async () => {
     expect(await connect(`http://127.0.0.1:${port}`)).toBe('open')
+  })
+
+  it('refuses a terminal upgrade with X-Forwarded-For', async () => {
+    const result = await new Promise<'open' | 'rejected'>((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/terminal/proj/task-x`, { headers: { 'X-Forwarded-For': '100.64.0.9' } })
+      ws.on('open', () => { ws.close(); resolve('open') })
+      ws.on('error', () => resolve('rejected'))
+    })
+    expect(result).toBe('rejected')
   })
 
   it('refuses an upgrade from a page on another loopback port', async () => {

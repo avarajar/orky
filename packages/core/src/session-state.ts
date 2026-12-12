@@ -12,6 +12,8 @@ export interface SessionStateEntry {
   since: number
   source: string
   exitCode?: number
+  // while a Claude Code permission prompt is open: the tool and a short pointer to what it acts on
+  permission?: { tool: string; target?: string }
 }
 
 export interface StateTrackerOptions {
@@ -30,6 +32,8 @@ export interface StateTrackerOptions {
   onError?: (err: Error) => void
   // every remote call, for comparing the remote classifier with the local rules
   onRemote?: (call: RemoteCall) => void
+  // a session's state or the moment it entered it changed (keep-awake and push follow this)
+  onChange?: (key: string, entry: SessionStateEntry, prev: SessionStateEntry | undefined) => void
 }
 
 export interface RemoteCall {
@@ -93,6 +97,7 @@ interface HookFollow {
 }
 
 interface Tracked {
+  key: string
   harness: string
   raw: string
   lastOutputAt: number
@@ -118,6 +123,7 @@ export class StateTracker {
   private readonly keepExitedMs: number
   private readonly onError: (err: Error) => void
   private readonly onRemote: (call: RemoteCall) => void
+  private readonly onChange: (key: string, entry: SessionStateEntry, prev: SessionStateEntry | undefined) => void
 
   constructor(options: StateTrackerOptions = {}) {
     this.remote = options.remote ?? null
@@ -129,6 +135,7 @@ export class StateTracker {
     this.keepExitedMs = options.keepExitedMs ?? 10 * 60 * 1000
     this.onError = options.onError ?? (() => {})
     this.onRemote = options.onRemote ?? (() => {})
+    this.onChange = options.onChange ?? (() => {})
   }
 
   get remoteName(): string | null {
@@ -143,11 +150,12 @@ export class StateTracker {
     const now = Date.now()
     this.forget(key)
     const tracked: Tracked = {
-      harness, raw: '', lastOutputAt: now, burstStart: now, version: 0, timer: null, screen: new TerminalScreen(), askedScreen: null, exitedAt: null, hook: null,
+      key, harness, raw: '', lastOutputAt: now, burstStart: now, version: 0, timer: null, screen: new TerminalScreen(), askedScreen: null, exitedAt: null, hook: null,
       entry: { state: 'working', confidence: 0.6, since: now, source: 'local' },
     }
     this.sessions.set(key, tracked)
     this.schedule(key, tracked)
+    try { this.onChange(key, { ...tracked.entry }, undefined) } catch { /* a listener never breaks tracking */ }
   }
 
   output(key: string, chunk: string): void {
@@ -208,7 +216,8 @@ export class StateTracker {
     tracked.version++
     // output drawn before the event (the spinner before a permission dialog) is not a burst after it
     tracked.burstStart = null
-    this.apply(tracked, { state, confidence: 1, source: 'hook' })
+    const permission = state === 'permission' && event.toolName ? { tool: event.toolName, target: event.toolTarget } : undefined
+    this.apply(tracked, { state, confidence: 1, source: 'hook' }, permission)
     return true
   }
 
@@ -221,6 +230,16 @@ export class StateTracker {
     if (tracked?.timer) clearTimeout(tracked.timer)
     tracked?.screen.dispose()
     this.sessions.delete(key)
+  }
+
+  // what the terminal shows now, read through the emulator; null for a session that is not tracked
+  readScreen(key: string): Promise<string | null> {
+    const tracked = this.sessions.get(key)
+    return tracked ? tracked.screen.read() : Promise.resolve(null)
+  }
+
+  keys(): string[] {
+    return [...this.sessions.keys()]
   }
 
   get(key: string): SessionStateEntry | undefined {
@@ -250,11 +269,18 @@ export class StateTracker {
     tracked.timer = setTimeout(() => this.settle(key, tracked), this.settleMs)
   }
 
-  private apply(tracked: Tracked, c: Classification): void {
+  private apply(tracked: Tracked, c: Classification, permission?: SessionStateEntry['permission']): void {
+    const prev = { ...tracked.entry }
     if (c.state !== tracked.entry.state) tracked.entry.since = Date.now()
     tracked.entry.state = c.state
     tracked.entry.confidence = c.confidence
     tracked.entry.source = c.source
+    // a hook names the tool; a screen read of the same prompt keeps what the hook said
+    if (c.state !== 'permission') delete tracked.entry.permission
+    else if (permission) tracked.entry.permission = permission
+    if (prev.state !== tracked.entry.state || prev.since !== tracked.entry.since) {
+      try { this.onChange(tracked.key, { ...tracked.entry }, prev) } catch { /* a listener never breaks tracking */ }
+    }
   }
 
   private settle(key: string, tracked: Tracked): void {
