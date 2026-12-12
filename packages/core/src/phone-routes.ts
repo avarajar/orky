@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
-import { PhoneAccessOff, type PhoneAccess } from './phone-access.js'
+import { PhoneAccessOff, type KeepAwakeChange, type PhoneAccess } from './phone-access.js'
+import { isWaitingHours } from './keep-awake.js'
 import type { PhoneDevices, PushSubscriptionJSON } from './phone-devices.js'
 
 // /api/phone on the main app (local mode only). The management routes are for the Mac's own console:
@@ -24,10 +25,19 @@ export function phoneRoutes(access: PhoneAccess, devices: PhoneDevices, push?: {
     return c.json(await access.setEnabled(on))
   })
 
+  // { on?, mode?: 'sessions' | 'always', waitingHours?: 2 | 4 | 8 | 12 | null, batteryWhileWorking?: boolean }, at least one of them
   app.put('/keep-awake', async (c) => {
-    const on = await readOn(c)
-    if (on === null) return c.json({ error: 'Body must be { "on": true | false }' }, 400)
-    return c.json(await access.setKeepAwake(on))
+    const body = await c.req.json().catch(() => null) as { on?: unknown; mode?: unknown; waitingHours?: unknown; batteryWhileWorking?: unknown } | null
+    const change: KeepAwakeChange = {}
+    if (body && typeof body.on === 'boolean') change.on = body.on
+    if (body && (body.mode === 'sessions' || body.mode === 'always')) change.mode = body.mode
+    if (body && 'waitingHours' in body && isWaitingHours(body.waitingHours)) change.waitingHours = body.waitingHours
+    if (body && typeof body.batteryWhileWorking === 'boolean') change.batteryWhileWorking = body.batteryWhileWorking
+    const given = body ? ['on', 'mode', 'waitingHours', 'batteryWhileWorking'].filter(k => k in body).length : 0
+    if (given === 0 || Object.keys(change).length !== given) {
+      return c.json({ error: 'Body must be { "on"?: true | false, "mode"?: "sessions" | "always", "waitingHours"?: 2 | 4 | 8 | 12 | null, "batteryWhileWorking"?: true | false }' }, 400)
+    }
+    return c.json(await access.setKeepAwake(change))
   })
 
   app.post('/serve', async (c) => c.json(await access.setupServe()))

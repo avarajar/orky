@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import type { PhoneStatus } from '@forge-dev/core'
-import { awakeLine, phoneSteps } from './phone-access.js'
+import { awakeLine, phoneSteps, waitingHoursText } from './phone-access.js'
 
 const MIN = 60_000
 
 const awake = (over: Partial<PhoneStatus['keepAwake']> = {}): PhoneStatus['keepAwake'] => ({
-  enabled: true, onPower: true, holding: false, until: null, reason: null, running: 0, ...over,
+  enabled: true, mode: 'sessions', waitingHours: 2, batteryWhileWorking: false, onPower: true, holding: false, until: null, reason: null, running: 0, ...over,
 })
 
 // made-up tailnet values
@@ -110,5 +110,28 @@ describe('awakeLine', () => {
 
   it('says the Mac sleeps as usual when nothing needs it', () => {
     expect(awakeLine(awake(), now)).toBe('on power · sleeps when idle')
+  })
+
+  it('says it stays awake in always mode, and still sleeps on battery', () => {
+    expect(awakeLine(awake({ mode: 'always', holding: true }), now)).toBe('on power · always awake')
+    expect(awakeLine(awake({ mode: 'always', onPower: false }), now)).toBe('on battery · will sleep')
+  })
+
+  it('holds for a waiting session with no limit until it is answered', () => {
+    expect(awakeLine(awake({ waitingHours: null, holding: true, until: null, reason: 'orky::task-142' }), now)).toBe('awake while task-142 waits on you')
+  })
+})
+
+describe('awakeLine on battery', () => {
+  it('stays awake while sessions run when asked to, else sleeps', () => {
+    expect(awakeLine(awake({ onPower: false, batteryWhileWorking: true, running: 2, holding: true }), 0)).toBe('on battery · awake while 2 run')
+    expect(awakeLine(awake({ onPower: false, batteryWhileWorking: true, running: 0 }), 0)).toBe('on battery · will sleep')
+  })
+})
+
+describe('waitingHoursText', () => {
+  it('names the hours, or no limit', () => {
+    expect(waitingHoursText(2)).toBe('2 h')
+    expect(waitingHoursText(null)).toBe('No limit')
   })
 })

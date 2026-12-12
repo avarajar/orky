@@ -6,7 +6,7 @@ import { PageHeader } from '../components/PageHeader.js'
 import { Command } from '../components/Command.js'
 import { errorText, requestJson } from '../config/api.js'
 import { pageCard as card, pageNote as note, soft } from '../config/types.js'
-import { TAILSCALE_DOWNLOAD, awakeLine, lastSeenText, phoneSteps, type PhoneStep } from '../config/phone-access.js'
+import { TAILSCALE_DOWNLOAD, awakeLine, lastSeenText, phoneSteps, waitingHoursText, type PhoneStep } from '../config/phone-access.js'
 import { useNow } from '../hooks/useNow.js'
 
 interface PairCode { code: string; expiresAt: number; url: string | null; qrSvg: string | null }
@@ -99,6 +99,34 @@ const DeviceRow: FunctionComponent<{ device: PhoneDevice; now: number; onChanged
     </li>
   )
 }
+
+// one choice among a few, as pressed buttons; used by keep-awake's mode and hours
+function Choice<T extends string | number | null>({ label, options, value, disabled, onPick }: {
+  label: string; options: Array<{ value: T; text: string; hint?: string }>; value: T; disabled?: boolean; onPick: (v: T) => void
+}) {
+  return (
+    <div role="group" aria-label={label} class="flex flex-wrap" style={{ gap: '6px' }}>
+      {options.map(o => {
+        const on = o.value === value
+        return (
+          <button key={String(o.value)} type="button" aria-pressed={on} title={o.hint} disabled={disabled} onClick={() => { if (!on) onPick(o.value) }}
+            class="cursor-pointer"
+            style={{ all: 'unset', cursor: disabled ? 'default' : 'pointer', padding: '5px 11px', borderRadius: 'var(--r-xs)', fontSize: '12.5px', fontWeight: 600,
+              background: on ? soft('--blue', 18) : 'var(--well)', color: on ? 'var(--ink)' : 'var(--ink-2)',
+              boxShadow: on ? '0 0 0 1px var(--blue)' : '0 0 0 1px var(--hair)', transition: 'background .15s var(--ease), box-shadow .15s var(--ease)' }}>
+            {o.text}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const AWAKE_MODES: Array<{ value: 'sessions' | 'always'; text: string; hint: string }> = [
+  { value: 'sessions', text: 'While sessions need it', hint: 'While a session works, 20 minutes after, and while one waits on you' },
+  { value: 'always', text: 'Always on power', hint: 'Whenever it is plugged in, so the phone can start or resume anything' },
+]
+const HOURS: Array<2 | 4 | 8 | 12 | null> = [2, 4, 8, 12, null]
 
 // Phone access: turn it on, set up HTTPS, pair phones, keep the Mac awake while sessions run
 export const Phone: FunctionComponent = () => {
@@ -228,10 +256,30 @@ export const Phone: FunctionComponent = () => {
           <div class="flex items-center" style={{ gap: '12px' }}>
             <div class="flex flex-col min-w-0" style={{ flex: 1 }}>
               <h2 style={h2}>Keep the Mac awake</h2>
-              <span style={sub}>While sessions run, and only on power. Waiting sessions count for 2 hours at most.</span>
+              <span style={sub}>Only on power: a Mac that sleeps cannot be reached from the phone.</span>
             </div>
             <ToggleSwitch checked={status.keepAwake.enabled} disabled={busy === 'awake'} label="Keep the Mac awake" onChange={(on) => void act('awake', 'PUT', '/api/phone/keep-awake', { on })} />
           </div>
+          {status.keepAwake.enabled && <>
+            <Choice label="When to keep it awake" options={AWAKE_MODES} value={status.keepAwake.mode} disabled={busy === 'awake'}
+              onPick={(mode) => void act('awake', 'PUT', '/api/phone/keep-awake', { mode })} />
+            {status.keepAwake.mode === 'always' ? (
+              <span style={sub}>Stays awake whenever it is plugged in, with or without sessions, so you can start or resume anything from the phone.</span>
+            ) : <>
+              <span style={sub}>While a session works and 20 minutes after. A session waiting on you keeps it awake for:</span>
+              <Choice label="How long a waiting session keeps it awake" options={HOURS.map(h => ({ value: h, text: waitingHoursText(h) }))}
+                value={status.keepAwake.waitingHours} disabled={busy === 'awake'}
+                onPick={(waitingHours) => void act('awake', 'PUT', '/api/phone/keep-awake', { waitingHours })} />
+            </>}
+            <div class="flex items-center" style={{ gap: '12px', paddingTop: '4px' }}>
+              <div class="flex flex-col min-w-0" style={{ flex: 1 }}>
+                <span style={{ fontSize: '13px', fontWeight: 600 }}>Also on battery while a session works</span>
+                <span style={sub}>Unplugged or in a power cut, a running session is not cut off halfway. Waiting sessions and Always on power still need the charger.</span>
+              </div>
+              <ToggleSwitch checked={status.keepAwake.batteryWhileWorking} disabled={busy === 'awake'} label="Also on battery while a session works"
+                onChange={(on) => void act('awake', 'PUT', '/api/phone/keep-awake', { batteryWhileWorking: on })} />
+            </div>
+          </>}
           <span style={{ alignSelf: 'flex-start', fontSize: '12.5px', fontWeight: 500, padding: '3px 9px', borderRadius: 'var(--r-xs)', background: status.keepAwake.holding ? soft('--state-work', 16) : 'var(--well)', color: status.keepAwake.holding ? 'var(--green-ink)' : 'var(--ink-2)' }}>{awakeLine(status.keepAwake, now)}</span>
           <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>A closed lid still sleeps the Mac unless an external display is connected.</span>
         </section>

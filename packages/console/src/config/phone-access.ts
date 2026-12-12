@@ -48,11 +48,15 @@ const sessionLabel = (key: string) => key.includes('::') ? key.slice(key.indexOf
 
 export function awakeLine(k: PhoneStatus['keepAwake'], now: number): string {
   if (!k.enabled) return 'off'
-  if (k.onPower === false) return 'on battery · will sleep'
+  if (k.onPower === false) return k.batteryWhileWorking && k.running > 0 ? `on battery · awake while ${k.running} run` : 'on battery · will sleep'
+  if (k.mode === 'always') return 'on power · always awake'
   if (k.running > 0) return `on power · awake while ${k.running} run`
-  if (k.holding && k.until && k.reason) return `awake ${durationText(k.until - now)} more for ${sessionLabel(k.reason)}`
+  if (k.holding && k.reason) return k.until ? `awake ${durationText(k.until - now)} more for ${sessionLabel(k.reason)}` : `awake while ${sessionLabel(k.reason)} waits on you`
   return 'on power · sleeps when idle'
 }
+
+// the hours a waiting session holds the Mac up, as the Phone page's picker offers them
+export const waitingHoursText = (h: number | null): string => h === null ? 'No limit' : `${h} h`
 
 export function lastSeenText(at: number, now: number): string {
   const ms = now - at
