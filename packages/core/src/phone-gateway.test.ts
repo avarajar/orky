@@ -24,6 +24,9 @@ describe('phoneAllowed', () => {
     expect(phoneAllowed('GET', '/api/cw/session/proj/task-1/mcps')).toBe(true)
     expect(phoneAllowed('PUT', '/api/cw/session/proj/task-1/mcps')).toBe(true)
     expect(phoneAllowed('POST', '/api/cw/reply/proj/task-1')).toBe(true)
+    // a menu's option is picked with a POST; there is nothing to GET there
+    expect(phoneAllowed('POST', '/api/cw/choice/proj/task-1')).toBe(true)
+    expect(phoneAllowed('GET', '/api/cw/choice/proj/task-1')).toBe(false)
     expect(phoneAllowed('POST', '/api/cw/start')).toBe(true)
     expect(phoneAllowed('GET', '/api/phone/me')).toBe(true)
     expect(phoneAllowed('POST', '/api/phone/push/subscribe')).toBe(true)
