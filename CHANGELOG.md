@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.72 (2026-12-12)
+
 ### Added
 
 - The phone can close a session, as closing its tab does on the Mac: Close on every card that needs you and in a conversation's header (tap twice) stops its terminal, so it no longer waits on you, and leaves it listed to resume later.
