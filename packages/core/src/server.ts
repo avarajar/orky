@@ -41,6 +41,9 @@ import { ModuleEvents } from './module-events.js'
 import type { CWSession } from './cw-types.js'
 import { Kioku } from './kioku.js'
 import { installsOf } from './plugins.js'
+import { KeepAwake } from './keep-awake.js'
+import { readPhoneSettings } from './phone-settings.js'
+import type { SessionStateEntry } from './session-state.js'
 
 interface ServerOptions {
   dataDir: string
@@ -182,7 +185,10 @@ export function createForgeServer(options: ServerOptions) {
   if (logPath && !remote) console.warn('[state] FORGE_STATE_LOG only records remote classifier calls; set FORGE_STATE_CLASSIFIER=jev')
   const onRemote = logPath && remote ? createStateLog(logPath, (err) => console.warn(`[state] could not write ${logPath}: ${err.message}`)) : undefined
   let lastStateError = ''
+  // keep-awake and push follow every state change
+  const stateListeners = new Set<(key: string, entry: SessionStateEntry, prev: SessionStateEntry | undefined) => void>()
   const states = new StateTracker({
+    onChange: (key, entry, prev) => { for (const listener of stateListeners) listener(key, entry, prev) },
     remote,
     shadow,
     onRemote,
@@ -192,6 +198,12 @@ export function createForgeServer(options: ServerOptions) {
     },
   })
   const subagents = new SubagentTracker()
+  // only this machine's own Orky keeps it awake
+  const keepAwake = localOnly ? new KeepAwake({ states }) : null
+  if (keepAwake) {
+    stateListeners.add((key, entry, prev) => keepAwake.onState(key, entry, prev))
+    keepAwake.setEnabled(readPhoneSettings(join(dataDir, 'phone.json')).keepAwake)
+  }
   const hooks = new ClaudeHooks({ dir: join(dataDir, 'hooks'), cwHome: cwReader.cwHome, warn: (message) => console.warn(message) })
   const ptyManager = new PTYManager(states, hooks, join(dataDir, 'general'))
   if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
@@ -503,6 +515,8 @@ export function createForgeServer(options: ServerOptions) {
     // tests start tracking a key as a terminal would
     states,
     modulesReady,
-    close: () => { moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    keepAwake,
+    stateListeners,
+    close: () => { keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }
