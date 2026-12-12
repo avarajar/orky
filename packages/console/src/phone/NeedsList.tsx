@@ -12,6 +12,7 @@ import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
 import { sessionPath } from './phoneApi.js'
 import { navigate } from './nav.js'
 import { CloseButton } from './CloseButton.js'
+import { MenuChoices } from './MenuChoices.js'
 
 const open = (card: PhoneCard) => {
   if (card.session.sessionDir) navigate(sessionPath(card.session.project, card.session.sessionDir))
@@ -61,6 +62,7 @@ const PermissionButtons: FunctionComponent<{ card: PhoneCard; since: number }> =
     try { await answerPermission(card.session.project, dir, a) } finally { setBusy(false) }
   }
   if (view.kind === 'elsewhere') return <button class="ph-btn" onClick={() => open(card)}>Answer on the Mac</button>
+  if (view.kind === 'menu' && dir) return <MenuChoices view={view} project={card.session.project} sessionDir={dir} since={since} />
   const can = (a: 'allow' | 'deny') => view.kind === 'answer' && view.answers.includes(a)
   return <>
     <button class="ph-btn ok" disabled={busy || !can('allow')} onClick={() => answer('allow')}>Allow</button>

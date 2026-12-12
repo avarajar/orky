@@ -186,6 +186,20 @@ export async function restartSession(session: CWSession): Promise<boolean> {
 export const phonePrompts = signal<Record<string, PromptInfo>>({})
 const promptFor = new Map<string, number>()
 
+// one option of a menu: the Mac moves to it, checks the screen and presses Enter. A question Claude asks may
+// show the next one in the same state, so the menu is read again shortly after
+export async function answerChoice(project: string, sessionDir: string, option: { index: number; label: string }, since: number): Promise<boolean> {
+  const res = await phonePost<{ ok: true }>(sessionApi('choice', project, sessionDir), { index: option.index, label: option.label })
+  const key = `${project}::${sessionDir}`
+  promptFor.delete(key)
+  setTimeout(() => { void loadStates(); void loadPrompt(key, project, sessionDir, since) }, 800)
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(`Not sent: ${res.error}`, 'error')
+    return false
+  }
+  return true
+}
+
 export async function loadPrompt(key: string, project: string, sessionDir: string, since: number): Promise<void> {
   if (promptFor.get(key) === since) return
   promptFor.set(key, since)
