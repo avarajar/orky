@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.70 (2026-12-12)
+
 ### Changed
 
 - The phone waits 2 minutes without an answer from the Mac, not 20 seconds, before it shows "Can't reach the Mac".
