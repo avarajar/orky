@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { awakeLine, blockText, composerMode, permissionView, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
+import { ageText, allTasks, awakeLine, blockText, composerMode, permissionView, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
@@ -12,6 +12,46 @@ const session = (task: string, opened = NOW - 5 * MIN, extra: Partial<CWSession>
 })
 const entry = (state: SessionStateEntry['state'], since: number, extra: Partial<SessionStateEntry> = {}): SessionStateEntry =>
   ({ state, since, confidence: 1, source: 'hook', ...extra })
+
+describe('allTasks', () => {
+  const DAY = 24 * 60 * MIN
+  it('lists every open task but those already above (needing you or working), last opened first', () => {
+    const spaces = [
+      session('OLD-1', NOW - 30 * DAY),
+      session('NEW-1', NOW - MIN),
+      session('WAIT-1', NOW - 2 * MIN),
+      session('RUN-1', NOW - 3 * MIN),
+      session('DONE-1', NOW - 4 * MIN, { status: 'done' }),
+      session('MID-1', NOW - 3 * DAY),
+    ]
+    const states = { 'app::task-WAIT-1': entry('waiting', NOW - MIN), 'app::task-RUN-1': entry('working', NOW - MIN) }
+    expect(allTasks(spaces, states, NOW, '').map(c => c.session.task)).toEqual(['NEW-1', 'MID-1', 'OLD-1'])
+    expect(allTasks(spaces, states, NOW, '')[2]).toMatchObject({ action: 'resume', live: false })
+  })
+
+  it('finds a task by its words, project or ticket, ignoring case and accents', () => {
+    const spaces = [
+      session('Revisa que los clips avancen', NOW - MIN, { project: 'viral-shorts', sessionDir: 'task-clips' }),
+      session('MOB-129 Login', NOW - 2 * MIN, { project: 'triton', sessionDir: 'task-MOB-129' }),
+      session('Pagos', NOW - 3 * MIN, { project: 'tienda', sessionDir: 'task-pagos' }),
+    ]
+    expect(allTasks(spaces, {}, NOW, 'CLÍPS').map(c => c.session.project)).toEqual(['viral-shorts'])
+    expect(allTasks(spaces, {}, NOW, 'triton').map(c => c.session.task)).toEqual(['MOB-129 Login'])
+    expect(allTasks(spaces, {}, NOW, 'mob-129').map(c => c.session.project)).toEqual(['triton'])
+    expect(allTasks(spaces, {}, NOW, '  pagos tienda ').map(c => c.session.project)).toEqual(['tienda'])
+    expect(allTasks(spaces, {}, NOW, 'nada que ver')).toEqual([])
+  })
+})
+
+describe('ageText', () => {
+  it('says how long ago in minutes, hours, then days', () => {
+    expect(ageText(30_000)).toBe('30 s')
+    expect(ageText(5 * MIN)).toBe('5 m')
+    expect(ageText(3 * 60 * MIN)).toBe('3 h')
+    expect(ageText(26 * 60 * MIN)).toBe('1 d')
+    expect(ageText(40 * 24 * 60 * MIN)).toBe('40 d')
+  })
+})
 
 describe('phoneSections', () => {
   it('puts the sessions that need you first, longest wait first, then the working ones, then today\'s idle ones', () => {

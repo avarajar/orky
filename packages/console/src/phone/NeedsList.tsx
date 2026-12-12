@@ -4,7 +4,7 @@ import type { SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
-import { awakeLine, blockText, permissionView, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
+import { ageText, allTasks, awakeLine, blockText, permissionView, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
 import { answerPermission, loadAsk, loadPrompt, phonePrompts, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { useDictation } from '../hooks/useDictation.js'
 import { enablePush, phonePush, refreshPush } from './push.js'
@@ -110,17 +110,42 @@ const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }>
   )
 }
 
-const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean }> = ({ card, now, idle }) => {
+// `old`: a row of All tasks, which runs back weeks, so it names the project and counts days
+const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean; old?: boolean }> = ({ card, now, idle, old }) => {
   const opened = Date.parse(card.session.last_opened)
-  const ms = !idle && card.waitMs != null ? card.waitMs : Number.isFinite(opened) ? now - opened : null
+  const ms = !idle && !old && card.waitMs != null ? card.waitMs : Number.isFinite(opened) ? now - opened : null
   return (
-    <button class={idle ? 'ph-mini idle' : 'ph-mini'} onClick={() => open(card)}>
+    <button class={idle || old ? 'ph-mini idle' : 'ph-mini'} onClick={() => open(card)}>
       <span class="ph-dot" />
       <TypeBlock type={card.session.type} />
-      <span class="ph-mini-t">{card.label}</span>
-      {ms != null && <span class="ph-mini-m">{shortWait(ms)}</span>}
+      <span class="ph-mini-t">{card.label}{old && <span class="ph-mini-p">{card.session.project}</span>}</span>
+      {ms != null && <span class="ph-mini-m">{old ? ageText(ms) : shortWait(ms)}</span>}
     </button>
   )
+}
+
+const ALL_PAGE = 30
+
+// every open task, folded until asked for, with a search: to pick an old one back up from the phone
+const AllTasks: FunctionComponent<{ cards: (query: string) => PhoneCard[]; now: number }> = ({ cards, now }) => {
+  const [shown, setShown] = useState(false)
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(ALL_PAGE)
+  const all = cards('')
+  const list = query.trim() ? cards(query) : all
+  if (all.length === 0) return null
+  return <>
+    <button class="ph-sec ph-sec-btn" aria-expanded={shown} onClick={() => setShown(!shown)}>
+      <span>All tasks</span><span>{all.length} {shown ? '▴' : '▾'}</span>
+    </button>
+    {shown && <>
+      <input class="ph-search" type="search" placeholder="Find a task or project…" value={query}
+        onInput={e => { setQuery((e.target as HTMLInputElement).value); setLimit(ALL_PAGE) }} />
+      {list.length === 0 && <div class="ph-empty">No task matches</div>}
+      {list.slice(0, limit).map(card => <MiniRow key={card.key} card={card} now={now} old />)}
+      {list.length > limit && <button class="ph-more" onClick={() => setLimit(limit + ALL_PAGE)}>Show {Math.min(ALL_PAGE, list.length - limit)} more</button>}
+    </>}
+  </>
 }
 
 // the phone's home: what needs you with the action at hand, then what works, then what rested today
@@ -166,6 +191,7 @@ export const NeedsList: FunctionComponent = () => {
             <div class="ph-sec"><span>Idle today</span><span>{idleToday.length}</span></div>
             {idleToday.map(card => <MiniRow key={card.key} card={card} now={now} idle />)}
           </>}
+          <AllTasks cards={query => allTasks(spaces, states, now, query)} now={now} />
         </>}
       </div>
       <div class="ph-dock">

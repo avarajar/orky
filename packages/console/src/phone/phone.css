@@ -61,6 +61,11 @@ body { margin: 0; font: 400 14px/20px var(--font); -webkit-text-size-adjust: 100
 .ph-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--state-work); box-shadow: 0 0 8px var(--state-work); animation: ph-pulse 1.6s infinite; }
 .ph-mini.idle .ph-dot { background: var(--ink-4); box-shadow: none; animation: none; }
 .ph-mini-t { flex: 1; min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-mini-p { display: block; font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.ph-sec-btn { all: unset; box-sizing: border-box; cursor: pointer; width: calc(100% - 8px); display: flex; justify-content: space-between; margin: 18px 4px 8px; font: 600 11px/16px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.ph-search { box-sizing: border-box; width: 100%; height: 44px; margin-bottom: 8px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); font: 15px var(--font); box-shadow: 0 0 0 1px var(--hair-2); }
+.ph-search:focus { outline: none; box-shadow: 0 0 0 2px var(--blue); }
+.ph-more { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; padding: 12px; text-align: center; color: var(--blue); font-weight: 600; }
 .ph-mini-m { flex: none; font: 500 11.5px var(--mono); color: var(--ink-3); }
 @keyframes ph-pulse { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .ph-dot { animation: none; } }
