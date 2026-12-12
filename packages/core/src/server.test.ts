@@ -417,13 +417,14 @@ describe('Phone session routes', () => {
     server.close()
   })
 
-  it('refuses a reply or a permission answer for a session with no live terminal', async () => {
+  it('refuses a reply, a permission answer or Remote Control for a session with no live terminal', async () => {
     mkdirSync(DIR, { recursive: true })
     const server = createForgeServer({ dataDir: DIR, port: 0, cwDir: join(DIR, 'cw') })
     const post = (path: string, body: unknown) => server.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     expect((await post('/api/cw/reply/app/a', { text: 'hi' })).status).toBe(409)
     expect((await post('/api/cw/permission/app/a', { answer: 'allow' })).status).toBe(409)
     expect((await post('/api/cw/permission/app/a', { answer: 'always' })).status).toBe(400)
+    expect((await post('/api/cw/remote-control/app/a', {})).status).toBe(409)
     server.close()
   })
 })

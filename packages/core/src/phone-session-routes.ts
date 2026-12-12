@@ -2,9 +2,10 @@ import { Hono } from 'hono'
 import type { SessionStateEntry } from './session-state.js'
 import { readConversation } from './conversation.js'
 import { optionFor, parsePermissionPrompt, type PermissionAnswer } from './permission-prompt.js'
+import { findRemoteControlUrl, remoteControlEchoes, remoteControlProblem } from './remote-control.js'
 
-// What the phone does with one session, mounted under /api/cw: read its conversation, reply to it and
-// answer its permission prompt. The phone gateway allowlists these routes; the Mac's console may use them too.
+// What the phone does with one session, mounted under /api/cw: read its conversation, reply to it, answer
+// its permission prompt and hand it to Claude Code's Remote Control. The phone gateway allowlists these routes; the Mac's console may use them too.
 
 export interface PhoneSessionInfo {
   harness?: string
@@ -25,6 +26,11 @@ export interface PhoneSessionDeps {
   transcript: (key: string) => string | null
 }
 
+export interface PhoneSessionOptions {
+  // how often and how long the Remote Control link is waited for
+  remoteControl?: { pollMs?: number; timeoutMs?: number }
+}
+
 const REPLY_MAX = 4000
 const ANSWERS = new Set<PermissionAnswer>(['allow', 'deny', 'allow-session'])
 
@@ -36,8 +42,12 @@ const keyOf = (project: string, sessionDir: string) => `${project}::${sessionDir
 // sessions written before CW knew harnesses run Claude Code
 const isClaude = (s: PhoneSessionInfo | null) => (s?.harness ?? 'claude') === 'claude'
 
-export function phoneSessionRoutes(deps: PhoneSessionDeps): Hono {
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSessionOptions = {}): Hono {
   const app = new Hono()
+  const pollMs = options.remoteControl?.pollMs ?? 500
+  const timeoutMs = options.remoteControl?.timeoutMs ?? 15_000
 
   // the session's conversation from its transcript; ?after=<cursor> answers only newer items
   app.get('/conversation/:project/:sessionDir', async (c) => {
@@ -78,6 +88,34 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps): Hono {
     if (!option) return c.json({ error: 'The prompt has no such option' }, 409)
     if (!deps.write(key, option.key)) return c.json({ error: 'The session has no live terminal' }, 409)
     return c.json({ ok: true, option })
+  })
+
+  // the session's Remote Control link, for the Claude app signed in to the session's account; a link already
+  // on screen is reused, else /remote-control is typed and the screen watched for the link
+  app.post('/remote-control/:project/:sessionDir', async (c) => {
+    const { project, sessionDir } = c.req.param()
+    const key = keyOf(project, sessionDir)
+    const session = deps.session(project, sessionDir)
+    if (!isClaude(session)) return c.json({ error: 'Remote Control is for Claude Code sessions only' }, 400)
+    if (!deps.hasTerminal(key)) return c.json({ error: 'The session has no live terminal' }, 409)
+    const account = session?.account ?? null
+    const before = (await deps.readScreen(key)) ?? ''
+    const existing = findRemoteControlUrl(before)
+    if (existing) return c.json({ url: existing, account })
+    // the letters would land in the permission dialog
+    if (deps.state(key)?.state === 'permission') return c.json({ error: 'The session is asking for a permission' }, 409)
+    const echoes = remoteControlEchoes(before)
+    if (!deps.typeLine(project, sessionDir, '/remote-control')) return c.json({ error: 'The session has no live terminal' }, 409)
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await sleep(pollMs)
+      const screen = (await deps.readScreen(key)) ?? ''
+      const url = findRemoteControlUrl(screen)
+      if (url) return c.json({ url, account })
+      const problem = remoteControlEchoes(screen) > echoes ? remoteControlProblem(screen) : null
+      if (problem) return c.json({ error: problem }, 409)
+    }
+    return c.json({ error: 'Claude Code did not show a Remote Control link' }, 504)
   })
 
   return app
