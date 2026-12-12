@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { AgentRunInput, ForgeContext, ModuleSettings, SessionInfo } from '@forge-dev/sdk'
 import server from './server'
-import { NOTION_SEARCH, timing, type Reading } from './reader'
+import { mergeIssues, NOTION_FETCH, NOTION_SEARCH, timing, type Reading } from './reader'
 
 beforeEach(() => { timing.retryMs = 0 })
 
@@ -12,12 +12,36 @@ const RELEASES = {
   ],
   tracker: '1.6.3 (**target** - 1/5/27) --- 1.6.2 (**target** - 12/22/26) --- ✅ 1.6.1 (**target** - 12/9/26)',
 }
-const ISSUES = { aaa162: [{ id: 'MOB-1', title: 'Serialize records', status: 'In Progress', statusType: 'started', priority: { name: 'Medium' }, url: 'https://linear.app/x/MOB-1', gitBranchName: 'feature/mob-1' }] }
+const MOB1 = { id: 'MOB-1', title: 'Serialize records', status: 'In Progress', statusType: 'started', priority: { name: 'Medium' }, url: 'https://linear.app/x/MOB-1', gitBranchName: 'feature/mob-1' }
+const ISSUES = { '1.6.2': { release: [MOB1], label: [MOB1] }, '1.6.3': { release: null, label: [] } }
+
+const PAGE = [
+  '<b>1.6.3 (target  - 1/5/27)</b>',
+  '<b><span color="gray">1.6.2 (target  - 12/22/26)</span></b>',
+  '<link-preview source="https://linear.app/x/issue/MOB-1" /><br />(moved from 1.6.1) <link-preview source="https://linear.app/x/issue/MER-9/fix-empty-names" />',
+  '<b>✅ 1.6.1 (target  - 12/9/26)</b>',
+  '<link-preview source="https://linear.app/x/issue/MOB-2" />',
+].join('\n')
+const withPage = (answer: unknown, page = PAGE) => ({ answer, page })
 
 function stub(settings: ModuleSettings = {}, answers: unknown[] = [RELEASES, ISSUES]) {
   const store = new Map<string, unknown>()
   const queue = [...answers]
-  const run = vi.fn(async (_i: AgentRunInput) => ({ text: `Here it is:\n${JSON.stringify(queue.shift() ?? { problem: 'nothing left' })}` }))
+  const run = vi.fn(async (_i: AgentRunInput) => {
+    const next = queue.shift() ?? { problem: 'nothing left' }
+    // withPage: the answer plus the tracker page the fetch brought back
+    const paged = next as { answer?: unknown; page?: string }
+    if (paged.page !== undefined) return { text: JSON.stringify(paged.answer), toolResults: [{ tool: NOTION_FETCH, input: {}, text: JSON.stringify({ title: 'Release tracker', text: paged.page }) }] }
+    // withMine: the answer plus my latest issues, as list_issues gives them
+    const withMine = next as { answer?: unknown; mine?: unknown[] }
+    if (withMine.mine) {
+      return { text: JSON.stringify(withMine.answer), toolResults: [
+        { tool: 'mcp__claude_ai_Linear__list_issues', input: { release: 'aaa162', assignee: 'me' }, text: JSON.stringify({ issues: [] }) },
+        { tool: 'mcp__claude_ai_Linear__list_issues', input: { assignee: 'me', limit: 250 }, text: JSON.stringify({ issues: withMine.mine, hasNextPage: false }) },
+      ] }
+    }
+    return { text: `Here it is:\n${JSON.stringify(next)}` }
+  })
   const sessions: SessionInfo[] = []
   const ctx = {
     module: { id: 'next-release', version: '0.1.0' },
@@ -44,11 +68,48 @@ describe('next-release server', () => {
     const s = stub()
     await call('refresh', s.ctx)
     const reading = s.store.get('reading') as Reading
-    expect(reading.releases.map(r => [r.version, r.target, r.issues?.length ?? null])).toEqual([['1.6.2', '12/22/26', 1], ['1.6.3', '1/5/27', null]])
+    expect(reading.releases.map(r => [r.version, r.target, r.issues?.length ?? null])).toEqual([['1.6.2', '12/22/26', 1], ['1.6.3', '1/5/27', 0]])
     expect(reading.releases[0].issues![0]).toMatchObject({ id: 'MOB-1', priority: 'Medium', branch: 'feature/mob-1', statusType: 'started' })
+    // the tracker was searched, not fetched: only the release and the label are known
+    expect(reading.releases[0].issues![0].places).toEqual({ release: true, label: true })
+    expect(reading.releases[0].label).toBe('1.6.2 Release Candidate')
     expect(s.run.mock.calls[0][0]).toMatchObject({ account: 'acme', model: 'haiku' })
-    expect(s.run.mock.calls[0][0].allowedTools).toContain(NOTION_SEARCH)
-    expect(s.run.mock.calls[1][0].prompt).toContain('aaa162')
+    expect(s.run.mock.calls[0][0].allowedTools).toEqual(expect.arrayContaining([NOTION_SEARCH, NOTION_FETCH]))
+    expect(s.run.mock.calls[0][0].keepToolResults).toEqual([NOTION_FETCH])
+    const prompt = s.run.mock.calls[1][0].prompt
+    expect(prompt).toContain('release "aaa162"')
+    expect(prompt).toContain('label "1.6.2 Release Candidate"')
+    // 1.6.3 is only in the tracker: no release to ask, its label still is
+    expect(prompt).toContain('label "1.6.3 Release Candidate"')
+    expect(prompt).not.toContain('"1.6.3" release:')
+  })
+
+  it('counts an issue with the release label, and says where each one is: Linear release, label, Notion section', async () => {
+    const MER = { id: 'MER-9', title: 'Fix empty names', status: 'Code Review', statusType: 'started' }
+    const MOB2 = { ...MOB1, id: 'MOB-2' }
+    // only the tracker names it: found among my issues
+    const ONLY = { id: 'MER-10', title: 'Only in Notion', status: 'Todo', statusType: 'unstarted' }
+    const ELSEWHERE = { ...ONLY, id: 'MER-11' }
+    const s = stub({ label: 'RC {version}' }, [
+      withPage({ ...RELEASES, tracker: null }, PAGE.replace('(moved from 1.6.1)', '<link-preview source="https://linear.app/x/issue/MER-10" /> (moved from 1.6.1)')),
+      { answer: { '1.6.2': { release: [MOB1, MOB2], label: [MOB1, MER] }, '1.6.3': { release: null, label: [] } }, mine: [MOB1, ELSEWHERE, ONLY] },
+    ])
+    await call('refresh', s.ctx)
+    const reading = s.store.get('reading') as Reading
+    expect(s.run.mock.calls[1][0].keepToolResults).toEqual(['mcp__claude_ai_Linear__list_issues'])
+    expect(s.run.mock.calls[1][0].prompt).toContain('- mine:')
+    expect(reading.releases[0].issues!.map(i => [i.id, i.places])).toEqual([
+      ['MOB-1', { release: true, label: true, tracker: true }],
+      ['MOB-2', { release: true, label: false, tracker: false }],
+      ['MER-9', { release: false, label: true, tracker: true }],
+      ['MER-10', { release: false, label: false, tracker: true }],
+    ])
+    // MER-11 is mine but no section names it
+    expect(reading.releases.flatMap(r => r.issues ?? []).some(i => i.id === 'MER-11')).toBe(false)
+    expect(reading.releases[0].label).toBe('RC 1.6.2')
+    // the headers come from the page itself when the search gave nothing
+    expect(reading.tracker).toBe(true)
+    expect(reading.releases.map(r => [r.version, r.target, r.inTracker])).toEqual([['1.6.2', '12/22/26', true], ['1.6.3', '1/5/27', true]])
   })
 
   it('without a tracker asks Linear alone', async () => {
@@ -102,5 +163,26 @@ describe('next-release server', () => {
     const state = await server.routes![0].handler({} as never, s.ctx) as { sessions: Record<string, unknown>; trackerUrl: string }
     expect(state.sessions).toEqual({ 'MOB-1': { sessionDir: 'task-MOB-1', done: true } })
     expect(state.trackerUrl).toBe('https://www.notion.so/32ee73817d5e806483ffe24294627ae7')
+  })
+})
+
+describe('mergeIssues', () => {
+  const a = { id: 'A-1', title: 'a', status: 'Todo', statusType: 'unstarted' }
+  const b = { ...a, id: 'B-1' }
+  it('marks nothing when one list was not read or the release is not in Linear', () => {
+    expect(mergeIssues({ release: [a], label: null }, true, null, null)).toEqual([{ ...a, places: { release: true } }])
+    expect(mergeIssues({ release: null, label: [b] }, true, ['B-1'], null)).toEqual([{ ...b, places: { label: true, tracker: true } }])
+    expect(mergeIssues({ release: [a], label: [b] }, false, null, null)).toEqual([{ ...b, places: { label: true } }])
+    expect(mergeIssues({ release: null, label: null }, true, [], null)).toBeNull()
+    expect(mergeIssues(undefined, true, null, null)).toBeNull()
+  })
+
+  it('adds my issues that only the tracker section names', () => {
+    const c = { ...a, id: 'C-1' }
+    expect(mergeIssues({ release: [a], label: [a] }, true, ['A-1', 'C-1'], [a, b, c])).toEqual([
+      { ...a, places: { release: true, label: true, tracker: true } },
+      { ...c, places: { release: false, label: false, tracker: true } },
+    ])
+    expect(mergeIssues({ release: [], label: [] }, true, ['c-1'.toUpperCase()], [c])).toEqual([{ ...c, places: { release: false, label: false, tracker: true } }])
   })
 })

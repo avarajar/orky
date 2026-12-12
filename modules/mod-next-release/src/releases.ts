@@ -36,6 +36,35 @@ export function parseTracker(highlight: string | null | undefined): TrackerEntry
   })
 }
 
+const HEADER = /^(✅\s*)?(?:release\s+)?v?(\d+\.\d+(?:\.\d+)?)\b(.*\btarget\b.*)$/i
+const ISSUE_LINK = /linear\.app\/[^/\s"'<>]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)/g
+
+const plain = (line: string) => line.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
+
+export interface TrackerPage { entries: TrackerEntry[]; sections: Record<string, string[]> }
+
+// the whole tracker page as Notion's fetch gives it: one header per release ("1.6.2 (target - 12/22/26)", ✅ once shipped),
+// and under each, up to the next header, links to the Linear issues it carries
+export function parseTrackerPage(text: string): TrackerPage {
+  const entries: TrackerEntry[] = []
+  const sections: Record<string, Set<string>> = {}
+  let current: Set<string> | null = null
+  for (const line of text.split('\n')) {
+    const m = HEADER.exec(plain(line))
+    if (m) {
+      const version = versionKey(m[2])
+      if (!entries.some(e => e.version === version)) {
+        const target = /target[^\d]*(\d{1,2}\/\d{1,2}\/\d{2,4})/i.exec(m[3])?.[1]
+        entries.push({ version, shipped: Boolean(m[1]), target })
+      }
+      current = sections[version] ??= new Set()
+      continue
+    }
+    if (current) for (const [, id] of line.matchAll(ISSUE_LINK)) current.add(id.toUpperCase())
+  }
+  return { entries, sections: Object.fromEntries(Object.entries(sections).map(([v, ids]) => [v, [...ids]])) }
+}
+
 const OPEN = new Set(['planned', 'started'])
 
 // the releases still to ship, oldest first: Linear's open releases and the tracker's unshipped headers above the last shipped one

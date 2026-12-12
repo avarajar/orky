@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { byLane, countdown, isWaiting, sortByState, toneOf } from './labels'
+import { byLane, countdown, isWaiting, sortByState, toneOf, verdict } from './labels'
 import type { Issue } from './reader'
 
 const issue = (id: string, statusType: string): Issue => ({ id, title: id, status: statusType, statusType })
@@ -28,5 +28,17 @@ describe('labels', () => {
     expect(countdown(new Date(2026, 11, 12), now)).toBe('tomorrow')
     expect(countdown(new Date(2026, 11, 11), now)).toBe('today')
     expect(countdown(new Date(2026, 0, 5), now)).toBeNull()
+  })
+})
+
+describe('verdict', () => {
+  it('says whether the release, the label and Notion agree, and where the issue is when they do not', () => {
+    expect(verdict({ release: true, label: true, tracker: true })).toEqual({ text: 'In all three', ok: true })
+    expect(verdict({ release: false, label: false, tracker: true })).toEqual({ text: 'Only in Notion', ok: false })
+    expect(verdict({ release: false, label: true, tracker: true })).toEqual({ text: 'Not in the Linear release', ok: false })
+    expect(verdict({ release: true, label: false, tracker: false })).toEqual({ text: 'Only in the Linear release', ok: false })
+    expect(verdict({ release: true, label: false, tracker: true })).toEqual({ text: 'Not in the label', ok: false })
+    expect(verdict({ release: true, label: true })).toEqual({ text: 'In the Linear release and the label', ok: true })
+    expect(verdict({})).toBeNull()
   })
 })
