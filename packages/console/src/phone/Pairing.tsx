@@ -23,7 +23,7 @@ export const Pairing: FunctionComponent = () => {
     setBusy(false)
     setDigits(Array(LENGTH).fill(''))
     inputs.current[0]?.focus()
-    setError(res.kind === 'unreachable' ? 'Orky is not reachable — the Mac may be asleep.' : res.error ?? 'That code did not work. Ask the Mac for a new one.')
+    setError(res.kind === 'unreachable' ? "Can't reach the Mac: it may be asleep, offline or off Tailscale." : res.error ?? 'That code did not work. Ask the Mac for a new one.')
   }
 
   // typing, or pasting the whole code into any box, fills from that box on
