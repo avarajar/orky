@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { SessionStateEntry } from './session-state.js'
 import { readConversation } from './conversation.js'
 import { optionFor, parsePermissionPrompt, type PermissionAnswer } from './permission-prompt.js'
+import { keysToReach, parseChoiceMenu } from './choice-menu.js'
 import { findRemoteControlUrl, remoteControlConfirmation, remoteControlEchoes, remoteControlProblem } from './remote-control.js'
 
 // What the phone does with one session, mounted under /api/cw: read its conversation, reply to it, answer
@@ -29,6 +30,8 @@ export interface PhoneSessionDeps {
 export interface PhoneSessionOptions {
   // how often and how long the Remote Control link is waited for
   remoteControl?: { pollMs?: number; timeoutMs?: number }
+  // how often and how long a menu's selection is watched before Enter
+  choice?: { pollMs?: number; timeoutMs?: number }
 }
 
 const REPLY_MAX = 4000
@@ -48,6 +51,8 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
   const app = new Hono()
   const pollMs = options.remoteControl?.pollMs ?? 500
   const timeoutMs = options.remoteControl?.timeoutMs ?? 15_000
+  const choicePollMs = options.choice?.pollMs ?? 100
+  const choiceTimeoutMs = options.choice?.timeoutMs ?? 2000
 
   // the session's conversation from its transcript; ?after=<cursor> answers only newer items
   app.get('/conversation/:project/:sessionDir', async (c) => {
@@ -83,7 +88,39 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     const { project, sessionDir } = c.req.param()
     const prompt = parsePermissionPrompt((await deps.readScreen(keyOf(project, sessionDir))) ?? '')
     const answers = prompt ? (['allow', 'allow-session', 'deny'] as PermissionAnswer[]).filter(a => optionFor(a, prompt.options)) : []
-    return c.json({ prompt, answers })
+    // any other menu (folder trust, a question Claude asks) comes as its options, answered through /choice
+    const menu = prompt ? null : parseChoiceMenu((await deps.readScreen(keyOf(project, sessionDir))) ?? '')
+    return c.json(menu ? { prompt, answers, menu } : { prompt, answers })
+  })
+
+  // one option of the menu on screen: the arrows move the selection, the screen is read until it lands on the
+  // option asked for (same label), and only then Enter picks it; a menu that changed meanwhile picks nothing
+  app.post('/choice/:project/:sessionDir', async (c) => {
+    const { project, sessionDir } = c.req.param()
+    const key = keyOf(project, sessionDir)
+    const body = await c.req.json<{ index?: unknown; label?: unknown }>().catch(() => ({} as { index?: unknown; label?: unknown }))
+    if (!Number.isInteger(body.index) || typeof body.label !== 'string') return c.json({ error: 'Body must be { "index": number, "label": string }' }, 400)
+    const index = body.index as number
+    if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'Menus are answered for Claude Code sessions only' }, 400)
+    if (!deps.hasTerminal(key)) return c.json({ error: 'The session has no live terminal' }, 409)
+    if (deps.state(key)?.state !== 'permission') return c.json({ error: 'The session is not asking anything' }, 409)
+    const menu = parseChoiceMenu((await deps.readScreen(key)) ?? '')
+    const option = menu?.options[index]
+    if (!menu || !option || option.label !== body.label) return c.json({ error: 'The menu changed; read it again' }, 409)
+    if (menu.multi || option.typed) return c.json({ error: 'Answer this one on the Mac' }, 409)
+    const labels = menu.options.map(o => o.label).join('\n')
+    const keys = keysToReach(menu.selected, index)
+    if (keys && !deps.write(key, keys)) return c.json({ error: 'The session has no live terminal' }, 409)
+    const deadline = Date.now() + choiceTimeoutMs
+    for (;;) {
+      const now = parseChoiceMenu((await deps.readScreen(key)) ?? '')
+      if (!now || now.options.map(o => o.label).join('\n') !== labels) return c.json({ error: 'The menu changed; read it again' }, 409)
+      if (now.selected === index) break
+      if (Date.now() >= deadline) return c.json({ error: 'The selection did not move; nothing was picked' }, 409)
+      await sleep(choicePollMs)
+    }
+    if (!deps.write(key, '\r')) return c.json({ error: 'The session has no live terminal' }, 409)
+    return c.json({ ok: true, option })
   })
 
   // Allow, Deny or Allow for this session: the option is read off the screen right before its digit is typed

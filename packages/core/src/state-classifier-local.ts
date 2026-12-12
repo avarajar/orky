@@ -10,7 +10,8 @@ interface Marker { state: SessionState; confidence: number; re: RegExp }
 // Spinner verbs can carry accents (Sautéed, Flambéing), so letters are matched as Unicode.
 const CLAUDE_MARKERS: Marker[] = [
   { state: 'permission', confidence: 0.95, re: /Do you want to [^?\n]{1,80}\?[\s\S]{0,40}❯ ?1\. Yes/g },
-  { state: 'permission', confidence: 0.95, re: /Esc to cancel · Tab to amend|Enter to confirm · Esc to cancel/g },
+  // Claude Code has written these footers in both cases; a menu (trust, its own questions) needs the user like a permission
+  { state: 'permission', confidence: 0.95, re: /Esc to cancel · Tab to amend|Enter to (?:confirm|select) · Esc to cancel/gi },
   { state: 'waiting', confidence: 0.9, re: /(?:^|[^(\p{L}\d_])\p{Lu}\p{Ll}+ed for (?:\d+[hm] )*\d+s\b/gmu },
   // a redraw can reuse the digits of the spinner above, leaving "Baked for  done 10:12 am"
   { state: 'waiting', confidence: 0.9, re: /\p{Lu}\p{Ll}+ed for [^\n…]{0,20}?\bdone \d{1,2}:\d{2}/gu },

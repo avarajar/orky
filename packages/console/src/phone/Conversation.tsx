@@ -10,6 +10,7 @@ import { composerMode, mergeConversation, phoneSections, shortWait, type Convers
 import { answerPermission, conversationUrl, openRemoteControl, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { MicIcon } from './NewTaskSheet.js'
 import { CloseButton } from './CloseButton.js'
+import { MenuChoices } from './MenuChoices.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
 import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
 import { loadPrompt, loadTools, phonePrompts, phoneTools } from './store.js'
@@ -36,9 +37,10 @@ const PermissionCard: FunctionComponent<{ project: string; sessionDir: string; s
   }
   return (
     <div class="ph-permcard">
-      <div class="ph-permcard-h">Wants to use {tool ?? 'a tool'}</div>
-      {target && <pre>{target}</pre>}
+      <div class="ph-permcard-h">{view.kind === 'menu' ? view.question || 'Asks you to pick one' : `Wants to use ${tool ?? 'a tool'}`}</div>
+      {target && view.kind !== 'menu' && <pre>{target}</pre>}
       {view.kind === 'loading' ? <div class="ph-hint" style={{ margin: 0 }}>Reading the prompt…</div>
+        : view.kind === 'menu' ? <MenuChoices view={view} project={project} sessionDir={sessionDir} since={since} showQuestion={false} />
         : view.kind === 'elsewhere' ? <div class="ph-hint" style={{ margin: 0 }}>The phone cannot answer this kind of prompt. Answer it on the Mac; Screen shows what it asks.</div>
         : (
           <div class="ph-acts" style={{ flexWrap: 'wrap' }}>

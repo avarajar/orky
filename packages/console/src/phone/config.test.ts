@@ -271,4 +271,15 @@ describe('permissionView', () => {
     expect(permissionView({ prompt: { question: 'Do you want to proceed?', options: [] }, answers: ['allow', 'deny'] })).toEqual({ kind: 'answer', answers: ['allow', 'deny'] })
     expect(permissionView({ prompt: null, answers: [] })).toEqual({ kind: 'elsewhere' })
   })
+
+  it('offers a menu as its options, leaving out the typed one, and sends checkboxes to the Mac', () => {
+    const menu = {
+      question: 'Which colour do you prefer?', selected: 0, multi: false,
+      options: [{ index: 0, label: 'Red', detail: 'Choose red' }, { index: 1, label: 'Blue' }, { index: 2, label: 'Type something else', typed: true }],
+    }
+    expect(permissionView({ prompt: null, answers: [], menu })).toEqual({
+      kind: 'menu', question: 'Which colour do you prefer?', options: [{ index: 0, label: 'Red', detail: 'Choose red' }, { index: 1, label: 'Blue' }], typed: true,
+    })
+    expect(permissionView({ prompt: null, answers: [], menu: { ...menu, multi: true } })).toEqual({ kind: 'elsewhere' })
+  })
 })

@@ -27,6 +27,12 @@ describe('classifyLocal on real Claude Code output', () => {
     expect(classifyLocal({ text: fixture('trust-prompt'), ...quiet }).state).toBe('permission')
   })
 
+  it("reads the current trust dialog, whose footer is lower case, and Claude's own questions as permission prompts", () => {
+    const text = (name: string) => readFileSync(join(FIXTURES, name), 'utf8')
+    expect(classifyLocal({ text: text('trust-menu.txt'), ...quiet }).state).toBe('permission')
+    expect(classifyLocal({ text: text('ask-question.txt'), ...quiet }).state).toBe('permission')
+  })
+
   it('reads the fresh prompt after the trust dialog as waiting', () => {
     expect(classifyLocal({ text: fixture('fresh-prompt'), ...quiet }).state).toBe('waiting')
   })

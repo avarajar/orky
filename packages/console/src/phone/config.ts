@@ -217,11 +217,26 @@ export function pushState(env: { supported: boolean; standalone: boolean; ios: b
 /* ── The open prompt ── */
 
 export type PromptAnswer = 'allow' | 'allow-session' | 'deny'
-export interface PromptInfo { prompt: { question: string; options: Array<{ key: string; label: string }> } | null; answers: PromptAnswer[] }
+export interface MenuOption { index: number; label: string; detail?: string; typed?: boolean }
+// any other Claude Code menu on screen (folder trust, a question Claude asks), from choice-menu.ts on the Mac
+export interface PromptMenu { question: string; options: MenuOption[]; selected: number; multi: boolean }
+export interface PromptInfo { prompt: { question: string; options: Array<{ key: string; label: string }> } | null; answers: PromptAnswer[]; menu?: PromptMenu }
 
-// what a permission card offers: the answers the prompt on screen has, or, for one the phone cannot read
-// (a plan to approve, a question with choices), a pointer to the Mac
-export function permissionView(info: PromptInfo | undefined): { kind: 'loading' } | { kind: 'answer'; answers: PromptAnswer[] } | { kind: 'elsewhere' } {
+export type PermissionView =
+  | { kind: 'loading' }
+  | { kind: 'answer'; answers: PromptAnswer[] }
+  // typed: the menu also has "Type something else", which only the Mac can answer
+  | { kind: 'menu'; question: string; options: MenuOption[]; typed: boolean }
+  | { kind: 'elsewhere' }
+
+// what a permission card offers: the answers an Allow/Deny prompt has, a menu's options, or, for what the
+// phone cannot answer (checkboxes, a prompt it does not read), a pointer to the Mac
+export function permissionView(info: PromptInfo | undefined): PermissionView {
   if (!info) return { kind: 'loading' }
-  return info.prompt && info.answers.length ? { kind: 'answer', answers: info.answers } : { kind: 'elsewhere' }
+  if (info.prompt && info.answers.length) return { kind: 'answer', answers: info.answers }
+  const menu = info.menu
+  if (!menu || menu.multi) return { kind: 'elsewhere' }
+  const options = menu.options.filter(o => !o.typed)
+  if (!options.length) return { kind: 'elsewhere' }
+  return { kind: 'menu', question: menu.question, options, typed: options.length < menu.options.length }
 }

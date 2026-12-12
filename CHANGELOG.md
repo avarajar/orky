@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- The phone answers Claude Code's menus, not only Allow and Deny: the folder trust question a new project asks and the questions Claude asks with options show as one button per option (with its description), and the Mac moves to the option, checks the screen and only then presses Enter. Checkbox menus and "Type something else" still go to the Mac.
+
+### Fixed
+
+- A session stopped at the folder trust question shows as waiting on you again: Claude Code now writes its menu footer in lower case, which Orky did not recognise, so it looked idle.
+
 ## 0.1.73 (2026-12-12)
 
 ### Added

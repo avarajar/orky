@@ -156,3 +156,53 @@ describe('POST /reply/:project/:sessionDir', () => {
     expect([...typed, ...codex.typed]).toEqual([])
   })
 })
+
+describe('menus: GET /permission and POST /choice', () => {
+  const ask = readFileSync(join(import.meta.dirname, '__fixtures__', 'terminal', 'claude', 'ask-question.txt'), 'utf8')
+  const asking = () => ({ state: 'permission' as const, confidence: 1, since: 1, source: 'hook', permission: { tool: 'AskUserQuestion' } })
+  // a screen whose ❯ follows the arrow keys, as Claude Code's does
+  const live = (stuck = false) => {
+    const rows = ['Red', 'Green', 'Blue', 'Type something else']
+    let at = 0
+    const screen = () => ask.replace(/^ {2}❯ (\d)\./m, '    $1.').replace(new RegExp(`^ {4}(${at + 1})\\. ${rows[at]}$`, 'm'), `  ❯ $1. ${rows[at]}`)
+    const write = (data: string) => {
+      if (stuck) return
+      for (const m of data.matchAll(/\x1b\[([AB])/g)) at = Math.min(rows.length - 1, Math.max(0, at + (m[1] === 'B' ? 1 : -1)))
+    }
+    return { screen, write }
+  }
+
+  it('GET /permission answers the menu when the prompt is not an Allow/Deny one', async () => {
+    const { app } = setup({ state: asking, readScreen: async () => ask })
+    const body = await (await app.request('/permission/app/task-1')).json() as { prompt: null; menu: { question: string; options: Array<{ label: string }> } }
+    expect(body.prompt).toBeNull()
+    expect(body.menu.question).toBe('Which colour do you prefer?')
+    expect(body.menu.options.map(o => o.label)).toEqual(['Red', 'Green', 'Blue', 'Type something else'])
+  })
+
+  it('POST /choice moves to the option, checks the screen, then presses Enter', async () => {
+    const term = live()
+    const writes: string[] = []
+    const { post } = setup({ state: asking, readScreen: async () => term.screen(), write: (_k, d) => { writes.push(d); term.write(d); return true } })
+    const res = await post('/choice/app/task-1', { index: 2, label: 'Blue' })
+    expect(res.status).toBe(200)
+    expect(writes).toEqual(['\x1b[B\x1b[B', '\r'])
+  })
+
+  it('POST /choice presses nothing more when the selection does not land, and refuses a stale or typed option', async () => {
+    const stuck = live(true)
+    const writes: string[] = []
+    const app = phoneSessionRoutes({
+      session: () => ({ harness: 'claude' }), state: asking, readScreen: async () => stuck.screen(), hasTerminal: () => true,
+      write: (_k, d) => { writes.push(d); return true }, typeLine: () => true, transcript: () => null,
+    }, { choice: { pollMs: 5, timeoutMs: 30 } })
+    const post = (body: unknown) => app.request('/choice/app/task-1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    expect((await post({ index: 1, label: 'Green' })).status).toBe(409)
+    expect(writes).toEqual(['\x1b[B'])
+    writes.length = 0
+    expect((await post({ index: 1, label: 'Purple' })).status).toBe(409)
+    expect((await post({ index: 3, label: 'Type something else' })).status).toBe(409)
+    expect((await post({ index: 'x' })).status).toBe(400)
+    expect(writes).toEqual([])
+  })
+})
