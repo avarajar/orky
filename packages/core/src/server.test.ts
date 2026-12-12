@@ -393,3 +393,27 @@ describe('General sessions in /api/cw/spaces', () => {
     expect(await dirs()).not.toContain('general-default-9')
   })
 })
+
+describe('Phone session routes', () => {
+  const DIR = join(import.meta.dirname, '../.test-server-phone-session')
+  afterAll(() => rmSync(DIR, { recursive: true, force: true }))
+
+  it('serves a session\'s conversation from the transcript its hooks named', async () => {
+    mkdirSync(DIR, { recursive: true })
+    const server = createForgeServer({ dataDir: DIR, port: 0, cwDir: join(DIR, 'cw') })
+    server.listening(4561)
+    expect((await server.fetch('/api/cw/conversation/app/a')).status).toBe(404)
+    const a = server.hooks.launch('app::a')!
+    server.states.track('app::a', 'claude')
+    const transcript = join(import.meta.dirname, '__fixtures__', 'transcripts', 'session.jsonl')
+    await server.fetch('/api/cw/hook-events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forge-Hook-Session': 'app%3A%3Aa', 'X-Forge-Hook-Token': a.token },
+      body: JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart', source: 'startup', transcript_path: transcript }),
+    })
+    const res = await server.fetch('/api/cw/conversation/app/a')
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { cursor: string }).cursor).toBe('u-010:0')
+    server.close()
+  })
+})

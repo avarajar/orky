@@ -44,6 +44,8 @@ import { installsOf } from './plugins.js'
 import { KeepAwake } from './keep-awake.js'
 import { readPhoneSettings } from './phone-settings.js'
 import type { SessionStateEntry } from './session-state.js'
+import { phoneSessionRoutes } from './phone-session-routes.js'
+import { claudeTranscriptPath } from './conversation.js'
 
 interface ServerOptions {
   dataDir: string
@@ -323,6 +325,35 @@ export function createForgeServer(options: ServerOptions) {
     if (!ptyManager.typeLine(project, sessionDir, command)) return c.json({ error: 'the session has no live terminal' }, 409)
     return c.json({ ok: true })
   })
+
+  // ── Phone: a session's conversation, replies, permission answers and Remote Control ──
+  {
+    const sessionOf = (project: string, sessionDir: string): CWSession | null =>
+      cwReader.getSession(project, sessionDir) ?? generalSessions.get(`${project}::${sessionDir}`) ?? null
+    app.route('/api/cw', phoneSessionRoutes({
+      session: sessionOf,
+      state: (key) => states.get(key),
+      readScreen: (key) => states.readScreen(key),
+      hasTerminal: (key) => ptyManager.has(key),
+      write: (key, data) => {
+        const live = ptyManager.get(key)
+        if (!live) return false
+        live.pty.write(data)
+        return true
+      },
+      typeLine: (project, sessionDir, text) => ptyManager.typeLine(project, sessionDir, text),
+      // hooks name it while the session runs; a general session keeps it, and CW's session id finds it after a restart
+      transcript: (key) => {
+        const live = subagents.sessionTranscript(key)
+        if (live) return live
+        const [project, sessionDir] = [key.slice(0, key.indexOf('::')), key.slice(key.indexOf('::') + 2)]
+        const s = sessionOf(project, sessionDir)
+        if (s?.transcriptPath?.endsWith('.jsonl')) return s.transcriptPath
+        if (!s?.harness_session_id || !s.worktree || !s.account) return null
+        return claudeTranscriptPath(cwReader.accountConfigDir(s.account), s.worktree, s.harness_session_id)
+      },
+    }))
+  }
 
   async function resolveAction(c: Context): Promise<
     | { action: ActionDef; cwd: string; logId: string; env: Record<string, string> }
