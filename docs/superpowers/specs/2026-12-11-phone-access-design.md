@@ -91,7 +91,7 @@ The user picked: keep-awake approach A with a 2-hour cap for waiting sessions, T
   - a live session is `working`, or was `working` in the last **20 minutes** (my call); or
   - a live session is `waiting` or `permission`, for at most **2 hours** after it started waiting (decided with the user), so a session left waiting overnight does not keep the Mac up.
   Otherwise it releases it. Display sleep is never prevented.
-- Desktop app: Electron `powerSaveBlocker.start('prevent-app-suspension')` and `powerMonitor` for power source changes. npm package: a `caffeinate -s -w <orky pid>` child (`-s` only holds on AC by itself; `-w` ends it with Orky), killed on release.
+- Both the desktop app and the npm package: a `caffeinate -s -w <orky pid>` child (`-s` only holds on AC by itself; `-w` ends it with Orky), killed on release; the power source for the status line comes from `pmset -g ps`. (Planning call: the server runs in Electron's main process too, so one mechanism covers both.)
 - Off by default; switched on in the new Phone settings. The phone header shows the state ("on power · awake while 3 run", "awake 1 h 20 m more for task-142", "on battery · will sleep").
 - Lid closed still sleeps a laptop without an external display; the settings say so. No `pmset disablesleep`.
 
