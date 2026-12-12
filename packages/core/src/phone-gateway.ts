@@ -13,11 +13,11 @@ const API: Record<string, RegExp[]> = {
   GET: exact([
     '/api/health', '/api/cw/spaces', '/api/cw/projects', '/api/cw/accounts', '/api/cw/session/:p/:s', '/api/cw/session-states',
     '/api/cw/review-state/:p/:s', '/api/cw/tools', '/api/cw/mcps', '/api/cw/mcp-defaults', '/api/cw/harnesses', '/api/cw/agents',
-    '/api/cw/models', '/api/cw/usage', '/api/cw/session/:p/:s/mcps', '/api/cw/conversation/:p/:s', '/api/cw/screen/:p/:s', '/api/cw/permission/:p/:s', '/api/cw/choice/:p/:s',
+    '/api/cw/models', '/api/cw/usage', '/api/cw/session/:p/:s/mcps', '/api/cw/conversation/:p/:s', '/api/cw/screen/:p/:s', '/api/cw/permission/:p/:s',
     '/api/voice/status', '/api/phone/me', '/api/phone/push/key',
   ]),
   POST: exact([
-    '/api/cw/start', '/api/cw/launch/:p/:s', '/api/cw/reply/:p/:s', '/api/cw/permission/:p/:s', '/api/cw/remote-control/:p/:s',
+    '/api/cw/start', '/api/cw/launch/:p/:s', '/api/cw/reply/:p/:s', '/api/cw/permission/:p/:s', '/api/cw/choice/:p/:s', '/api/cw/remote-control/:p/:s',
     '/api/cw/terminal/kill', '/api/voice/transcribe', '/api/phone/push/subscribe', '/api/phone/push/unsubscribe',
   ]),
   PUT: exact(['/api/cw/session/:p/:s/mcps']),
