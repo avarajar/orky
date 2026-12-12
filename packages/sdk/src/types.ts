@@ -168,12 +168,23 @@ export interface AgentRunInput {
   model?: string
   allowedTools: string[]
   timeoutMs?: number
+  // tools (from allowedTools) whose raw results come back in toolResults, even one too large for the model to see
+  keepToolResults?: string[]
+}
+
+export interface AgentToolResult {
+  tool: string
+  // what the agent called it with
+  input: Record<string, unknown>
+  text: string
 }
 
 export interface AgentRunResult {
   text: string
   costUsd?: number
   turns?: number
+  // the raw results of the keepToolResults tools, in call order (each up to 4 MB)
+  toolResults?: AgentToolResult[]
 }
 
 // core data shapes handed to modules

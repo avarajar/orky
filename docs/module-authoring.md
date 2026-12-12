@@ -94,7 +94,7 @@ the tool keeps it, through `fs:read`.
 | `shell` | executables | `ctx.shell.exec`, shell actions |
 | `pty` | `true` | `ctx.pty.spawn` |
 | `cw` | `["start", "send"]` | `ctx.cw.start` (a CW session, headless; `type` is `work`, `review` (the pull request URL as `task`, session `review-pr-<n>`) or `general`; a work session's `description` goes to its notes, a general session's `prompt` is typed once Claude Code reaches its prompt; `directory` is not checked against the `fs` grants, so `cw.start` can open a session in any folder), `ctx.sessions.send` (types into a Claude Code session, resuming it if needed) |
-| `agent` | `true` | `ctx.agent.run` (a headless `claude -p` under a CW account, with every built-in tool turned off and run in an empty temporary folder; only `mcp__` tools may be allowed, so it cannot grant Bash around `shell`) |
+| `agent` | `true` | `ctx.agent.run` (a headless `claude -p` under a CW account, with every built-in tool turned off and run in an empty temporary folder; only `mcp__` tools may be allowed, so it cannot grant Bash around `shell`; `keepToolResults` (SDK 1.3) names allowed tools whose raw results come back in `toolResults` with the input of each call, including one too large for the model, which Claude Code saves to a file of the run that Orky reads and then removes) |
 
 `{key}` fills in a setting and `{list[].field}` gives one grant per list item. A grant whose setting is empty is
 dropped, never widened, and a value that would change the literal part (`evil.com#` in a host, `..` in the middle
