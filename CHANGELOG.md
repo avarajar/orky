@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.69 (2026-12-12)
+
 ### Fixed
 
 - The phone no longer flashes "Orky is not reachable" while the Mac is awake: a read the network drops is tried again once, and the banner shows only after the Mac has not answered for 20 seconds (requests get lost now and then over Tailscale's relay and when the phone moves between Wi-Fi and mobile data). It now reads "Can't reach the Mac: it may be asleep, offline or off Tailscale."
