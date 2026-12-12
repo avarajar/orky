@@ -3,7 +3,7 @@ import type { Server } from 'node:http'
 import type { PTYManager } from './pty-manager.js'
 import type { CWReader } from './cw-reader.js'
 import { takeSession } from './cw-start.js'
-import { isLocalRequest } from './origin-guard.js'
+import { hasForwardedHeaders, isLocalRequest } from './origin-guard.js'
 import { isAuthorized } from './auth.js'
 import type { GeneralSessions } from './general-sessions.js'
 
@@ -91,7 +91,12 @@ export function createTerminalWss(manager: PTYManager, reader: CWReader, { local
     server.on('upgrade', (request, socket, head) => {
       // a throw here runs outside any request handler and would end the process (`new URL('//', ...)` throws)
       try {
-        if (localOnly && !isLocalRequest(request.headers.host, request.headers.origin)) {
+        // a proxied upgrade is not local: refused unless a token is set, and then it must carry it (below)
+        const forwarded = hasForwardedHeaders((name) => {
+          const value = request.headers[name]
+          return Array.isArray(value) ? value.join(',') : value
+        })
+        if (localOnly && !isLocalRequest(request.headers.host, request.headers.origin, forwarded && !authToken)) {
           socket.destroy()
           return
         }
