@@ -454,3 +454,41 @@ describe('remoteClassifierFromEnv', () => {
     expect(remoteClassifierFromEnv({ FORGE_STATE_CLASSIFIER: 'jev', TYPESAFE_API_KEY: 'k', FORGE_JEV_SHADOW: '1' }).shadow).toBe(true)
   })
 })
+
+describe('StateTracker for the phone', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('calls onChange once per state change with the previous entry', () => {
+    const calls: Array<{ key: string; state: string; prev?: string; permission?: unknown }> = []
+    const tracker = new StateTracker({ onChange: (key, entry, prev) => calls.push({ key, state: entry.state, prev: prev?.state, permission: entry.permission }) })
+    tracker.track('p::s', 'claude')
+    tracker.hookEvent('p::s', { name: 'UserPromptSubmit', sessionId: 'a' })
+    tracker.hookEvent('p::s', { name: 'PreToolUse', sessionId: 'a' })
+    tracker.hookEvent('p::s', { name: 'PermissionRequest', sessionId: 'a', toolName: 'Bash', toolTarget: 'pnpm test' })
+    expect(calls).toEqual([
+      { key: 'p::s', state: 'working', prev: undefined, permission: undefined },
+      { key: 'p::s', state: 'permission', prev: 'working', permission: { tool: 'Bash', target: 'pnpm test' } },
+    ])
+    tracker.dispose()
+  })
+
+  it('clears permission detail when the state moves on', () => {
+    const tracker = new StateTracker()
+    tracker.track('p::s', 'claude')
+    tracker.hookEvent('p::s', { name: 'PermissionRequest', sessionId: 'a', toolName: 'Bash', toolTarget: 'pnpm test' })
+    expect(tracker.get('p::s')?.permission).toEqual({ tool: 'Bash', target: 'pnpm test' })
+    tracker.hookEvent('p::s', { name: 'PostToolUse', sessionId: 'a' })
+    expect(tracker.get('p::s')?.permission).toBeUndefined()
+    tracker.dispose()
+  })
+
+  it('readScreen returns what the terminal shows', async () => {
+    const tracker = new StateTracker()
+    tracker.track('p::s', 'claude')
+    tracker.output('p::s', 'hello\r\n')
+    expect(await tracker.readScreen('p::s')).toContain('hello')
+    expect(await tracker.readScreen('nope')).toBeNull()
+    expect(tracker.keys()).toEqual(['p::s'])
+    tracker.dispose()
+  })
+})
