@@ -32,7 +32,8 @@ describe('phoneFetch', () => {
     expect(reachable.value).toBe(true)
   })
 
-  it('raises the banner only once nothing has answered for 20 s, and drops it on the next answer', async () => {
+  it('raises the banner only once nothing has answered for 2 minutes, and drops it on the next answer', async () => {
+    expect(UNREACHABLE_AFTER_MS).toBe(2 * 60_000)
     vi.useFakeTimers()
     // each read that fails is tried again 500 ms later
     const poll = async () => { const p = phoneFetch('/api/cw/session-states'); await vi.advanceTimersByTimeAsync(500); return p }
@@ -165,13 +166,13 @@ describe('trackedFetch', () => {
     const hung = f('/api/cw/start').catch(e => e as Error)
     await vi.advanceTimersByTimeAsync(15_000)
     expect(((await hung) as Error).name).toBe('AbortError')
-    // still within 20 s of the first loss after the second hang, past it after the third
-    for (const expected of [true, false]) {
-      const again = f('/api/cw/start').catch(e => e as Error)
-      await vi.advanceTimersByTimeAsync(15_000)
-      await again
-      expect(reachable.value).toBe(expected)
-    }
+    expect(reachable.value).toBe(true)
+    // a hang that ends past the window since the first loss raises the banner
+    await vi.advanceTimersByTimeAsync(UNREACHABLE_AFTER_MS - 15_000)
+    const again = f('/api/cw/start').catch(e => e as Error)
+    await vi.advanceTimersByTimeAsync(15_000)
+    await again
+    expect(reachable.value).toBe(false)
     const own = new AbortController()
     let settled = false
     void f('/api/cw/remote-control/a/b', { signal: own.signal }).catch(() => {}).finally(() => { settled = true })
