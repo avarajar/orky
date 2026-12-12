@@ -323,7 +323,11 @@ export class PTYManager {
 
   kill(sessionId: string): void {
     const session = this.sessions.get(sessionId)
-    if (!session) return
+    // a terminal that already exited keeps its last state (an error waits for the user); closing it lets that go
+    if (!session) {
+      this.states?.forget(sessionId)
+      return
+    }
 
     try {
       session.onDataDisposable.dispose()

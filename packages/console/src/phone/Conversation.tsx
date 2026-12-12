@@ -9,6 +9,7 @@ import { goBack, navigate } from './nav.js'
 import { composerMode, mergeConversation, phoneSections, shortWait, type ConversationItem, type PhoneCard } from './config.js'
 import { answerPermission, conversationUrl, openRemoteControl, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { MicIcon } from './NewTaskSheet.js'
+import { CloseButton } from './CloseButton.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
 import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
 import { loadPrompt, loadTools, phonePrompts, phoneTools } from './store.js'
@@ -170,6 +171,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
         </div>
         {claude && mode === 'reply' && <button class="ph-more" onClick={() => { toolsSheetOpen.value = true }}>Tools</button>}
         <button class="ph-more" onClick={() => navigate(screenPath(project, sessionDir))}>Screen</button>
+        {entry && <CloseButton class="ph-more" project={project} sessionDir={sessionDir} onClosed={goBack} />}
       </header>
       {claude && mode === 'reply' && (
         <div class="ph-handoff">

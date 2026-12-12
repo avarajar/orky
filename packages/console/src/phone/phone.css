@@ -147,6 +147,7 @@ body { margin: 0; font: 400 14px/20px var(--font); -webkit-text-size-adjust: 100
 .ph-send[disabled] { opacity: .4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .ph-typing i { animation: none; } }
 .ph-btn.rec { background: var(--red); color: var(--on-state); }
+.ph-btn.armed, .ph-more.armed { background: var(--red); color: var(--on-state); box-shadow: none; }
 
 /* a session's tools */
 .ph-tools { display: flex; flex-direction: column; gap: 6px; }

@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- The phone can close a session, as closing its tab does on the Mac: Close on every card that needs you and in a conversation's header (tap twice) stops its terminal, so it no longer waits on you, and leaves it listed to resume later.
+
 ### Fixed
+
+- Closing a session whose terminal had already exited with an error (from the phone or by closing its tab on the Mac) no longer leaves it waiting on you.
 
 - Sessions started from the phone show up in the Mac's console within a couple of seconds, without a reload: the console fetches the session list again when a live terminal it does not list appears, and when its tab comes back into view, and the list includes a session launched headless before CW has written it.
 
