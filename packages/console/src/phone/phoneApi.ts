@@ -6,7 +6,7 @@ export const paired = signal<boolean | null>(null)
 // Tailscale relay, and when the phone moves between Wi-Fi and mobile data, a request now and then is lost while
 // the Mac is fine; with polls every 2 s, one lost request must not raise the banner
 export const reachable = signal<boolean>(true)
-export const UNREACHABLE_AFTER_MS = 20_000
+export const UNREACHABLE_AFTER_MS = 2 * 60_000
 let failingSince: number | null = null
 
 function answered(): void {
