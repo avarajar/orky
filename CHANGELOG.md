@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.74 (2026-12-12)
+
 ### Added
 
 - The phone answers Claude Code's menus, not only Allow and Deny: the folder trust question a new project asks and the questions Claude asks with options show as one button per option (with its description), and the Mac moves to the option, checks the screen and only then presses Enter. Checkbox menus and "Type something else" still go to the Mac.
