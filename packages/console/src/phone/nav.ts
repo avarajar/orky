@@ -5,8 +5,14 @@ import { phoneRoute, type PhoneRoute } from './phoneApi.js'
 export const route = signal<PhoneRoute>(phoneRoute(location.pathname))
 
 export function navigate(path: string, replace = false): void {
-  if (path !== location.pathname) history[replace ? 'replaceState' : 'pushState'](null, '', path)
+  if (path !== location.pathname) history[replace ? 'replaceState' : 'pushState']({ inApp: !replace }, '', path)
   route.value = phoneRoute(path)
+}
+
+// back to the list: through history when the list is what came before, else straight to it (opened from a link or a notification)
+export function goBack(): void {
+  if ((history.state as { inApp?: boolean } | null)?.inApp) history.back()
+  else navigate('/phone', true)
 }
 
 export const followHistory = (): (() => void) => {

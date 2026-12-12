@@ -335,6 +335,15 @@ export function createForgeServer(options: ServerOptions) {
     return c.json({ ok: true, live: outcome === 'live' })
   })
 
+  // ── Phone: read-only terminal screen ──
+  // what a session's terminal shows, read through its headless emulator, for the phone's read-only view; nothing can be typed here
+  const SCREEN_ROWS = 120
+  app.get('/api/cw/screen/:project/:sessionDir', async (c) => {
+    const text = await states.readScreen(`${c.req.param('project')}::${c.req.param('sessionDir')}`)
+    if (text === null) return c.json({ error: 'The session has no live terminal' }, 404)
+    return c.json({ screen: text.split('\n').slice(-SCREEN_ROWS).join('\n') })
+  })
+
   async function resolveAction(c: Context): Promise<
     | { action: ActionDef; cwd: string; logId: string; env: Record<string, string> }
     | Response
