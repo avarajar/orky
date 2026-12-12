@@ -1,13 +1,13 @@
 import type { FunctionComponent } from 'preact'
 import { useRef, useState } from 'preact/hooks'
-import { phonePost } from './phoneApi.js'
+import { pairMessage, phonePost } from './phoneApi.js'
 
 const LENGTH = 6
 
 // the second way in: the installed web app may not share Safari's cookie, so it takes the 6 digits the Mac shows
 export const Pairing: FunctionComponent = () => {
   const [digits, setDigits] = useState<string[]>(() => Array(LENGTH).fill(''))
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => pairMessage(location.search))
   const [busy, setBusy] = useState(false)
   const inputs = useRef<Array<HTMLInputElement | null>>([])
 
@@ -16,7 +16,8 @@ export const Pairing: FunctionComponent = () => {
     setError('')
     const res = await phonePost<{ ok: true }>('/pair', { code })
     if (res.ok) {
-      location.reload()
+      // drop a ?pair= left by a refused scan
+      location.replace('/phone')
       return
     }
     setBusy(false)

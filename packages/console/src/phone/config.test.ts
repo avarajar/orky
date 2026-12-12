@@ -99,6 +99,11 @@ describe('awakeLine', () => {
     expect(awakeLine(keepAwake({ holding: true, until: NOW + 5 * MIN, reason: 'app::gone' }), spaces, 0, NOW)).toBe('awake 5 m more for gone')
     expect(awakeLine(keepAwake({}), spaces, 0, NOW)).toBe('on power · will sleep when idle')
   })
+
+  it('counts the running sessions the Mac reports over the ones the phone sees', () => {
+    const me = keepAwake({ holding: true, until: NOW + 20 * MIN, reason: 'app::task-K-1' })
+    expect(awakeLine({ ...me, keepAwake: { ...me.keepAwake, running: 2 } }, spaces, 0, NOW)).toBe('on power · awake while 2 run')
+  })
 })
 
 describe('phoneStartFrom', () => {

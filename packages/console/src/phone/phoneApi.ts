@@ -62,3 +62,14 @@ export function phoneRoute(pathname: string): PhoneRoute {
 
 export const sessionPath = (project: string, sessionDir: string): string =>
   `/phone/s/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`
+
+/* ── Pairing ── */
+
+// a scanned QR whose code the Mac refused comes back as /phone?pair=<why>, with no cookie
+const PAIR_REFUSALS: Record<string, string> = {
+  invalid: 'That code is not valid',
+  expired: 'That code expired — make a new one on the Mac',
+  locked: 'Too many tries — make a new code on the Mac',
+}
+
+export const pairMessage = (search: string): string => PAIR_REFUSALS[new URLSearchParams(search).get('pair') ?? ''] ?? ''

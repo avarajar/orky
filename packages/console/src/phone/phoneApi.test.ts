@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { paired, phoneFetch, phoneRoute, reachable, sessionPath } from './phoneApi.js'
+import { pairMessage, paired, phoneFetch, phoneRoute, reachable, sessionPath } from './phoneApi.js'
 
 const fetchMock = vi.fn()
 const answer = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
@@ -75,5 +75,15 @@ describe('phoneRoute', () => {
   it('builds the path a session opens at', () => {
     expect(sessionPath('my app', 'task-ABC/1')).toBe('/phone/s/my%20app/task-ABC%2F1')
     expect(phoneRoute(sessionPath('my app', 'task-ABC/1'))).toEqual({ view: 'session', project: 'my app', sessionDir: 'task-ABC/1' })
+  })
+})
+
+describe('pairMessage', () => {
+  it('reads why a scanned code was refused from the redirect', () => {
+    expect(pairMessage('?pair=invalid')).toBe('That code is not valid')
+    expect(pairMessage('?pair=expired')).toBe('That code expired — make a new one on the Mac')
+    expect(pairMessage('?pair=locked')).toBe('Too many tries — make a new code on the Mac')
+    expect(pairMessage('?pair=other')).toBe('')
+    expect(pairMessage('')).toBe('')
   })
 })

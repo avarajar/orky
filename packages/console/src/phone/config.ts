@@ -73,7 +73,8 @@ export function shortWait(ms: number): string {
 
 export interface PhoneMe {
   device: { id: string; name: string; createdAt: number; lastSeen: number } | null
-  keepAwake: { enabled: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null }
+  // running: sessions working now, as the Mac counts them
+  keepAwake: { enabled: boolean; onPower: boolean | null; holding: boolean; until: number | null; reason: string | null; running?: number }
 }
 
 // whether the Mac stays up and why; nothing while keep-awake is off or unknown
@@ -81,7 +82,8 @@ export function awakeLine(me: PhoneMe | null, spaces: CWSession[], workingCount:
   const k = me?.keepAwake
   if (!k?.enabled) return null
   if (k.onPower === false) return 'on battery · will sleep'
-  if (k.holding && workingCount > 0) return `on power · awake while ${workingCount} run`
+  const running = k.running ?? workingCount
+  if (k.holding && running > 0) return `on power · awake while ${running} run`
   if (k.holding && k.until && k.reason) {
     const held = spaces.find(s => sessionKey(s) === k.reason)
     const name = held ? sessionLabel(held) : k.reason.slice(k.reason.indexOf('::') + 2)
