@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { SessionStateEntry } from './session-state.js'
 import { readConversation } from './conversation.js'
 import { optionFor, parsePermissionPrompt, type PermissionAnswer } from './permission-prompt.js'
-import { findRemoteControlUrl, remoteControlEchoes, remoteControlProblem } from './remote-control.js'
+import { findRemoteControlUrl, remoteControlConfirmation, remoteControlEchoes, remoteControlProblem } from './remote-control.js'
 
 // What the phone does with one session, mounted under /api/cw: read its conversation, reply to it, answer
 // its permission prompt and hand it to Claude Code's Remote Control. The phone gateway allowlists these routes; the Mac's console may use them too.
@@ -107,11 +107,18 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     const echoes = remoteControlEchoes(before)
     if (!deps.typeLine(project, sessionDir, '/remote-control')) return c.json({ error: 'The session has no live terminal' }, 409)
     const deadline = Date.now() + timeoutMs
+    let confirmed = false
     while (Date.now() < deadline) {
       await sleep(pollMs)
       const screen = (await deps.readScreen(key)) ?? ''
       const url = findRemoteControlUrl(screen)
       if (url) return c.json({ url, account })
+      // the phone's tap is the consent; Enter takes the selected Enable Remote Control, once
+      if (!confirmed && remoteControlConfirmation(screen)) {
+        confirmed = true
+        if (!deps.write(key, '\r')) return c.json({ error: 'The session has no live terminal' }, 409)
+        continue
+      }
       const problem = remoteControlEchoes(screen) > echoes ? remoteControlProblem(screen) : null
       if (problem) return c.json({ error: problem }, 409)
     }

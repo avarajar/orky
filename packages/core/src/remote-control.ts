@@ -1,11 +1,8 @@
-// Claude Code's Remote Control, read off a session's headless screen: `/remote-control` typed into the
-// session (it runs straight from the prompt; no confirmation was seen before the answer) prints either the
-// session's link or why it cannot start.
-//
-// PROVISIONAL: the link pattern below comes from a made-up fixture (remote-control-provisional.ansi). The
-// real capture could not be made because the machine's default Claude Code config was not signed in to
-// claude.ai; what Claude Code 2.1.346 prints then is real (remote-control-signed-out.ansi). Capture a signed-in
-// run and pin the pattern before relying on it.
+// Claude Code's Remote Control, read off a session's headless screen. `/remote-control` typed into the session
+// first shows a choice (Enable Remote Control / Never mind, the first one selected), then either the session's
+// link ("/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_…") or why
+// it cannot start (signed out of claude.ai). Fixtures: remote-control.ansi (Claude Code 2.1.346, signed in) and
+// remote-control-signed-out.ansi.
 
 const URL_PATTERN = /https:\/\/claude\.ai\/code\/[A-Za-z0-9_\-./?=&%]+/g
 const ECHO = /^\s*[❯>]\s*\/remote-control\s*$/
@@ -17,6 +14,10 @@ export function findRemoteControlUrl(screen: string): string | null {
   if (!found) return null
   return found[found.length - 1].replace(/[.,;:)]+$/, '')
 }
+
+// the Enable Remote Control choice is open with its first option selected, so Enter enables it
+const CONFIRM = /^\s*❯\s*1\.\s*Enable Remote Control\b/m
+export const remoteControlConfirmation = (screen: string): boolean => CONFIRM.test(screen)
 
 // how many times `/remote-control` was submitted in what the screen still holds
 export function remoteControlEchoes(screen: string): number {

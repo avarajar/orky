@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TerminalScreen } from './terminal-screen.js'
-import { findRemoteControlUrl, remoteControlProblem, remoteControlEchoes } from './remote-control.js'
+import { findRemoteControlUrl, remoteControlProblem, remoteControlEchoes, remoteControlConfirmation } from './remote-control.js'
 import { phoneSessionRoutes, type PhoneSessionDeps } from './phone-session-routes.js'
 
 const fixture = async (name: string) => {
@@ -13,15 +13,32 @@ const fixture = async (name: string) => {
   return text
 }
 
-// PROVISIONAL: remote-control-provisional.ansi is made up. The real capture could not be made (the machine's
-// default Claude Code config is not signed in to claude.ai), so the URL pattern is not yet proven by real output.
-const PROVISIONAL = 'remote-control-provisional.ansi'
+// real output of Claude Code 2.1.346 signed in, after Enable Remote Control: session id zeroed, path scrubbed
+const ACTIVE = 'remote-control.ansi'
+const LINK = 'https://claude.ai/code/session_000000000000000000000000'
+// what Claude Code 2.1.346 shows right after /remote-control, before the link
+const CONFIRM = [
+  '❯ /remote-control',
+  '────────────────',
+  '  Remote Control',
+  '  Take this session with you and pick up right where you left off on any device. Open the Code tab in the Claude',
+  '  mobile app, or visit claude.ai/code in a browser.',
+  '  ❯ 1. Enable Remote Control  Opens a secure connection to claude.ai.',
+  '    2. Never mind             You can always enable it later with /remote-control.',
+  '  enter to confirm · esc to cancel',
+].join('\n')
 // real output of Claude Code 2.1.346 signed out, paths scrubbed
 const SIGNED_OUT = 'remote-control-signed-out.ansi'
 
 describe('findRemoteControlUrl', () => {
-  it('reads the session link (provisional fixture)', async () => {
-    expect(findRemoteControlUrl(await fixture(PROVISIONAL))).toBe('https://claude.ai/code/session_00000000000000000000000000')
+  it('reads the session link from real output', async () => {
+    expect(findRemoteControlUrl(await fixture(ACTIVE))).toBe(LINK)
+  })
+
+  it('finds no link in the confirmation step', () => {
+    expect(findRemoteControlUrl(CONFIRM)).toBeNull()
+    expect(remoteControlConfirmation(CONFIRM)).toBe(true)
+    expect(remoteControlConfirmation('❯ /remote-control\n')).toBe(false)
   })
 
   it('finds nothing on a screen without one', async () => {
@@ -45,7 +62,8 @@ describe('remoteControlProblem', () => {
 
   it('is null while the command has no answer yet or answered with a link', async () => {
     expect(remoteControlProblem('❯ /remote-control\n')).toBeNull()
-    expect(remoteControlProblem(await fixture(PROVISIONAL))).toBeNull()
+    expect(remoteControlProblem(await fixture(ACTIVE))).toBeNull()
+    expect(remoteControlProblem(CONFIRM)).toBeNull()
     expect(remoteControlProblem(await fixture('turn-done.ansi'))).toBeNull()
   })
 })
@@ -70,19 +88,39 @@ describe('POST /remote-control/:project/:sessionDir', () => {
   }
 
   it('reuses a link already on screen without typing', async () => {
-    const { post, typed } = setup([await fixture(PROVISIONAL)])
+    const { post, typed } = setup([await fixture(ACTIVE)])
     const res = await post()
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ url: 'https://claude.ai/code/session_00000000000000000000000000', account: 'work' })
+    expect(await res.json()).toEqual({ url: LINK, account: 'work' })
     expect(typed).toEqual([])
   })
 
   it('types /remote-control and waits for the link', async () => {
-    const { post, typed } = setup([await fixture('turn-done.ansi'), await fixture(PROVISIONAL)])
+    const { post, typed } = setup([await fixture('turn-done.ansi'), await fixture(ACTIVE)])
     const res = await post()
     expect(res.status).toBe(200)
-    expect(((await res.json()) as { url: string }).url).toBe('https://claude.ai/code/session_00000000000000000000000000')
+    expect(((await res.json()) as { url: string }).url).toBe(LINK)
     expect(typed).toEqual(['/remote-control'])
+  })
+
+  it('confirms Enable Remote Control once, then reads the link', async () => {
+    const turnDone = await fixture('turn-done.ansi')
+    const active = await fixture(ACTIVE)
+    const typed: string[] = []
+    const keys: string[] = []
+    const app = phoneSessionRoutes({
+      session: () => ({ harness: 'claude', account: 'work' }),
+      state: () => ({ state: 'waiting', confidence: 1, since: 1, source: 'hook' }),
+      readScreen: async () => (typed.length === 0 ? turnDone : keys.length === 0 ? CONFIRM : active),
+      hasTerminal: () => true,
+      write: (_k, data) => { keys.push(data); return true },
+      typeLine: (_p, _s, text) => { typed.push(text); return true },
+      transcript: () => null,
+    }, { remoteControl: { pollMs: 5, timeoutMs: 200 } })
+    const res = await app.request('/remote-control/app/task-1', { method: 'POST' })
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { url: string }).url).toBe(LINK)
+    expect(keys).toEqual(['\r'])
   })
 
   it('passes on Claude Code\'s refusal as a 409', async () => {
