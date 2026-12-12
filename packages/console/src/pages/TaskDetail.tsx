@@ -24,6 +24,7 @@ import { AgentRooms } from '../components/AgentRooms.js'
 import { SubagentDrawer } from '../components/SubagentDrawer.js'
 import { useSubagents } from '../hooks/useSubagents.js'
 import { SecondOpinion } from '../components/SecondOpinion.js'
+import { PullRequests } from '../components/PullRequests.js'
 
 
 interface TaskDetailProps {
@@ -393,6 +394,12 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
             </div>
           </Side>
 
+          {state && state.prs.length > 0 && (
+            <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'}>
+              <PullRequests prs={state.prs} />
+            </Side>
+          )}
+
           <Side title="Session facts">
             <Fact label="Changes"><span class="mono" style={{ fontSize: '12px' }}>{changes}</span></Fact>
             {state?.base && <Fact label="Base"><span class="mono" style={{ fontSize: '12px' }}>{state.base}</span></Fact>}
@@ -430,7 +437,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
 
           <span class="flex-1" />
           <div class="flex flex-col" style={{ gap: '8px' }}>
-            {session.type === 'task' && session.status === 'active' && <SecondOpinion session={session} pr={review?.state?.pr ?? null} />}
+            {session.type === 'task' && session.status === 'active' && <SecondOpinion session={session} prs={state?.prs ?? []} />}
             {session.status === 'active' && <ActionButton label="Mark done" variant="primary" block onClick={onDone} />}
           </div>
         </aside>

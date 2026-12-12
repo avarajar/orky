@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runAgent } from './agent-runner.js'
@@ -127,5 +127,71 @@ describe('runAgent', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(child.kill).toHaveBeenCalled()
     await assertion
+  })
+
+  describe('keepToolResults', () => {
+    const fetch = 'mcp__notion__fetch'
+    const keepInput = { ...input, allowedTools: [...input.allowedTools, fetch], keepToolResults: [fetch] }
+    const lines = (...events: unknown[]) => events.map(e => JSON.stringify(e)).join('\n')
+    const use = (id: string, name: string, input: Record<string, unknown> = {}) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } })
+    const result = (id: string, content: unknown, isError = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] } })
+    const done = { type: 'result', result: '{"ok":true}', total_cost_usd: 0.05, num_turns: 2 }
+
+    // what Claude Code writes when a result is too large: a file under the run's project folder
+    function saved(cwHome: string, cwd: string, body: string) {
+      const dir = join(cwHome, 'accounts', 'mono', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'run', 'tool-results')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, 'fetch.txt')
+      writeFileSync(file, body)
+      return file
+    }
+
+    it('streams, and gives back the kept tools results, inline or saved to a file of the run', async () => {
+      const cwHome = home()
+      const child = new FakeChild()
+      let cwd = ''
+      const spawn = vi.fn((_c: string, _a: string[], opts: { cwd: string }) => { cwd = opts.cwd; return child })
+      const promise = runAgent(keepInput, { cwHome, spawn: spawn as never })
+      const file = saved(cwHome, cwd, '{"text":"the whole page"}')
+      child.finish(lines(
+        use('t1', fetch, { id: 'small' }), result('t1', [{ type: 'text', text: 'small page' }]),
+        use('t2', 'mcp__linear__get_issue'), result('t2', 'not kept'),
+        use('t3', fetch, { id: 'big' }), result('t3', `Error: result (387,608 characters) exceeds maximum allowed tokens. Output has been saved to ${file}.\nFormat: JSON`, true),
+        use('t4', fetch, { id: 'big again' }), result('t4', `<persisted-output>\nOutput too large (79.3KB). Full output saved to: ${file}\n\nPreview (first 2KB):\n{"te`),
+        done,
+      ))
+      expect(await promise).toEqual({
+        text: '{"ok":true}', costUsd: 0.05, turns: 2,
+        toolResults: [
+          { tool: fetch, input: { id: 'small' }, text: 'small page' },
+          { tool: fetch, input: { id: 'big' }, text: '{"text":"the whole page"}' },
+          { tool: fetch, input: { id: 'big again' }, text: '{"text":"the whole page"}' },
+        ],
+      })
+      const args = (spawn.mock.calls[0] as unknown as [string, string[]])[1]
+      expect(args.slice(-3)).toEqual(['--output-format', 'stream-json', '--verbose'])
+      // what Claude Code kept of the run goes with the folder
+      expect(existsSync(file)).toBe(false)
+    })
+
+    it('never reads a saved file outside the run, and skips plain errors', async () => {
+      const cwHome = home()
+      const outside = join(cwHome, 'secret.txt')
+      writeFileSync(outside, 'secret')
+      const child = new FakeChild()
+      const promise = runAgent(keepInput, { cwHome, spawn: (() => child) as never })
+      child.finish(lines(use('t1', fetch), result('t1', `Output has been saved to ${outside}.`), use('t2', fetch), result('t2', 'Error: not found', true), done))
+      expect((await promise).toolResults).toEqual([])
+    })
+
+    it('only keeps allowed tools, and needs a result event', async () => {
+      const spawn = vi.fn()
+      await expect(runAgent({ ...input, keepToolResults: [fetch] }, { cwHome: home(), spawn: spawn as never })).rejects.toMatchObject({ code: 'bad_request' })
+      expect(spawn).not.toHaveBeenCalled()
+      const child = new FakeChild()
+      const promise = runAgent(keepInput, { cwHome: home(), spawn: (() => child) as never })
+      child.finish(lines(use('t1', fetch)))
+      await expect(promise).rejects.toMatchObject({ code: 'upstream' })
+    })
   })
 })

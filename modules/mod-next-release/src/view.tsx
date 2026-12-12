@@ -4,7 +4,7 @@ import { definePanel, type PanelClient, type PanelProps } from '@forge-dev/sdk'
 import { ActionButton, Badge, EmptyState } from '@forge-dev/ui'
 import type { Issue, Reading, ReleaseReading, State } from './reader'
 import { sectionUrl, type IssueSession } from './sessions'
-import { ago, byLane, countdown, daysUntil, isClosed, toneOf, type Lane } from './labels'
+import { ago, byLane, countdown, daysUntil, isClosed, PLACES, toneOf, verdict, type Lane } from './labels'
 
 const soft = (token: string, pct = 18) => `color-mix(in srgb, var(${token}) ${pct}%, transparent)`
 const meta = { fontSize: '12px', color: 'var(--ink-3)' }
@@ -85,7 +85,30 @@ function Meter({ issues }: { issues: Issue[] }) {
   )
 }
 
-function IssueRow({ issue, session, onOpen, onStart }: { issue: Issue; session?: IssueSession; onOpen: () => void; onStart: () => void }) {
+// the three places that should all name an issue of the release; one not read says nothing
+const missing = (issue: Issue) => PLACES.filter(p => issue.places?.[p.key] === false)
+
+function Places({ issue, release }: { issue: Issue; release: ReleaseReading }) {
+  const known = PLACES.filter(p => issue.places?.[p.key] !== undefined)
+  const said = verdict(issue.places)
+  if (!known.length || !said) return null
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+      <span style={{ fontSize: '11.5px', fontWeight: 600, marginRight: '4px', color: said.ok ? 'var(--green)' : 'var(--orange)' }}>{said.text}</span>
+      {known.map(p => {
+        const here = issue.places![p.key]!
+        const tone = here ? '--green' : '--orange'
+        return (
+          <span key={p.key} title={`${here ? 'In' : 'Not in'} ${p.where(release)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '1px 7px', borderRadius: '7px', fontSize: '11px', color: here ? 'var(--ink-3)' : 'var(--orange)', background: soft(tone, here ? 8 : 14) }}>
+            <span aria-hidden="true" style={{ color: `var(${tone})` }}>{here ? '✓' : '✗'}</span>{p.name}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+function IssueRow({ issue, release, session, onOpen, onStart }: { issue: Issue; release: ReleaseReading; session?: IssueSession; onOpen: () => void; onStart: () => void }) {
   const tone = toneOf(issue)
   const done = isClosed(issue)
   const hint = session ? (session.done ? 'Closed in Orky' : 'Open in Orky') : done ? '' : 'No session yet'
@@ -97,7 +120,8 @@ function IssueRow({ issue, session, onOpen, onStart }: { issue: Issue; session?:
           <a href={issue.url} target="_blank" rel="noreferrer" title="Open in Linear" style={{ color: 'var(--ink-2)', fontSize: '12.5px', fontWeight: 600, textDecoration: 'none', flexShrink: 0 }}>{issue.id}</a>
         </div>
         <div style={{ fontSize: '14px', lineHeight: 1.35, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: issue.statusType === 'canceled' ? 'line-through' : 'none' }}>{issue.title}</div>
-        <div style={{ ...meta, display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <div style={{ ...meta, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <Places issue={issue} release={release} />
           {issue.project && <span>{issue.project}</span>}
           {issue.priority && issue.priority !== 'No priority' && <span>{issue.priority} priority</span>}
           {issue.updatedAt && <span>updated {ago(issue.updatedAt)}</span>}
@@ -115,7 +139,7 @@ function IssueRow({ issue, session, onOpen, onStart }: { issue: Issue; session?:
 
 interface Ctx { reading: Reading; sessions: Record<string, IssueSession>; trackerUrl: string | null; forge: PanelClient }
 
-function Lanes({ lanes, ctx }: { lanes: Record<Lane, Issue[]>; ctx: Ctx }) {
+function Lanes({ lanes, ctx, release }: { lanes: Record<Lane, Issue[]>; ctx: Ctx; release: ReleaseReading }) {
   const { sessions, forge, reading } = ctx
   const project = reading.project
   return (
@@ -128,7 +152,7 @@ function Lanes({ lanes, ctx }: { lanes: Record<Lane, Issue[]>; ctx: Ctx }) {
           {lanes[key].length === 0 && <p style={{ ...meta, margin: '0 2px' }}>{empty}</p>}
           {lanes[key].map(i => {
             const session = sessions[i.id]
-            return <IssueRow key={i.id} issue={i} session={session} onOpen={() => session && forge.openSession(project, session.sessionDir)} onStart={() => forge.startTask(project, i.id)} />
+            return <IssueRow key={i.id} issue={i} release={release} session={session} onOpen={() => session && forge.openSession(project, session.sessionDir)} onStart={() => forge.startTask(project, i.id)} />
           })}
         </section>
       ))}
@@ -141,6 +165,7 @@ function NextRelease({ release, ctx }: { release: ReleaseReading; ctx: Ctx }) {
   const days = date && daysUntil(date)
   const issues = release.issues ?? []
   const lanes = byLane(issues)
+  const gaps = issues.filter(i => missing(i).length > 0).length
   return (
     <>
       <section style={{ position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: '18px', padding: '26px 28px 24px', borderRadius: '22px', background: 'var(--card)', boxShadow: 'var(--shadow-m)' }}>
@@ -164,10 +189,11 @@ function NextRelease({ release, ctx }: { release: ReleaseReading; ctx: Ctx }) {
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <Meter issues={[...lanes.yours, ...lanes.waiting, ...lanes.done]} />
             <div style={{ ...meta, display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-              <span><b style={{ color: 'var(--ink)' }}>{issues.length}</b> of {release.linear?.issueCount ?? issues.length} issues are yours</span>
+              <span><b style={{ color: 'var(--ink)' }}>{issues.length}</b> {issues.length === 1 ? 'issue is' : 'issues are'} yours{release.linear?.issueCount !== undefined ? `, of ${release.linear.issueCount} in the Linear release` : ''}</span>
               <span style={{ color: 'var(--blue)' }}>{lanes.yours.length} on you</span>
               <span style={{ color: 'var(--purple)' }}>{lanes.waiting.length} waiting on others</span>
               <span style={{ color: 'var(--green)' }}>{lanes.done.length} done</span>
+              {gaps > 0 && <span style={{ color: 'var(--orange)' }} title="The Linear release, its label and the Notion tracker should all name these">{gaps} missing from the Linear release, the label or Notion</span>}
             </div>
           </div>
         )}
@@ -175,8 +201,8 @@ function NextRelease({ release, ctx }: { release: ReleaseReading; ctx: Ctx }) {
       {release.issues === null
         ? <p style={meta}>Your Linear issues in this release could not be read. Read now tries again.</p>
         : issues.length === 0
-          ? <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>None of this release's issues are assigned to you.</p>
-          : <Lanes lanes={lanes} ctx={ctx} />}
+          ? <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>None of this release's issues{release.label ? `, or those labelled ${release.label},` : ''} are assigned to you.</p>
+          : <Lanes lanes={lanes} ctx={ctx} release={release} />}
     </>
   )
 }
@@ -193,7 +219,7 @@ function LaterRelease({ release, ctx }: { release: ReleaseReading; ctx: Ctx }) {
         {date && <span style={{ fontSize: '13px', color: 'var(--ink-2)' }}>{longDate(date)}{left ? `, ${left}` : ''}</span>}
       </div>
       <Sources release={release} trackerUrl={ctx.trackerUrl} trackerRead={ctx.reading.tracker} />
-      {issues.length > 0 && <Lanes lanes={byLane(issues)} ctx={ctx} />}
+      {issues.length > 0 && <Lanes lanes={byLane(issues)} ctx={ctx} release={release} />}
     </section>
   )
 }

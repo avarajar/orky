@@ -1,7 +1,7 @@
 {
   "id": "next-release",
   "name": "@forge-dev/mod-next-release",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "sdk": "^1.2.0",
   "displayName": "Next release",
   "description": "Your Linear issues in a project's next release, with the date from a Notion release tracker",
@@ -34,6 +34,12 @@
         "label": "Notion release tracker",
         "help": "Link or id of the Notion page with one header per release, like \"1.6.2 (target - 12/22/26)\", shipped ones marked ✅; empty uses Linear alone",
         "default": ""
+      },
+      "label": {
+        "type": "string",
+        "label": "Release label",
+        "help": "The Linear label that also puts an issue in a release; {version} stands for the release's version",
+        "default": "{version} Release Candidate"
       },
       "model": {
         "type": "enum",

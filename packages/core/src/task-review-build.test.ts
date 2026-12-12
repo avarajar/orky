@@ -107,6 +107,20 @@ describe('buildTaskReviewState', () => {
     })
   })
 
+  it('keeps the open and merged pull requests of the branch and leads with the open one', async () => {
+    repo = makeFixtureRepo()
+    const wt = addCwWorktree(repo, 'fix-auth')
+    wt.git('commit', '-q', '--allow-empty', '-m', 'work')
+    repo.git('remote', 'set-url', 'origin', 'git@github.com:o/r.git')
+    const head = wt.git('rev-parse', 'HEAD').trim()
+    const raw = (number: number, baseRefName: string, state: string, headRefOid = head) => ({ number, title: `To ${baseRefName}`, author: { login: 'ana' }, state, url: `https://github.com/o/r/pull/${number}`, isDraft: false, baseRefName, headRefOid, reviewDecision: '', statusCheckRollup: [] })
+    const gh = { code: 0, stderr: '', stdout: JSON.stringify([raw(44, 'dev', 'CLOSED'), raw(43, 'main', 'MERGED', 'a'.repeat(40)), raw(42, 'uat', 'OPEN'), raw(41, 'main', 'MERGED')]) }
+    const state = await buildTaskReviewState(session({ worktree: wt.path }), null, deps(withGh(gh, repo.run)))
+    expect(state.prs.map(p => [p.number, p.baseRefName, p.state])).toEqual([[42, 'uat', 'OPEN'], [41, 'main', 'MERGED']])
+    expect(state.pr).toMatchObject({ number: 42, title: 'To uat', author: 'ana' })
+    expect(state.closeWarnings).toEqual(['pr-open'])
+  })
+
   it('ignores a pull request with the same branch name from another history', async () => {
     repo = makeFixtureRepo()
     const wt = addCwWorktree(repo, 'fix-auth')
@@ -159,5 +173,14 @@ describe('buildTaskReviewState', () => {
       workspace: 'none', pr: { status: 'unavailable', reason: 'gh is not installed' },
       github: { url: 'https://github.com/o/r/pull/7', label: 'View PR on GitHub' }, closeWarnings: [],
     })
+  })
+
+  it('gives a review session its own pull request with title and author', async () => {
+    repo = makeFixtureRepo()
+    repo.git('remote', 'set-url', 'origin', 'https://github.com/o/r.git')
+    const raw = { number: 7, title: 'Add login', author: { login: 'ana' }, state: 'OPEN', url: 'https://github.com/o/r/pull/7', isDraft: false, baseRefName: 'uat', headRefOid: 'a'.repeat(40), reviewDecision: 'APPROVED', statusCheckRollup: [] }
+    const state = await buildTaskReviewState(session({ type: 'review', task: undefined, pr: '7' }), repo.work, deps(withGh({ code: 0, stdout: JSON.stringify(raw), stderr: '' }, repo.run)))
+    expect(state.prs).toEqual([state.pr])
+    expect(state.pr).toMatchObject({ number: 7, title: 'Add login', author: 'ana', baseRefName: 'uat', review: 'APPROVED' })
   })
 })

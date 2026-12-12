@@ -1,4 +1,4 @@
-import type { Issue } from './reader'
+import type { Issue, Places, ReleaseReading } from './reader'
 
 type Status = Pick<Issue, 'status' | 'statusType'>
 
@@ -49,4 +49,24 @@ export function ago(iso: string, now = Date.now()): string {
   if (min < 60) return `${min} min ago`
   const h = Math.round(min / 60)
   return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`
+}
+
+// the three places that should name an issue of a release
+export const PLACES = [
+  { key: 'release', name: 'Linear release', short: 'the Linear release', where: (r: Pick<ReleaseReading, 'version' | 'label'>) => `the Linear release ${r.version}` },
+  { key: 'label', name: 'Label', short: 'the label', where: (r: Pick<ReleaseReading, 'version' | 'label'>) => `the ${r.label ?? 'release'} label` },
+  { key: 'tracker', name: 'Notion', short: 'Notion', where: (r: Pick<ReleaseReading, 'version' | 'label'>) => `the ${r.version} section of the Notion tracker` },
+] as const
+
+const list = (names: string[], joint: 'and' | 'or') => (names.length > 1 ? `${names.slice(0, -1).join(', ')} ${joint} ${names.at(-1)}` : names[0])
+
+// one line on whether the places agree: all of them, only one, or which ones lack it
+export function verdict(places: Places | undefined): { text: string; ok: boolean } | null {
+  const known = PLACES.filter(p => places?.[p.key] !== undefined)
+  if (!known.length) return null
+  const here = known.filter(p => places![p.key])
+  const away = known.filter(p => !places![p.key])
+  if (!away.length) return { text: known.length === PLACES.length ? 'In all three' : `In ${list(here.map(p => p.short), 'and')}`, ok: true }
+  if (here.length === 1) return { text: `Only in ${here[0].short}`, ok: false }
+  return { text: `Not in ${list(away.map(p => p.short), 'or')}`, ok: false }
 }

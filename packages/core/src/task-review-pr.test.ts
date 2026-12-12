@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readPullRequestForBranch, readPullRequestByNumber, createLimiter, type Runner, type RunResult } from './task-review.js'
+import { readPullRequestsForBranch, readPullRequestByNumber, mainPullRequest, createLimiter, type Runner, type RunResult } from './task-review.js'
 
 interface Call { bin: string; args: string[]; cwd: string }
 
@@ -9,53 +9,69 @@ const fakeRunner = (result: RunResult, calls: Call[] = []): Runner => async (bin
 }
 
 const rawPr = {
-  number: 41, state: 'OPEN', url: 'https://github.com/o/r/pull/41', isDraft: true, baseRefName: 'develop',
+  number: 41, title: 'Fix auth', author: { login: 'jose' }, state: 'OPEN', url: 'https://github.com/o/r/pull/41', isDraft: true, baseRefName: 'develop',
   headRefOid: 'b'.repeat(40), reviewDecision: 'CHANGES_REQUESTED',
   statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }],
 }
 
-const FIELDS = 'number,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
+const FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
 
-describe('readPullRequestForBranch', () => {
-  it('lists pull requests for the branch in every state and maps the newest', async () => {
+describe('readPullRequestsForBranch', () => {
+  it('lists every pull request of the branch in every state, with title and author', async () => {
     const calls: Call[] = []
-    const run = fakeRunner({ code: 0, stdout: JSON.stringify([rawPr]), stderr: '' }, calls)
-    expect(await readPullRequestForBranch(run, '/repo', 'task/fix-auth')).toEqual({
-      status: 'found', number: 41, url: 'https://github.com/o/r/pull/41', state: 'OPEN', isDraft: true,
-      baseRefName: 'develop', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED',
-    })
+    const uat = { ...rawPr, number: 42, baseRefName: 'uat', title: 'To uat', author: { login: 'ana' } }
+    const run = fakeRunner({ code: 0, stdout: JSON.stringify([uat, rawPr]), stderr: '' }, calls)
+    expect(await readPullRequestsForBranch(run, '/repo', 'task/fix-auth')).toEqual([
+      {
+        status: 'found', number: 42, title: 'To uat', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN', isDraft: true,
+        baseRefName: 'uat', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED',
+      },
+      {
+        status: 'found', number: 41, title: 'Fix auth', author: 'jose', url: 'https://github.com/o/r/pull/41', state: 'OPEN', isDraft: true,
+        baseRefName: 'develop', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED',
+      },
+    ])
     expect(calls).toEqual([{
       bin: 'gh', cwd: '/repo',
-      args: ['pr', 'list', '--head', 'task/fix-auth', '--state', 'all', '--limit', '1', '--json', FIELDS],
+      args: ['pr', 'list', '--head', 'task/fix-auth', '--state', 'all', '--limit', '20', '--json', FIELDS],
     }])
   })
 
-  it('is none for an empty list', async () => {
+  it('is an empty list when the branch has none', async () => {
     const run = fakeRunner({ code: 0, stdout: '[]', stderr: '' })
-    expect(await readPullRequestForBranch(run, '/repo', 'x')).toEqual({ status: 'none' })
+    expect(await readPullRequestsForBranch(run, '/repo', 'x')).toEqual([])
   })
 
-  it('maps an empty review decision to null', async () => {
-    const run = fakeRunner({ code: 0, stdout: JSON.stringify([{ ...rawPr, reviewDecision: '' }]), stderr: '' })
-    const pr = await readPullRequestForBranch(run, '/repo', 'x')
-    expect(pr.status === 'found' && pr.review).toBeNull()
+  it('maps an empty review decision and a missing author to null', async () => {
+    const run = fakeRunner({ code: 0, stdout: JSON.stringify([{ ...rawPr, reviewDecision: '', author: null }]), stderr: '' })
+    expect(await readPullRequestsForBranch(run, '/repo', 'x')).toMatchObject([{ review: null, author: null }])
   })
 
   it('reports gh missing', async () => {
     const run = fakeRunner({ code: 127, stdout: '', stderr: 'ENOENT' })
-    expect(await readPullRequestForBranch(run, '/repo', 'x')).toEqual({ status: 'unavailable', reason: 'gh is not installed' })
+    expect(await readPullRequestsForBranch(run, '/repo', 'x')).toEqual({ status: 'unavailable', reason: 'gh is not installed' })
   })
 
   it('reports the first line of stderr when gh fails', async () => {
     const run = fakeRunner({ code: 4, stdout: '', stderr: '\nTo get started with GitHub CLI, please run:  gh auth login\nmore\n' })
-    expect(await readPullRequestForBranch(run, '/repo', 'x')).toEqual({
+    expect(await readPullRequestsForBranch(run, '/repo', 'x')).toEqual({
       status: 'unavailable', reason: 'To get started with GitHub CLI, please run:  gh auth login',
     })
   })
 
   it('reports output it cannot parse', async () => {
     const run = fakeRunner({ code: 0, stdout: 'not json', stderr: '' })
-    expect(await readPullRequestForBranch(run, '/repo', 'x')).toEqual({ status: 'unavailable', reason: 'gh returned unexpected output' })
+    expect(await readPullRequestsForBranch(run, '/repo', 'x')).toEqual({ status: 'unavailable', reason: 'gh returned unexpected output' })
+  })
+})
+
+describe('mainPullRequest', () => {
+  const pr = (number: number, state: 'OPEN' | 'MERGED' | 'CLOSED') => ({ status: 'found' as const, number, title: '', author: null, url: '', state, isDraft: false, baseRefName: 'dev', headRefOid: '', checks: 'none' as const, review: null })
+
+  it('takes the newest open one, else the newest', () => {
+    expect(mainPullRequest([pr(3, 'MERGED'), pr(2, 'OPEN'), pr(1, 'OPEN')])).toMatchObject({ number: 2 })
+    expect(mainPullRequest([pr(3, 'MERGED'), pr(2, 'CLOSED')])).toMatchObject({ number: 3 })
+    expect(mainPullRequest([])).toEqual({ status: 'none' })
   })
 })
 
