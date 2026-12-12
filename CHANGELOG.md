@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Phone access works with Tailscale in userspace mode, for a Mac where a managed VPN such as Cloudflare WARP keeps the Tailscale app from connecting: run Homebrew's `tailscaled --tun=userspace-networking` with its socket at `~/.forge/tailscale/tailscaled.sock` (or set `FORGE_TAILSCALE_SOCKET`), and Orky talks to it there, listens on this Mac only and reaches the phone through `tailscale serve`.
+
 ## 0.1.67 (2026-12-12)
 
 ### Added

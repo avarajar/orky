@@ -14,14 +14,14 @@ const IP = '100.101.102.103'
 const DNS = 'studio-mac.example-tailnet.ts.net'
 const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' })
 
-interface FakeTailscale { ip: string | null; serve443: string | null; calls: string[][] }
+interface FakeTailscale { ip: string | null; serve443: string | null; calls: string[][]; tun?: boolean }
 
 function tailscaleRunner(ts: FakeTailscale): Runner {
   return async (_bin, args) => {
     ts.calls.push(args)
     const line = args.join(' ')
     if (line === 'ip -4') return ts.ip ? ok(`${ts.ip}\n`) : { code: 1, stdout: '', stderr: 'Tailscale is stopped.' }
-    if (line === 'status --json') return ok(JSON.stringify({ Self: { DNSName: `${DNS}.` } }))
+    if (line === 'status --json') return ok(JSON.stringify({ TUN: ts.tun ?? true, Self: { DNSName: `${DNS}.` } }))
     if (line === 'serve status --json') {
       return ok(JSON.stringify(ts.serve443 ? { Web: { [`${DNS}:443`]: { Handlers: { '/': { Proxy: ts.serve443 } } } } } : {}))
     }
@@ -43,6 +43,7 @@ describe('PhoneAccess', () => {
   const make = (o: { hostOverride?: string } = {}) => new PhoneAccess({
     dataDir: dir,
     run: tailscaleRunner(ts),
+    tailscale: { bin: 'tailscale', socket: null },
     keepAwake,
     devices,
     mainPort: () => 3000,
@@ -75,7 +76,7 @@ describe('PhoneAccess', () => {
     const status = await access.status()
     expect(status.enabled).toBe(false)
     expect(status.listening).toBeNull()
-    expect(status.tailscale).toEqual({ installed: true, ip: IP, dnsName: DNS })
+    expect(status.tailscale).toEqual({ installed: true, ip: IP, dnsName: DNS, userspace: false })
     expect(status.phoneUrl).toBeNull()
     expect(listens).toHaveLength(0)
   })
@@ -91,6 +92,19 @@ describe('PhoneAccess', () => {
     // turning on twice does not open a second listener
     await access.setEnabled(true)
     expect(listens).toHaveLength(1)
+  })
+
+  it('with Tailscale in userspace, listens on loopback and reaches the phone only through tailscale serve', async () => {
+    ts.tun = false
+    const status = await access.setEnabled(true)
+    expect(listens).toEqual([{ host: '127.0.0.1', port: 3001, closed: false }])
+    expect(status.tailscale.userspace).toBe(true)
+    expect(status.phoneUrl).toBeNull()
+    expect(status.serve.command).toBe('tailscale serve --bg --https=443 http://127.0.0.1:3001')
+    const served = await access.setupServe()
+    expect(ts.serve443).toBe('http://127.0.0.1:3001')
+    expect(served.serve.configured).toBe(true)
+    expect(served.phoneUrl).toBe(`https://${DNS}`)
   })
 
   it('uses the port from phone.json and the host override', async () => {
