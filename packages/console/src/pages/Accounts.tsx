@@ -10,6 +10,7 @@ import { watchUsage } from '../hooks/useUsage.js'
 import { DeviceLoginPanel } from '../components/DeviceLoginPanel.js'
 import { AddAccountForm } from '../components/AddAccountForm.js'
 import { PageHeader } from '../components/PageHeader.js'
+import { StartInstructionsDrawer } from '../components/StartInstructions.js'
 import type { ProjectMap } from '../components/StartCard.js'
 
 interface AccountsProps {
@@ -66,6 +67,7 @@ const RemoveAccount: FunctionComponent<{ account: string; onRemoved: () => void 
 export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSession, onAccountsChanged }) => {
   const [deviceLogin, setDeviceLogin] = useState<{ account: string; harness: string } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [instructionsFor, setInstructionsFor] = useState<string | null>(null)
 
   useEffect(() => { loadHarnesses() }, [])
   useEffect(() => watchUsage(), [])
@@ -124,6 +126,7 @@ export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSes
           <span style={{ fontSize: '14px', fontWeight: 650, letterSpacing: '-0.01em' }}>{account.name}</span>
           <span style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>Default {defaultLabel} · {n} project{n === 1 ? '' : 's'}</span>
           <span class="flex-1" />
+          {!remote && <ActionButton label="Start instructions" variant="secondary" size="sm" onClick={() => setInstructionsFor(account.name)} />}
           <RemoveAccount account={account.name} onRemoved={() => { loadHarnesses(true); onAccountsChanged() }} />
         </div>
         {doctor.harnesses.map((h, i) => {
@@ -198,6 +201,7 @@ export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSes
 
         {doctor?.accounts.map(renderAccount)}
       </div>
+      {instructionsFor && <StartInstructionsDrawer kind="account" name={instructionsFor} onClose={() => setInstructionsFor(null)} />}
     </>
   )
 }

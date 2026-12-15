@@ -36,6 +36,8 @@ import { moduleRoutes } from './module-routes.js'
 import { ModuleInstaller } from './module-install.js'
 import { createCwDeps } from './module-cw.js'
 import { runAgent } from './agent-runner.js'
+import { StartInstructions } from './start-instructions.js'
+import { startInstructionsRoutes } from './start-instructions-routes.js'
 import { createRunner } from './task-review.js'
 import { JobScheduler } from './module-jobs.js'
 import { ModuleEvents } from './module-events.js'
@@ -185,6 +187,16 @@ export function createForgeServer(options: ServerOptions) {
     setInterval(refresh, 3_600_000).unref?.()
   }
 
+  // writes into ~/.cw, so only a Forge on this machine edits it
+  if (localOnly) {
+    const startInstructions = new StartInstructions({
+      file: join(dataDir, 'start-instructions.json'),
+      cwHome: cwReader.cwHome,
+      projectAccount: (project) => cwReader.getProjects()[project]?.account || null,
+      run: (i) => runAgent(i, { cwHome: cwReader.cwHome }),
+    })
+    app.route('/api/cw/start-instructions', startInstructionsRoutes(startInstructions))
+  }
   app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
