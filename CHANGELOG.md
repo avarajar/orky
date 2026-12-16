@@ -5,6 +5,7 @@
 ### Added
 
 - Base branch: each project can set the branch its tasks start from (Base branch on the project banner), and New task can pick another for one task, typed with suggestions from the repo's `origin` branches (↻ fetches them). Orky passes it to `cw work --base` and refuses a branch `origin` does not have; empty keeps CW's default, the repo's `origin/HEAD`.
+
 ### Fixed
 
 - Start instructions paste Notion pages without the markup that only weighs on a session (comment threads, mentions, callouts, the table of contents); an RFC went from about 22k to 14k tokens. Code blocks are left as they are.
