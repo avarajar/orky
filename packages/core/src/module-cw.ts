@@ -5,7 +5,7 @@ import { oneLine, type PTYManager } from './pty-manager.js'
 import type { StateTracker } from './session-state.js'
 import type { GeneralSessions } from './general-sessions.js'
 import type { ContextDeps } from './module-context.js'
-import { launchHeadless, prepareStart } from './cw-start.js'
+import { launchHeadless, prepareStart, type StartDeps } from './cw-start.js'
 
 const POLL_MS = 500
 const DEFAULT_WAIT_MS = 90_000
@@ -18,6 +18,8 @@ export function createCwDeps(o: {
   states: StateTracker | null
   general: GeneralSessions
   waitMs?: number
+  // a project's saved base branch, as /api/cw/start applies it
+  startBase?: StartDeps['startBase']
 }): NonNullable<ContextDeps['cw']> {
   const { reader, manager, states, general } = o
   const waitMs = o.waitMs ?? DEFAULT_WAIT_MS
@@ -43,7 +45,7 @@ export function createCwDeps(o: {
       directory: input.directory,
       account,
       harness: input.harness,
-    }, { reader })
+    }, { reader, startBase: o.startBase })
     if (!prepared.ok) throw new ModuleError('bad_request', prepared.error)
     const { project, sessionDir } = prepared.session
     if (!sessionDir) throw new ModuleError('upstream', 'the session has no folder name')

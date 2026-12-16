@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Base branch: each project can set the branch its tasks start from (Base branch on the project banner), and New task can pick another for one task, typed with suggestions from the repo's `origin` branches (↻ fetches them). Orky passes it to `cw work --base` and refuses a branch `origin` does not have; empty keeps CW's default, the repo's `origin/HEAD`.
+
 ## 0.1.77 (2026-12-16)
 
 ### Fixed

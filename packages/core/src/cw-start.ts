@@ -28,6 +28,8 @@ export interface StartInput {
   loopInterval?: string
   name?: string
   harness?: string
+  // the branch a task starts from; empty takes the project's setting, then CW's default
+  base?: string
   disabledMcps?: string[]
 }
 
@@ -55,7 +57,13 @@ export type StartResult =
   | { ok: true; session: CWSession; command?: string }
   | { ok: false; status: 400 | 409; error: string }
 
-export async function prepareStart(input: StartInput, deps: { reader: CWReader }): Promise<StartResult> {
+export interface StartDeps {
+  reader: CWReader
+  // resolves and checks a task's base branch (cw-routes: the pick, else the project's setting, against origin's refs)
+  startBase?: (project: string, requested?: string) => Promise<{ base: string | null } | { error: string }>
+}
+
+export async function prepareStart(input: StartInput, deps: StartDeps): Promise<StartResult> {
   const { reader } = deps
   const { type, project, task, description, workflow, account, directory, skipPermissions, model, loopPrompt, loopInterval, name, harness } = input
 
@@ -252,6 +260,13 @@ export async function prepareStart(input: StartInput, deps: { reader: CWReader }
     } catch {}
   }
 
+  let startBase: string | undefined
+  if (type !== 'review' && deps.startBase) {
+    const resolved = await deps.startBase(project, input.base)
+    if ('error' in resolved) return { ok: false, status: 400, error: resolved.error }
+    startBase = resolved.base ?? undefined
+  }
+
   const args: string[] = []
   if (skipPermissions) args.push('--skip-permissions')
   if (type === 'review') {
@@ -263,6 +278,7 @@ export async function prepareStart(input: StartInput, deps: { reader: CWReader }
     if (account) args.push('--account', account)
     if (workflow) args.push('--workflow', workflow)
     if (model) args.push('--model', model)
+    if (startBase) args.push('--base', startBase)
   }
   if (harness) args.push('--harness', harness)
 
@@ -323,6 +339,7 @@ export async function prepareStart(input: StartInput, deps: { reader: CWReader }
     sessionDir: sessionDirName,
     skipPermissions: skipPermissions ?? false,
     disabledMcps,
+    ...(startBase ? { startBase } : {}),
   }
   saveSessionMcps(sessionDir, disabledMcps ?? [])
 

@@ -140,6 +140,15 @@ describe('PTYManager', () => {
     expect(Array.isArray(ptySession.scrollback)).toBe(true)
   })
 
+  it('starts a new task from the base branch Orky picked', () => {
+    const session = makeSession({ project: 'myapp', task: 'fix-login', startBase: 'origin/feature/sourcing-plus' })
+    const ptySession = manager.getOrCreate('myapp', 'task-fix-login', session)
+    expect(ptySession.command).toContain("--base 'origin/feature/sourcing-plus'")
+    // CW's own base_branch, on a session it already wrote, is not passed again
+    const resumed = manager.getOrCreate('myapp', 'task-other', makeSession({ project: 'myapp', task: 'other', base_branch: 'origin/main' }))
+    expect(resumed.command).not.toContain('--base')
+  })
+
   it('builds correct command for task sessions', () => {
     const session = makeSession({ project: 'myapp', task: 'fix-login', account: 'work', workflow: 'bugfix' })
     const ptySession = manager.getOrCreate('myapp', 'task-fix-login', session)

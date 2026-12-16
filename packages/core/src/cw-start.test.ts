@@ -33,6 +33,21 @@ describe('prepareStart', () => {
     expect(pendingSessions.has('proj::task-ABC-123')).toBe(true)
   })
 
+  it("starts a task from the base Orky resolves (the task's pick, else the project's), never a review", async () => {
+    const startBase = vi.fn(async (_project: string, requested?: string) => requested === 'nope' ? { error: 'origin/nope does not exist. Fetch the branches or check the name.' } : { base: `origin/${requested || 'develop'}` })
+    const own = await prepareStart({ type: 'work', project: 'proj', task: 'base-own', base: 'feature/sourcing-plus' }, { reader, startBase })
+    expect(own.ok && own.session.startBase).toBe('origin/feature/sourcing-plus')
+    expect(own.ok && own.command).toContain('--base origin/feature/sourcing-plus')
+    const saved = await prepareStart({ type: 'work', project: 'proj', task: 'base-saved' }, { reader, startBase })
+    expect(saved.ok && saved.session.startBase).toBe('origin/develop')
+    expect(await prepareStart({ type: 'work', project: 'proj', task: 'base-bad', base: 'nope' }, { reader, startBase }))
+      .toEqual({ ok: false, status: 400, error: 'origin/nope does not exist. Fetch the branches or check the name.' })
+    startBase.mockClear()
+    const review = await prepareStart({ type: 'review', project: 'proj', task: '42', base: 'develop' }, { reader, startBase })
+    expect(review.ok && review.session.startBase).toBeUndefined()
+    expect(startBase).not.toHaveBeenCalled()
+  })
+
   it('keeps the disabled MCPs on the session and in forge.json, which a resume reads back', async () => {
     const r = await prepareStart({ type: 'work', project: 'proj', task: 'mcp-off', disabledMcps: ['mcp__linear', 'mcp__linear', 'mcp__bitwarden'] }, { reader })
     expect(r.ok).toBe(true)

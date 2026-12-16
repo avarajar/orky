@@ -4,7 +4,7 @@ import { cwRoutes, cwDoneTimeoutMessage } from './cw-routes.js'
 import { tailOutput } from './output.js'
 import { CWReader } from './cw-reader.js'
 import { LoginManager } from './login-manager.js'
-import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, chmodSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Runner } from './task-review.js'
@@ -1346,5 +1346,52 @@ describe('agent profile routes', () => {
   it('drops a default it cannot keep and refuses a broken profile', async () => {
     expect(await (await put({ profiles: [reviewer], defaults: { loop: 'codex-reviewer', task: 'ghost' } })).json()).toEqual({ profiles: [reviewer], defaults: {} })
     expect((await put({ profiles: [{ ...reviewer, id: 'Bad Id' }] })).status).toBe(400)
+  })
+})
+
+describe('base branch routes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orky-base-branch-'))
+  const refs = `origin/HEAD\t300\norigin/develop\t200\norigin/feature/sourcing-plus\t250\norigin/story/x-be-1\t100\n`
+  const calls: string[][] = []
+  const runner: Runner = async (_bin, args) => {
+    calls.push(args)
+    if (args[0] === 'for-each-ref') return { code: 0, stdout: refs, stderr: '' }
+    if (args[0] === 'symbolic-ref') return { code: 0, stdout: 'origin/main\n', stderr: '' }
+    if (args[0] === 'rev-parse') return { code: refs.includes(`${args[3].replace('refs/remotes/', '')}\t`) ? 0 : 1, stdout: '', stderr: '' }
+    if (args[0] === 'fetch') return { code: 0, stdout: '', stderr: '' }
+    return { code: 1, stdout: '', stderr: '' }
+  }
+  // a CW home of its own: the suite above removes TEST_CW when it ends
+  const cwHome = join(dir, 'cw')
+  mkdirSync(join(cwHome, 'sessions'), { recursive: true })
+  writeFileSync(join(cwHome, 'projects.json'), JSON.stringify({ testproj: { path: dir, account: 'default', type: 'fullstack', registered: '2026-01-01T00:00:00Z' } }))
+  const reader = new CWReader(cwHome)
+  const app = new Hono()
+  app.route('/api/cw', cwRoutes(reader, { runner, projectSettingsFile: join(dir, 'project-settings.json') }))
+  const json = (method: string, path: string, body?: unknown) => app.request(path, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+
+  it('suggests the branches that match what is typed, and the repo default', async () => {
+    const res = await json('GET', '/api/cw/branches/testproj?q=sourcing')
+    expect(await res.json()).toEqual({ repoDefault: 'main', branches: [{ name: 'feature/sourcing-plus', at: 250_000 }] })
+    expect(((await (await json('GET', '/api/cw/branches/testproj')).json()) as { branches: unknown[] }).branches).toEqual([])
+    await json('GET', '/api/cw/branches/testproj?q=dev&fetch=1')
+    expect(calls.some(c => c[0] === 'fetch')).toBe(true)
+    expect((await json('GET', '/api/cw/branches/nope?q=x')).status).toBe(404)
+  })
+
+  it("saves a project's base branch only when origin has it", async () => {
+    expect(await (await json('GET', '/api/cw/project-settings/testproj')).json()).toEqual({ baseBranch: null, repoDefault: 'main' })
+    expect((await json('PUT', '/api/cw/project-settings/testproj', { baseBranch: 'devlop' })).status).toBe(400)
+    expect(await (await json('PUT', '/api/cw/project-settings/testproj', { baseBranch: 'origin/develop' })).json()).toEqual({ baseBranch: 'develop', repoDefault: 'main' })
+    expect(await (await json('PUT', '/api/cw/project-settings/testproj', { baseBranch: null })).json()).toEqual({ baseBranch: null, repoDefault: 'main' })
+  })
+
+  it('starts a task from the saved base, or from the one the start asks for', async () => {
+    await json('PUT', '/api/cw/project-settings/testproj', { baseBranch: 'develop' })
+    const saved = await (await json('POST', '/api/cw/start', { type: 'work', project: 'testproj', task: 'base-a' })).json() as { session: { startBase?: string } }
+    expect(saved.session.startBase).toBe('origin/develop')
+    const own = await (await json('POST', '/api/cw/start', { type: 'work', project: 'testproj', task: 'base-b', base: 'feature/sourcing-plus' })).json() as { session: { startBase?: string } }
+    expect(own.session.startBase).toBe('origin/feature/sourcing-plus')
+    expect((await json('POST', '/api/cw/start', { type: 'work', project: 'testproj', task: 'base-c', base: 'gone' })).status).toBe(400)
   })
 })
