@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
-import { checkConfig, compose, isNotionUrl, NOTION_FETCH, pageFromFetch, StartInstructions } from './start-instructions.js'
+import { checkConfig, cleanNotionMarkup, compose, isNotionUrl, NOTION_FETCH, pageFromFetch, StartInstructions } from './start-instructions.js'
 import { startInstructionsRoutes } from './start-instructions-routes.js'
 
 const PAGE = 'https://www.notion.so/acme/Workflow-0123456789abcdef0123456789abcdef'
@@ -45,6 +45,44 @@ describe('checkConfig', () => {
     expect(isNotionUrl('https://app.notion.com/p/35986bec470381de94fcf53d7aa4b0a1')).toBe(true)
     expect(isNotionUrl('http://www.notion.so/x')).toBe(false)
     expect(isNotionUrl('https://notion.so.evil.com/x')).toBe(false)
+  })
+})
+
+describe('cleanNotionMarkup', () => {
+  // the shapes notion-fetch gives, with made-up ids and names
+  const PAGE = [
+    '<callout icon="🌳" color="green_bg">',
+    'Revision 2, with comments from <mention url="user://0000/someone@example.com">Some One</mention>. Needed by <date start="2026-11-06" />.',
+    '</callout>',
+    '',
+    '<table-of-contents />',
+    '',
+    '1. <span discussion-urls="discussion://a/b/c,discussion://a/b/d">A ticket merges to </span><span discussion-urls="discussion://a/b/c"><code>develop</code></span> once.',
+    '<p>',
+    'Seven rules hold. ',
+    '</p>',
+    '```mermaid',
+    'flowchart TB',
+    '  s1["<span>kept as is</span>"]',
+    '```',
+  ].join('\n')
+
+  it('drops comment threads, mentions, callouts and layout tags, keeping their words', () => {
+    const clean = cleanNotionMarkup(PAGE)
+    expect(clean).toContain('Revision 2, with comments from Some One. Needed by 2026-11-06.')
+    expect(clean).toContain('1. A ticket merges to <code>develop</code> once.')
+    expect(clean).toContain('Seven rules hold.')
+    expect(clean).not.toMatch(/discussion-urls|<mention|<callout|<\/callout>|table-of-contents|<p>|<\/p>|<date/)
+  })
+
+  it('leaves code blocks alone', () => {
+    expect(cleanNotionMarkup(PAGE)).toContain('```mermaid\nflowchart TB\n  s1["<span>kept as is</span>"]\n```')
+  })
+
+  it('cleans what compose pastes, so a snapshot read before this still reaches sessions clean', () => {
+    const out = compose({ text: '', links: [{ url: 'https://www.notion.so/x', title: 'RFC', snapshot: PAGE, readAt: '2026-12-16T00:15:00Z' }] })
+    expect(out).not.toContain('discussion-urls')
+    expect(out).toContain('A ticket merges to <code>develop</code> once.')
   })
 })
 
