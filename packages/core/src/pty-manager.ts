@@ -361,6 +361,18 @@ export class PTYManager {
     return true
   }
 
+  // bracketed paste without Enter, so the person sends it after reading or adding to it
+  paste(project: string, sessionDir: string, text: string): boolean {
+    const session = this.sessions.get(this.makeKey(project, sessionDir))
+    if (!session) return false
+    session.pty.write(`\x1b[200~${text.replace(/\x1b\[20[01]~/g, '')}\x1b[201~`)
+    return true
+  }
+
+  liveKeys(): string[] {
+    return [...this.sessions.keys()]
+  }
+
   // the state tracker reads the screen at the size the user sees it
   resize(sessionId: string, cols: number, rows: number): void {
     const session = this.sessions.get(sessionId)

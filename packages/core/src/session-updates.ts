@@ -1,0 +1,407 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname } from 'node:path'
+import type { CWSession } from './cw-types.js'
+import { createConnectorCaller, type ConnectorCaller } from './mcp-proxy.js'
+import { createLimiter, runCommand, type Runner } from './task-review.js'
+
+export type UpdateSource = 'linear' | 'notion' | 'github'
+
+export interface SessionUpdate {
+  id: string
+  source: UpdateSource
+  /** the issue id, "PR #12" or "Notion page" */
+  where: string
+  author: string
+  body: string
+  at: string
+  url: string | null
+  /** the quoted text or file an inline comment hangs on */
+  context?: string
+  own?: boolean
+}
+
+export interface StoredUpdate extends Omit<SessionUpdate, 'own'> { state: 'history' | 'new' | 'seen' }
+
+export interface WatchedSource { key: string; source: UpdateSource; where: string; url: string; ref: string }
+
+export interface SourceStatus extends WatchedSource {
+  state: 'ok' | 'no_connector' | 'needs_auth' | 'not_connected' | 'expired' | 'error'
+  detail: string | null
+  checkedAt: string | null
+  failures: number
+  baselined: boolean
+}
+
+interface SessionRecord { items: StoredUpdate[]; sources: Record<string, SourceStatus>; touchedAt: string }
+
+type ReadResult = { ok: true; items: SessionUpdate[] } | { ok: false; state: Exclude<SourceStatus['state'], 'ok'>; detail: string }
+
+const MAX_ITEMS = 300
+const MAX_BODY = 4000
+const TICK_MS = 30_000
+const INTERVAL_MS: Record<UpdateSource, number> = { github: 2 * 60_000, linear: 3 * 60_000, notion: 3 * 60_000 }
+const BACKOFF_MS = 15 * 60_000
+const BACKOFF_AFTER = 3
+const IDENTITY_MS = 60 * 60_000
+const FORGET_MS = 30 * 24 * 60 * 60_000
+
+type Json = Record<string, unknown>
+const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+export const linearIssueId = (url: string): string | null =>
+  url.match(/linear\.app\/[^/]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)/)?.[1]?.toUpperCase() ?? null
+
+export function notionPageId(url: string): string | null {
+  let path: string
+  try {
+    const parsed = new URL(url)
+    if (!/(^|\.)notion\.(so|com|site)$/.test(parsed.hostname)) return null
+    path = parsed.pathname
+  } catch {
+    return null
+  }
+  const hex = path.replace(/-/g, '').match(/([0-9a-f]{32})$/i)?.[1]
+  return hex ? hex.toLowerCase() : null
+}
+
+export const githubPullRef = (url: string): { repo: string; number: number } | null => {
+  const m = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/)
+  return m ? { repo: m[1], number: Number(m[2]) } : null
+}
+
+// the linked ticket or page from the session's start, and every pull request of its branch
+export function sourcesFor(session: CWSession, pullRequests: string[]): WatchedSource[] {
+  const sources: WatchedSource[] = []
+  const link = session.source_url ?? ''
+  const issue = session.source === 'linear' ? linearIssueId(link) : null
+  if (issue) sources.push({ key: `linear:${issue}`, source: 'linear', where: issue, url: link, ref: issue })
+  const page = session.source === 'notion' ? notionPageId(link) : null
+  if (page) sources.push({ key: `notion:${page}`, source: 'notion', where: 'Notion page', url: link, ref: page })
+  for (const url of new Set(pullRequests)) {
+    const pr = githubPullRef(url)
+    if (pr) sources.push({ key: `github:${pr.repo}#${pr.number}`, source: 'github', where: `PR #${pr.number}`, url, ref: `${pr.repo}#${pr.number}` })
+  }
+  return sources
+}
+
+const clip = (text: string) => (text.length > MAX_BODY ? `${text.slice(0, MAX_BODY)}…` : text)
+
+export function parseLinearComments(texts: string[], where: string, url: string, me: string | null): SessionUpdate[] {
+  for (const text of texts) {
+    let body: unknown
+    try { body = JSON.parse(text) } catch { continue }
+    if (!isObject(body) || !Array.isArray(body.comments)) continue
+    return body.comments.flatMap((c): SessionUpdate[] => {
+      if (!isObject(c) || typeof c.id !== 'string') return []
+      const author = isObject(c.author) ? c.author : {}
+      return [{
+        id: `linear:${c.id}`, source: 'linear', where, url,
+        author: str(author.name) || 'Someone',
+        body: clip(str(c.body)),
+        at: str(c.createdAt),
+        ...(str(c.quotedText) ? { context: str(c.quotedText) } : {}),
+        ...(me && author.id === me ? { own: true } : {}),
+      }]
+    })
+  }
+  throw new Error('Linear answered an unknown shape')
+}
+
+const decode = (s: string) => s
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, '\'').replace(/&amp;/g, '&')
+
+const attrs = (tag: string): Record<string, string> =>
+  Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], decode(m[2])]))
+
+// notion-get-comments answers discussions as XML, inside a JSON envelope's text or bare
+export function parseNotionComments(texts: string[], url: string): SessionUpdate[] {
+  const xml = texts.map((t) => {
+    try {
+      const body = JSON.parse(t) as unknown
+      return isObject(body) && typeof body.text === 'string' ? body.text : ''
+    } catch {
+      return t
+    }
+  }).find(t => t.includes('<discussions'))
+  if (xml === undefined) throw new Error('Notion answered an unknown shape')
+  const items: SessionUpdate[] = []
+  for (const d of xml.matchAll(/<discussion\b([^>]*)>([\s\S]*?)<\/discussion>/g)) {
+    const discussion = attrs(d[1])
+    for (const c of d[2].matchAll(/<comment\b([^>]*)>([\s\S]*?)<\/comment>/g)) {
+      const a = attrs(c[1])
+      if (!a.id) continue
+      const email = a['user-url']?.split('/').pop() ?? ''
+      items.push({
+        id: `notion:${a.id}`, source: 'notion', where: 'Notion page',
+        url: a.url || url,
+        author: email || 'Someone',
+        body: clip(decode(c[2].replace(/<[^>]+>/g, '')).trim()),
+        at: a.datetime ?? '',
+        ...(discussion['text-context'] ? { context: discussion['text-context'] } : {}),
+        ...(a['by-you'] === 'true' ? { own: true } : {}),
+      })
+    }
+  }
+  return items
+}
+
+const REVIEW_WORDS: Record<string, string> = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Requested changes', DISMISSED: 'Review dismissed' }
+
+// gh api --jq prints one JSON object per line
+export function parseGithubLines(stdout: string, kind: 'issue' | 'review-comment' | 'review', where: string, me: string | null): SessionUpdate[] {
+  return stdout.split('\n').flatMap((line): SessionUpdate[] => {
+    if (!line.trim()) return []
+    let row: unknown
+    try { row = JSON.parse(line) } catch { return [] }
+    if (!isObject(row) || (typeof row.id !== 'number' && typeof row.id !== 'string')) return []
+    let body = str(row.body).trim()
+    if (kind === 'review') {
+      if (!body && !REVIEW_WORDS[str(row.state)]) return []
+      body = body || REVIEW_WORDS[str(row.state)]
+    }
+    const author = str(row.user) || 'Someone'
+    return [{
+      id: `github:${kind}:${row.id}`, source: 'github', where,
+      author, body: clip(body), at: str(row.at), url: str(row.url) || null,
+      ...(str(row.path) ? { context: str(row.path) } : {}),
+      ...(me && author === me ? { own: true } : {}),
+    }]
+  })
+}
+
+// adds what a read found: everything on a source's first read is history, later ones are new unless the person wrote them
+export function mergeRead(record: SessionRecord, sourceKey: string, found: SessionUpdate[]): number {
+  const status = record.sources[sourceKey]
+  const known = new Set(record.items.map(i => i.id))
+  let added = 0
+  for (const { own, ...item } of found) {
+    if (known.has(item.id)) continue
+    known.add(item.id)
+    const state = !status?.baselined ? 'history' : own ? 'seen' : 'new'
+    record.items.push({ ...item, state })
+    if (state === 'new') added++
+  }
+  if (status) status.baselined = true
+  if (record.items.length > MAX_ITEMS) {
+    record.items.sort((a, b) => a.at.localeCompare(b.at))
+    record.items.splice(0, record.items.length - MAX_ITEMS)
+  }
+  return added
+}
+
+// no escape or control characters reach a terminal from someone else's text
+export const terminalSafe = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+
+export function pasteText(u: StoredUpdate): string {
+  const source = u.source === 'linear' ? 'Linear' : u.source === 'notion' ? 'Notion' : 'GitHub'
+  const lines = [`${u.author} commented on ${source} ${u.where}${u.at ? ` (${u.at.slice(0, 16).replace('T', ' ')})` : ''}:`]
+  if (u.context) lines.push(`On: ${u.context}`)
+  lines.push(u.body)
+  if (u.url) lines.push(u.url)
+  return terminalSafe(lines.join('\n'))
+}
+
+export interface SessionUpdatesDeps {
+  file: string
+  liveKeys: () => string[]
+  getSession: (project: string, sessionDir: string) => CWSession | null
+  configDir: (account: string) => string
+  paste: (project: string, sessionDir: string, text: string) => boolean
+  callTool?: ConnectorCaller
+  run?: Runner
+  now?: () => number
+}
+
+export interface UpdatesView { sources: SourceStatus[]; items: StoredUpdate[] }
+
+/** Watches live sessions' tickets, pages and pull requests for comments the person has not seen */
+export class SessionUpdates {
+  private records: Record<string, SessionRecord> = {}
+  private nextAt = new Map<string, number>()
+  private running = new Map<string, Promise<void>>()
+  private identities = new Map<string, { at: number; value: string | null }>()
+  private timer: ReturnType<typeof setInterval> | null = null
+  private limit = createLimiter(4)
+  private callTool: ConnectorCaller
+  private run: Runner
+  private now: () => number
+  pullRequests: (project: string, sessionDir: string) => Promise<string[]> = async () => []
+
+  constructor(private deps: SessionUpdatesDeps) {
+    this.callTool = deps.callTool ?? createConnectorCaller()
+    this.run = deps.run ?? runCommand
+    this.now = deps.now ?? Date.now
+    this.load()
+  }
+
+  start(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => { void this.tick() }, TICK_MS)
+    this.timer.unref?.()
+    void this.tick()
+  }
+
+  dispose(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
+
+  counts(): Record<string, number> {
+    return Object.fromEntries(Object.entries(this.records)
+      .map(([key, r]) => [key, r.items.filter(i => i.state === 'new').length] as const)
+      .filter(([, n]) => n > 0))
+  }
+
+  view(project: string, sessionDir: string): UpdatesView {
+    const record = this.records[`${project}::${sessionDir}`]
+    if (!record) return { sources: [], items: [] }
+    return { sources: Object.values(record.sources), items: [...record.items].sort((a, b) => b.at.localeCompare(a.at)) }
+  }
+
+  markSeen(project: string, sessionDir: string, ids: string[] | 'all'): number {
+    const record = this.records[`${project}::${sessionDir}`]
+    if (!record) return 0
+    let changed = 0
+    for (const item of record.items) {
+      if (item.state === 'new' && (ids === 'all' || ids.includes(item.id))) { item.state = 'seen'; changed++ }
+    }
+    if (changed) this.save()
+    return changed
+  }
+
+  send(project: string, sessionDir: string, id: string): 'sent' | 'unknown' | 'no_terminal' {
+    const item = this.records[`${project}::${sessionDir}`]?.items.find(i => i.id === id)
+    if (!item) return 'unknown'
+    if (!this.deps.paste(project, sessionDir, pasteText(item))) return 'no_terminal'
+    this.markSeen(project, sessionDir, [id])
+    return 'sent'
+  }
+
+  /** Reads every source of one session now, whatever its clock says */
+  check(project: string, sessionDir: string): Promise<void> {
+    const key = `${project}::${sessionDir}`
+    const running = this.running.get(key)
+    if (running) return running
+    const next = this.checkSession(project, sessionDir, true).finally(() => this.running.delete(key))
+    this.running.set(key, next)
+    return next
+  }
+
+  async tick(): Promise<void> {
+    await Promise.all(this.deps.liveKeys().map((key) => {
+      if (this.running.has(key)) return undefined
+      const at = key.indexOf('::')
+      if (at < 0) return undefined
+      const next = this.checkSession(key.slice(0, at), key.slice(at + 2), false).finally(() => this.running.delete(key))
+      this.running.set(key, next)
+      return next
+    }))
+  }
+
+  private async checkSession(project: string, sessionDir: string, force: boolean): Promise<void> {
+    const session = this.deps.getSession(project, sessionDir)
+    if (!session) return
+    const key = `${project}::${sessionDir}`
+    const prs = await this.pullRequests(project, sessionDir).catch(() => [])
+    const sources = sourcesFor(session, prs)
+    if (!sources.length) return
+    const record = this.records[key] ??= { items: [], sources: {}, touchedAt: new Date(this.now()).toISOString() }
+    const due = sources.filter(s => force || (this.nextAt.get(`${key}|${s.key}`) ?? 0) <= this.now())
+    if (!due.length) return
+    await Promise.all(due.map(source => this.limit(async () => {
+      const status = record.sources[source.key] ??= { ...source, state: 'ok', detail: null, checkedAt: null, failures: 0, baselined: false }
+      const result = await this.read(session, source).catch((err: unknown): ReadResult => ({ ok: false, state: 'error', detail: err instanceof Error ? err.message : String(err) }))
+      status.checkedAt = new Date(this.now()).toISOString()
+      if (result.ok) {
+        Object.assign(status, { state: 'ok', detail: null, failures: 0 })
+        mergeRead(record, source.key, result.items)
+      } else {
+        Object.assign(status, { state: result.state, detail: result.detail, failures: status.failures + 1 })
+      }
+      const wait = status.failures >= BACKOFF_AFTER ? BACKOFF_MS : INTERVAL_MS[source.source]
+      this.nextAt.set(`${key}|${source.key}`, this.now() + wait)
+    })))
+    record.touchedAt = new Date(this.now()).toISOString()
+    this.save()
+  }
+
+  private async read(session: CWSession, source: WatchedSource): Promise<ReadResult> {
+    if (source.source === 'github') return this.readGithub(source)
+    if (!session.account) return { ok: false, state: 'not_connected', detail: 'This session has no account' }
+    const configDir = this.deps.configDir(session.account)
+    if (source.source === 'linear') {
+      const answer = await this.callTool(configDir, 'Linear', 'list_comments', { issueId: source.ref, limit: 100, orderBy: 'createdAt' })
+      if (!answer.ok) return answer
+      const me = await this.identity(`linear:${configDir}`, async () => {
+        const who = await this.callTool(configDir, 'Linear', 'whoami', {})
+        if (!who.ok) return null
+        const body = JSON.parse(who.texts[0] ?? '{}') as { user?: { id?: unknown } }
+        return typeof body.user?.id === 'string' ? body.user.id : null
+      })
+      return { ok: true, items: parseLinearComments(answer.texts, source.where, source.url, me) }
+    }
+    const answer = await this.callTool(configDir, 'Notion', 'notion-get-comments', { page_id: source.ref })
+    if (!answer.ok) return answer
+    return { ok: true, items: parseNotionComments(answer.texts, source.url) }
+  }
+
+  private async readGithub(source: WatchedSource): Promise<ReadResult> {
+    const pr = githubPullRef(source.url)
+    if (!pr) return { ok: false, state: 'error', detail: 'Not a pull request link' }
+    const me = await this.identity('github', async () => {
+      const r = await this.run('gh', ['api', 'user', '--jq', '.login'], homedir())
+      return r.code === 0 ? r.stdout.trim() || null : null
+    })
+    const base = `repos/${pr.repo}`
+    const reads: Array<[kind: 'issue' | 'review-comment' | 'review', path: string, jq: string]> = [
+      ['issue', `${base}/issues/${pr.number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url}'],
+      ['review-comment', `${base}/pulls/${pr.number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path}'],
+      ['review', `${base}/pulls/${pr.number}/reviews`, '.[] | {id, user: .user.login, body, state, at: .submitted_at, url: .html_url}'],
+    ]
+    const items: SessionUpdate[] = []
+    for (const [kind, path, jq] of reads) {
+      const r = await this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir())
+      if (r.code !== 0) {
+        const detail = r.code === 127 && r.stderr === 'ENOENT' ? 'gh is not installed' : r.stderr.split('\n').find(l => l.trim()) ?? 'gh failed'
+        return { ok: false, state: 'error', detail }
+      }
+      items.push(...parseGithubLines(r.stdout, kind, source.where, me))
+    }
+    return { ok: true, items }
+  }
+
+  private async identity(key: string, read: () => Promise<string | null>): Promise<string | null> {
+    const hit = this.identities.get(key)
+    if (hit && this.now() - hit.at < IDENTITY_MS) return hit.value
+    const value = await read().catch(() => null)
+    // an unknown identity is asked again on the next read rather than kept for an hour
+    if (value) this.identities.set(key, { at: this.now(), value })
+    return value
+  }
+
+  private load(): void {
+    if (!existsSync(this.deps.file)) return
+    try {
+      const raw = JSON.parse(readFileSync(this.deps.file, 'utf-8')) as unknown
+      if (!isObject(raw)) return
+      const cutoff = this.now() - FORGET_MS
+      for (const [key, value] of Object.entries(raw)) {
+        if (!isObject(value) || !Array.isArray(value.items) || !isObject(value.sources)) continue
+        const touched = Date.parse(str(value.touchedAt))
+        if (Number.isFinite(touched) && touched < cutoff) continue
+        this.records[key] = value as unknown as SessionRecord
+      }
+    } catch {
+      // a broken file starts over; every source takes a new baseline
+    }
+  }
+
+  private save(): void {
+    mkdirSync(dirname(this.deps.file), { recursive: true })
+    const tmp = `${this.deps.file}.tmp`
+    writeFileSync(tmp, JSON.stringify(this.records), { mode: 0o600 })
+    renameSync(tmp, this.deps.file)
+  }
+}

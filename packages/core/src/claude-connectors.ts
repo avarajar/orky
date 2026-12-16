@@ -15,6 +15,8 @@ export interface ClaudeConnector {
   /** connected: Claude Code loads its tools; needs_auth: it loads, but asks to sign in again before it has tools */
   status: 'connected' | 'needs_auth'
   tools: number
+  /** the connector's server id, which addresses it on the MCP proxy */
+  id?: string
 }
 
 export interface ClaudeConnectors {
@@ -38,6 +40,7 @@ export function mapConnectors(rows: unknown[]): ClaudeConnector[] {
       name,
       status: row.eligibility_reason === 'connected_with_error' ? 'needs_auth' : 'connected',
       tools: Array.isArray(row.tools) ? row.tools.length : 0,
+      ...(typeof row.id === 'string' ? { id: row.id } : {}),
     }]
   })
 }
