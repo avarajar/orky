@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.76 (2026-12-16)
+
 ### Added
 
 - Start instructions: each account (Accounts page) and each project (its banner) has a Start instructions drawer with text and Notion pages that every new `cw work` session starts with, after CW's own steps. A project's replace its account's. Each Notion page is read once under the account, through its Notion connector, and that copy is pasted into every session; Refresh reads it again and shows what changed before you keep it. The first time an account's drawer opens, its old `work_init.md` and `work_resume.md` are brought in to edit, and moved to `templates/backup/` on save. Needs a CW with start instructions.
