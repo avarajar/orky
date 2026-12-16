@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Updates: while a session's terminal is open, Orky reads new comments on its Linear issue and Notion page (through the account's claude.ai connectors, without a model) and on its pull requests (with `gh`), every 2–3 minutes. The session page lists them under Updates with Send to agent (pastes it into the terminal without Enter) and Seen; rows, lane cards and tabs show how many are unread. What was there when Orky first looked, and your own comments, never count as new.
+
 ## 0.1.78 (2026-12-16)
 
 ### Added

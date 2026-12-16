@@ -25,6 +25,8 @@ import { SubagentDrawer } from '../components/SubagentDrawer.js'
 import { useSubagents } from '../hooks/useSubagents.js'
 import { SecondOpinion } from '../components/SecondOpinion.js'
 import { PullRequests } from '../components/PullRequests.js'
+import { Side } from '../components/Side.js'
+import { SessionUpdatesPanel } from '../components/SessionUpdates.js'
 
 
 interface TaskDetailProps {
@@ -96,15 +98,6 @@ const StateLine: FunctionComponent<{ entry: SessionStateEntry }> = ({ entry }) =
 )
 
 // one titled block of the side panel
-const Side: FunctionComponent<{ title: string; aside?: ComponentChildren; children: ComponentChildren }> = ({ title, aside, children }) => (
-  <section>
-    <h2 class="flex items-center" style={{ font: '600 14px/1 var(--serif)', letterSpacing: '-0.01em', marginBottom: '10px', gap: '8px' }}>
-      {title}<span class="flex-1" /><span style={{ font: '400 12px/1 var(--font)', letterSpacing: 0 }}>{aside}</span>
-    </h2>
-    {children}
-  </section>
-)
-
 const Fact: FunctionComponent<{ label: string; children: ComponentChildren }> = ({ label, children }) => (
   <div class="flex items-baseline" style={{ gap: '12px', fontSize: '12.5px', padding: '3px 0' }}>
     <span style={{ color: 'var(--ink-3)', width: '64px', flexShrink: 0 }}>{label}</span>
@@ -393,6 +386,8 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
               <EditorButton session={session} entry={review} />
             </div>
           </Side>
+
+          <SessionUpdatesPanel project={session.project} sessionDir={sessionDir} active={active} />
 
           {state && state.prs.length > 0 && (
             <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'}>

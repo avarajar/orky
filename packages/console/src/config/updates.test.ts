@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import type { SourceStatus, StoredUpdate } from '@forge-dev/core'
+import { groupUpdates, lastChecked, sourceProblem } from './updates.js'
+
+const item = (id: string, at: string, state: StoredUpdate['state']): StoredUpdate => ({ id, source: 'linear', where: 'ABC-1', author: 'Ana', body: 'b', at, url: null, state })
+const status = (over: Partial<SourceStatus>): SourceStatus => ({
+  key: 'linear:ABC-1', source: 'linear', where: 'ABC-1', url: 'u', ref: 'ABC-1', state: 'ok', detail: null, checkedAt: null, failures: 0, baselined: true, ...over,
+})
+
+describe('groupUpdates', () => {
+  it('puts new ones first in reading order and the rest newest first', () => {
+    const groups = groupUpdates({ sources: [], items: [item('a', '2026-12-16T03:00:00Z', 'new'), item('b', '2026-12-16T01:00:00Z', 'new'), item('c', '2026-12-16T02:00:00Z', 'seen'), item('d', '2026-12-16T04:00:00Z', 'history')] })
+    expect(groups.fresh.map(i => i.id)).toEqual(['b', 'a'])
+    expect(groups.earlier.map(i => i.id)).toEqual(['d', 'c'])
+    expect(groupUpdates(null)).toEqual({ fresh: [], earlier: [] })
+  })
+})
+
+describe('sourceProblem', () => {
+  it('says how to fix a source that cannot be read', () => {
+    expect(sourceProblem(status({}))).toBeNull()
+    expect(sourceProblem(status({ state: 'no_connector' }))).toBe('Linear ABC-1: connect Linear on claude.ai to watch it')
+    expect(sourceProblem(status({ source: 'github', where: 'PR #7', state: 'error', detail: 'gh is not installed' }))).toBe('GitHub PR #7: gh is not installed')
+  })
+})
+
+describe('lastChecked', () => {
+  it('takes the latest read of any source', () => {
+    expect(lastChecked({ sources: [status({ checkedAt: '2026-12-16T01:00:00Z' }), status({ checkedAt: '2026-12-16T02:00:00Z' }), status({})], items: [] })).toBe('2026-12-16T02:00:00Z')
+    expect(lastChecked(null)).toBeNull()
+  })
+})

@@ -9,6 +9,7 @@ import { modalOpen, useShortcut } from '../hooks/useShortcut.js'
 import { StateAge } from './StateAge.js'
 import { Key } from './Key.js'
 import { StateSticker } from './StateSticker.js'
+import { UpdatesPill } from './SessionUpdates.js'
 
 /* ── Cards ── */
 
@@ -67,6 +68,7 @@ const AskCard: FunctionComponent<{ session: CWSession; entry: SessionStateEntry;
       <div class="flex flex-col min-w-0" style={{ gap: '9px' }}>
         <div class="flex items-center" style={{ gap: '8px', paddingTop: '2px' }}>
           <StateSticker entry={entry} />
+          <UpdatesPill sessionKey={sessionKey(session)} />
           <span class="mono" style={{ marginLeft: 'auto', fontSize: '11.5px', color: 'var(--ink-3)' }}><StateAge entry={entry} /></span>
         </div>
         <h3 style={{ font: '600 17.5px/1.25 var(--serif)', letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{sessionLabel(session)}</h3>
