@@ -65,7 +65,6 @@ describe('CW Routes', () => {
   it('serves a session\'s updates: list, counts, seen and send', async () => {
     const calls: string[] = []
     const fake = {
-      pullRequests: async () => [] as string[],
       counts: () => ({ 'testproj::task-mytask': 1 }),
       view: () => ({ sources: [], items: [{ id: 'linear:a', state: 'new' }] }),
       check: async () => { calls.push('check') },

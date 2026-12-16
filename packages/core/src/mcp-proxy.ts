@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createClaudeConnectorsClient, type ClaudeConnectors } from './claude-connectors.js'
+import { createClaudeConnectorsClient, isObject, type ClaudeConnectors } from './claude-connectors.js'
 import { readCredentials, type ClaudeUsageDeps } from './usage-claude.js'
 
 // The claude.ai connectors answer over MCP on this proxy, the one Claude Code itself uses; undocumented.
@@ -7,16 +7,14 @@ const PROXY_URL = 'https://mcp-proxy.anthropic.com/v1/mcp/'
 const PROTOCOL = '2025-06-18'
 const TIMEOUT_MS = 15_000
 
-export type ToolCallResult =
-  | { ok: true; texts: string[] }
-  | { ok: false; state: 'no_connector' | 'needs_auth' | 'not_connected' | 'expired' | 'error'; detail: string }
+export type ToolCallFailure = { ok: false; state: 'no_connector' | 'needs_auth' | 'not_connected' | 'expired' | 'error'; detail: string }
+export type ToolCallResult = { ok: true; texts: string[] } | ToolCallFailure
 
 export interface ConnectorCallerDeps extends ClaudeUsageDeps {
   connectors?: { get(configDir: string): Promise<ClaudeConnectors> }
 }
 
 type Json = Record<string, unknown>
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 // a streamable HTTP answer is either plain JSON or SSE whose data lines carry the JSON-RPC messages
 export function parseRpcAnswer(body: string, id: number): Json | null {

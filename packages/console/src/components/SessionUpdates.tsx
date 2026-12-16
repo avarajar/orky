@@ -1,16 +1,15 @@
 import { type FunctionComponent } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { showToast } from '@forge-dev/ui'
 import type { StoredUpdate } from '@forge-dev/core'
 import { errorText } from '../config/api.js'
 import { shortAgo, soft } from '../config/types.js'
 import { SOURCE_ICONS, SOURCE_NAMES, groupUpdates, lastChecked, sourceProblem } from '../config/updates.js'
 import { Side } from './Side.js'
-import { updateCounts, useSessionUpdates, watchUpdateCounts } from '../hooks/useSessionUpdates.js'
+import { updateCounts, useSessionUpdates } from '../hooks/useSessionUpdates.js'
 
 // the unread count of one session, for rows, lane cards and tabs
 export const UpdatesPill: FunctionComponent<{ sessionKey: string }> = ({ sessionKey }) => {
-  useEffect(() => watchUpdateCounts(), [])
   const n = updateCounts.value[sessionKey] ?? 0
   if (n === 0) return null
   return (
@@ -24,6 +23,8 @@ export const UpdatesPill: FunctionComponent<{ sessionKey: string }> = ({ session
     </span>
   )
 }
+
+const textButton = { border: 0, background: 'none', color: 'inherit', cursor: 'pointer', padding: 0, fontSize: '12px' }
 
 const smallButton = { padding: '4px 10px', borderRadius: 'var(--r-sm)', border: 0, fontSize: '12px', fontWeight: 500, cursor: 'pointer' }
 
@@ -78,8 +79,8 @@ export const SessionUpdatesPanel: FunctionComponent<{ project: string; sessionDi
 
   const aside = (
     <span class="flex items-center" style={{ gap: '8px', color: 'var(--ink-3)' }}>
-      {fresh.length > 1 && <button type="button" class="hover:text-ink" style={{ border: 0, background: 'none', color: 'inherit', cursor: 'pointer', fontSize: '12px', padding: 0 }} onClick={() => act('all', () => markSeen('all'))}>All seen</button>}
-      <button type="button" class="hover:text-ink" style={{ border: 0, background: 'none', color: 'inherit', cursor: 'pointer', padding: 0 }} disabled={checking} onClick={() => { void checkNow().catch(err => showToast(errorText(err), 'error')) }} title={checked ? `Checked ${shortAgo(checked)} ago; check now` : 'Check now'}>
+      {fresh.length > 1 && <button type="button" class="hover:text-ink" style={textButton} onClick={() => act('all', () => markSeen('all'))}>All seen</button>}
+      <button type="button" class="hover:text-ink" style={textButton} disabled={checking} onClick={() => { void checkNow().catch(err => showToast(errorText(err), 'error')) }} title={checked ? `Checked ${shortAgo(checked)} ago; check now` : 'Check now'}>
         <span class={checking ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-refresh-cw'} style={{ width: '13px', height: '13px' }} />
       </button>
     </span>
@@ -100,7 +101,7 @@ export const SessionUpdatesPanel: FunctionComponent<{ project: string; sessionDi
       ))}
       {problems.map(p => <div key={p} style={{ fontSize: '11.5px', color: 'var(--state-err)' }}>{p}</div>)}
       {earlier.length > 0 && (
-        <button type="button" class="text-left hover:text-ink" style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px', color: 'var(--ink-3)' }} onClick={() => setShowEarlier(!showEarlier)}>
+        <button type="button" class="text-left hover:text-ink" style={{ ...textButton, color: 'var(--ink-3)' }} onClick={() => setShowEarlier(!showEarlier)}>
           {showEarlier ? 'Hide earlier' : `Earlier · ${earlier.length}`}
         </button>
       )}

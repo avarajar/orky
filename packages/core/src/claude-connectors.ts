@@ -26,7 +26,7 @@ export interface ClaudeConnectors {
 }
 
 type Json = Record<string, unknown>
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 // only the rows Claude Code will load: eligible ones; the rest were never connected or the org turned them off
 export function mapConnectors(rows: unknown[]): ClaudeConnector[] {

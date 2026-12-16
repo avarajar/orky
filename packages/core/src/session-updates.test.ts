@@ -80,7 +80,7 @@ describe('paste text', () => {
   })
 })
 
-function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession } = {}) {
+function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: string[] } = {}) {
   let clock = Date.parse('2026-12-16T12:00:00Z')
   const pasted: string[] = []
   const file = over.file ?? join(mkdtempSync(join(tmpdir(), 'updates-')), 'session-updates.json')
@@ -92,6 +92,7 @@ function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => R
     getSession: () => over.s ?? session(),
     configDir: (a) => `/cfg/${a}`,
     paste: (_p, _s, text) => { pasted.push(text); return over.paste ?? true },
+    pullRequests: async () => over.prs ?? [],
     callTool: async (_dir, _c, tool) => {
       toolCalls.push(tool)
       if (tool === 'whoami') return { ok: true, texts: [JSON.stringify({ user: { id: 'u-me' } })] }
@@ -163,6 +164,7 @@ describe('SessionUpdates', () => {
     const seen: string[][] = []
     const t = setup({
       s: session({ source: '', source_url: '' }),
+      prs: ['https://github.com/acme/app/pull/7'],
       run: (args) => {
         seen.push(args)
         if (args[1] === 'user') return { code: 0, stdout: 'me\n', stderr: '' }
@@ -170,7 +172,6 @@ describe('SessionUpdates', () => {
         return { code: 0, stdout: '', stderr: '' }
       },
     })
-    t.updates.pullRequests = async () => ['https://github.com/acme/app/pull/7']
     await t.updates.tick()
     expect(seen[0]).toEqual(['api', 'user', '--jq', '.login'])
     expect(seen.slice(1).map(a => a[2])).toEqual(['repos/acme/app/issues/7/comments?per_page=100', 'repos/acme/app/pulls/7/comments?per_page=100', 'repos/acme/app/pulls/7/reviews?per_page=100'])
@@ -178,8 +179,7 @@ describe('SessionUpdates', () => {
   })
 
   it('reports gh failing', async () => {
-    const t = setup({ s: session({ source: '', source_url: '' }), run: () => ({ code: 1, stdout: '', stderr: 'HTTP 404: Not Found\n' }) })
-    t.updates.pullRequests = async () => ['https://github.com/acme/app/pull/7']
+    const t = setup({ s: session({ source: '', source_url: '' }), prs: ['https://github.com/acme/app/pull/7'], run: () => ({ code: 1, stdout: '', stderr: 'HTTP 404: Not Found\n' }) })
     await t.updates.tick()
     expect(t.updates.view('app', 'task-abc').sources[0]).toMatchObject({ state: 'error', detail: 'HTTP 404: Not Found' })
   })

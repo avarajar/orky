@@ -8,6 +8,7 @@ import { tightest, unreadCount, warmTone, windowPace } from '../config/limits.js
 import { TypeTile } from './TaskCard.js'
 import { Dot } from './Dot.js'
 import { UpdatesPill } from './SessionUpdates.js'
+import { watchUpdateCounts } from '../hooks/useSessionUpdates.js'
 import { MenuButton } from './PageHeader.js'
 
 export interface TopBarProps {
@@ -200,6 +201,7 @@ const BudgetPopover: FunctionComponent<{ anchor: HTMLElement | null; onClose: ()
 // the tightest limit across accounts as ten cells; opens the full list
 const BudgetPill: FunctionComponent<{ onAccounts: () => void }> = ({ onAccounts }) => {
   useEffect(() => watchUsage(), [])
+  useEffect(() => watchUpdateCounts(), [])
   const [open, setOpen] = useState(false)
   const btnRef = useRef<HTMLButtonElement>(null)
   const close = useCallback(() => setOpen(false), [])

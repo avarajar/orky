@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import type { CWSession } from './cw-types.js'
-import { createConnectorCaller, type ConnectorCaller } from './mcp-proxy.js'
-import { createLimiter, runCommand, type Runner } from './task-review.js'
+import { isObject } from './claude-connectors.js'
+import { createConnectorCaller, type ConnectorCaller, type ToolCallFailure } from './mcp-proxy.js'
+import { writePrivateFile } from './private-file.js'
+import { isNotionUrl } from './start-instructions.js'
+import { createLimiter, ghFailureReason, runCommand, type Runner } from './task-review.js'
 
 export type UpdateSource = 'linear' | 'notion' | 'github'
 
@@ -26,7 +29,7 @@ export interface StoredUpdate extends Omit<SessionUpdate, 'own'> { state: 'histo
 export interface WatchedSource { key: string; source: UpdateSource; where: string; url: string; ref: string }
 
 export interface SourceStatus extends WatchedSource {
-  state: 'ok' | 'no_connector' | 'needs_auth' | 'not_connected' | 'expired' | 'error'
+  state: 'ok' | ToolCallFailure['state']
   detail: string | null
   checkedAt: string | null
   failures: number
@@ -35,7 +38,7 @@ export interface SourceStatus extends WatchedSource {
 
 interface SessionRecord { items: StoredUpdate[]; sources: Record<string, SourceStatus>; touchedAt: string }
 
-type ReadResult = { ok: true; items: SessionUpdate[] } | { ok: false; state: Exclude<SourceStatus['state'], 'ok'>; detail: string }
+type ReadResult = { ok: true; items: SessionUpdate[] } | ToolCallFailure
 
 const MAX_ITEMS = 300
 const MAX_BODY = 4000
@@ -44,25 +47,17 @@ const INTERVAL_MS: Record<UpdateSource, number> = { github: 2 * 60_000, linear: 
 const BACKOFF_MS = 15 * 60_000
 const BACKOFF_AFTER = 3
 const IDENTITY_MS = 60 * 60_000
+const NO_IDENTITY_MS = 5 * 60_000
 const FORGET_MS = 30 * 24 * 60 * 60_000
 
-type Json = Record<string, unknown>
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 export const linearIssueId = (url: string): string | null =>
   url.match(/linear\.app\/[^/]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)/)?.[1]?.toUpperCase() ?? null
 
 export function notionPageId(url: string): string | null {
-  let path: string
-  try {
-    const parsed = new URL(url)
-    if (!/(^|\.)notion\.(so|com|site)$/.test(parsed.hostname)) return null
-    path = parsed.pathname
-  } catch {
-    return null
-  }
-  const hex = path.replace(/-/g, '').match(/([0-9a-f]{32})$/i)?.[1]
+  if (!isNotionUrl(url)) return null
+  const hex = new URL(url).pathname.replace(/-/g, '').match(/([0-9a-f]{32})$/i)?.[1]
   return hex ? hex.toLowerCase() : null
 }
 
@@ -209,6 +204,7 @@ export interface SessionUpdatesDeps {
   getSession: (project: string, sessionDir: string) => CWSession | null
   configDir: (account: string) => string
   paste: (project: string, sessionDir: string, text: string) => boolean
+  pullRequests: (project: string, sessionDir: string, session: CWSession) => Promise<string[]>
   callTool?: ConnectorCaller
   run?: Runner
   now?: () => number
@@ -221,13 +217,13 @@ export class SessionUpdates {
   private records: Record<string, SessionRecord> = {}
   private nextAt = new Map<string, number>()
   private running = new Map<string, Promise<void>>()
-  private identities = new Map<string, { at: number; value: string | null }>()
+  private identities = new Map<string, { until: number; value: string | null }>()
+  private prs = new Map<string, { until: number; urls: string[] }>()
   private timer: ReturnType<typeof setInterval> | null = null
   private limit = createLimiter(4)
   private callTool: ConnectorCaller
   private run: Runner
   private now: () => number
-  pullRequests: (project: string, sessionDir: string) => Promise<string[]> = async () => []
 
   constructor(private deps: SessionUpdatesDeps) {
     this.callTool = deps.callTool ?? createConnectorCaller()
@@ -281,50 +277,61 @@ export class SessionUpdates {
 
   /** Reads every source of one session now, whatever its clock says */
   check(project: string, sessionDir: string): Promise<void> {
-    const key = `${project}::${sessionDir}`
-    const running = this.running.get(key)
-    if (running) return running
-    const next = this.checkSession(project, sessionDir, true).finally(() => this.running.delete(key))
-    this.running.set(key, next)
-    return next
+    return this.once(project, sessionDir, true)
   }
 
   async tick(): Promise<void> {
     await Promise.all(this.deps.liveKeys().map((key) => {
-      if (this.running.has(key)) return undefined
       const at = key.indexOf('::')
-      if (at < 0) return undefined
-      const next = this.checkSession(key.slice(0, at), key.slice(at + 2), false).finally(() => this.running.delete(key))
-      this.running.set(key, next)
-      return next
+      return at < 0 ? undefined : this.once(key.slice(0, at), key.slice(at + 2), false)
     }))
+  }
+
+  private once(project: string, sessionDir: string, force: boolean): Promise<void> {
+    const key = `${project}::${sessionDir}`
+    const running = this.running.get(key)
+    if (running) return running
+    const next = this.checkSession(project, sessionDir, force).finally(() => this.running.delete(key))
+    this.running.set(key, next)
+    return next
+  }
+
+  // the branch's pull requests, looked up no more often than GitHub is read
+  private async pullRequestsOf(key: string, project: string, sessionDir: string, session: CWSession, force: boolean): Promise<string[]> {
+    const hit = this.prs.get(key)
+    if (hit && !force && hit.until > this.now()) return hit.urls
+    const urls = await this.deps.pullRequests(project, sessionDir, session).catch(() => hit?.urls ?? [])
+    this.prs.set(key, { until: this.now() + INTERVAL_MS.github, urls })
+    return urls
   }
 
   private async checkSession(project: string, sessionDir: string, force: boolean): Promise<void> {
     const session = this.deps.getSession(project, sessionDir)
     if (!session) return
     const key = `${project}::${sessionDir}`
-    const prs = await this.pullRequests(project, sessionDir).catch(() => [])
-    const sources = sourcesFor(session, prs)
+    const sources = sourcesFor(session, await this.pullRequestsOf(key, project, sessionDir, session, force))
     if (!sources.length) return
     const record = this.records[key] ??= { items: [], sources: {}, touchedAt: new Date(this.now()).toISOString() }
     const due = sources.filter(s => force || (this.nextAt.get(`${key}|${s.key}`) ?? 0) <= this.now())
     if (!due.length) return
+    let changed = false
     await Promise.all(due.map(source => this.limit(async () => {
       const status = record.sources[source.key] ??= { ...source, state: 'ok', detail: null, checkedAt: null, failures: 0, baselined: false }
       const result = await this.read(session, source).catch((err: unknown): ReadResult => ({ ok: false, state: 'error', detail: err instanceof Error ? err.message : String(err) }))
       status.checkedAt = new Date(this.now()).toISOString()
+      const before = `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`
       if (result.ok) {
         Object.assign(status, { state: 'ok', detail: null, failures: 0 })
         mergeRead(record, source.key, result.items)
       } else {
         Object.assign(status, { state: result.state, detail: result.detail, failures: status.failures + 1 })
       }
+      if (before !== `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`) changed = true
       const wait = status.failures >= BACKOFF_AFTER ? BACKOFF_MS : INTERVAL_MS[source.source]
       this.nextAt.set(`${key}|${source.key}`, this.now() + wait)
     })))
     record.touchedAt = new Date(this.now()).toISOString()
-    this.save()
+    if (changed) this.save()
   }
 
   private async read(session: CWSession, source: WatchedSource): Promise<ReadResult> {
@@ -348,36 +355,29 @@ export class SessionUpdates {
   }
 
   private async readGithub(source: WatchedSource): Promise<ReadResult> {
-    const pr = githubPullRef(source.url)
-    if (!pr) return { ok: false, state: 'error', detail: 'Not a pull request link' }
+    const [repo, number] = source.ref.split('#')
     const me = await this.identity('github', async () => {
       const r = await this.run('gh', ['api', 'user', '--jq', '.login'], homedir())
       return r.code === 0 ? r.stdout.trim() || null : null
     })
-    const base = `repos/${pr.repo}`
+    const base = `repos/${repo}`
     const reads: Array<[kind: 'issue' | 'review-comment' | 'review', path: string, jq: string]> = [
-      ['issue', `${base}/issues/${pr.number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url}'],
-      ['review-comment', `${base}/pulls/${pr.number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path}'],
-      ['review', `${base}/pulls/${pr.number}/reviews`, '.[] | {id, user: .user.login, body, state, at: .submitted_at, url: .html_url}'],
+      ['issue', `${base}/issues/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url}'],
+      ['review-comment', `${base}/pulls/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path}'],
+      ['review', `${base}/pulls/${number}/reviews`, '.[] | {id, user: .user.login, body, state, at: .submitted_at, url: .html_url}'],
     ]
-    const items: SessionUpdate[] = []
-    for (const [kind, path, jq] of reads) {
-      const r = await this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir())
-      if (r.code !== 0) {
-        const detail = r.code === 127 && r.stderr === 'ENOENT' ? 'gh is not installed' : r.stderr.split('\n').find(l => l.trim()) ?? 'gh failed'
-        return { ok: false, state: 'error', detail }
-      }
-      items.push(...parseGithubLines(r.stdout, kind, source.where, me))
-    }
-    return { ok: true, items }
+    const results = await Promise.all(reads.map(([, path, jq]) => this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir())))
+    const failed = results.find(r => r.code !== 0)
+    if (failed) return { ok: false, state: 'error', detail: ghFailureReason(failed) }
+    return { ok: true, items: results.flatMap((r, i) => parseGithubLines(r.stdout, reads[i][0], source.where, me)) }
   }
 
   private async identity(key: string, read: () => Promise<string | null>): Promise<string | null> {
     const hit = this.identities.get(key)
-    if (hit && this.now() - hit.at < IDENTITY_MS) return hit.value
+    if (hit && hit.until > this.now()) return hit.value
     const value = await read().catch(() => null)
-    // an unknown identity is asked again on the next read rather than kept for an hour
-    if (value) this.identities.set(key, { at: this.now(), value })
+    // an unknown identity is asked again sooner than a known one
+    this.identities.set(key, { until: this.now() + (value ? IDENTITY_MS : NO_IDENTITY_MS), value })
     return value
   }
 
@@ -400,8 +400,6 @@ export class SessionUpdates {
 
   private save(): void {
     mkdirSync(dirname(this.deps.file), { recursive: true })
-    const tmp = `${this.deps.file}.tmp`
-    writeFileSync(tmp, JSON.stringify(this.records), { mode: 0o600 })
-    renameSync(tmp, this.deps.file)
+    writePrivateFile(this.deps.file, JSON.stringify(this.records))
   }
 }
