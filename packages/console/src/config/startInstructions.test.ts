@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { changedOnly, initialText, isNotionUrl, lineDiff, readAgo, startFrom, tokenLine, type ScopeView } from './startInstructions.js'
+import { changedOnly, HEAVY_TOKENS, heavyLine, initialText, isNotionUrl, lineDiff, readAgo, startFrom, tokenLine, type ScopeView } from './startInstructions.js'
 
 const view = (over: Partial<ScopeView>): ScopeView => ({ scope: { kind: 'account', name: 'a' }, config: null, inherits: null, legacy: [], file: '', composed: '', ...over })
 
@@ -43,5 +43,13 @@ describe('start instructions config', () => {
   it('knows Notion links', () => {
     expect(isNotionUrl(' https://acme.notion.site/p ')).toBe(true)
     expect(isNotionUrl('https://example.com')).toBe(false)
+  })
+})
+
+describe('heavyLine', () => {
+  it('warns once what every session gets passes about 4k tokens', () => {
+    expect(HEAVY_TOKENS).toBe(4000)
+    expect(heavyLine('x'.repeat(4 * 4000))).toBeNull()
+    expect(heavyLine('x'.repeat(4 * 14_400))).toBe('That is heavy for every session: about 14.4k tokens before it starts. Put the rules a session needs in the text and leave long pages out.')
   })
 })

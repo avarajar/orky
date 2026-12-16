@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Start instructions paste Notion pages without the markup that only weighs on a session (comment threads, mentions, callouts, the table of contents); an RFC went from about 22k to 14k tokens. Code blocks are left as they are.
+- The Start instructions drawer warns when what every session gets passes about 4k tokens.
+
 ## 0.1.76 (2026-12-16)
 
 ### Added

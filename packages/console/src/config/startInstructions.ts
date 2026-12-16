@@ -36,6 +36,15 @@ export function tokenLine(text: string): string {
   return `Every new session gets about ${t < 1000 ? t : `${(t / 1000).toFixed(1)}k`} tokens of this.`
 }
 
+// past this, a page pasted into every session crowds its context
+export const HEAVY_TOKENS = 4000
+
+export function heavyLine(text: string): string | null {
+  const t = approxTokens(text)
+  if (t <= HEAVY_TOKENS) return null
+  return `That is heavy for every session: about ${(t / 1000).toFixed(1)}k tokens before it starts. Put the rules a session needs in the text and leave long pages out.`
+}
+
 export function readAgo(iso: string | undefined, now: number): string {
   if (!iso) return 'not read yet'
   const ms = now - Date.parse(iso)
