@@ -1,6 +1,7 @@
 import { type FunctionComponent } from 'preact'
 import { useState, useEffect } from 'preact/hooks'
 import { ActionButton, showToast } from '@forge-dev/ui'
+import { StartInstructionsDrawer } from './StartInstructions.js'
 
 interface ProjectMcps { account: string | null; global: Record<string, unknown>; project: string[]; cw: string[]; plugins: string[] }
 
@@ -17,6 +18,7 @@ export const ProjectBanner: FunctionComponent<{
   const [deleting, setDeleting] = useState(false)
   const [moveTarget, setMoveTarget] = useState('')
   const [moving, setMoving] = useState(false)
+  const [instructions, setInstructions] = useState(false)
 
   const moveTargets = (accounts ?? []).filter(a => a !== account)
 
@@ -106,6 +108,9 @@ export const ProjectBanner: FunctionComponent<{
           {plugins.length > 0 && <span class="truncate" title={plugins.join(', ')}>Plugins · {plugins.join(', ')}</span>}
           {allMcps.length === 0 && plugins.length === 0 && <span>No MCPs or plugins for this project</span>}
         </div>
+        <button type="button" class="cursor-pointer" style={smallBtn('ink', instructions)} onClick={() => setInstructions(true)}>
+          Start instructions
+        </button>
         {moveTargets.length > 0 && (
           <button type="button" class="cursor-pointer" style={smallBtn('ink', activePanel === 'move')} aria-expanded={activePanel === 'move'} onClick={() => openPanel('move')}>
             Move to account
@@ -156,6 +161,7 @@ export const ProjectBanner: FunctionComponent<{
           </div>
         </div>
       )}
+      {instructions && <StartInstructionsDrawer kind="project" name={project} onClose={() => setInstructions(false)} />}
     </section>
   )
 }
