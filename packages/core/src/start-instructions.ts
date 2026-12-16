@@ -67,6 +67,21 @@ export function checkConfig(value: unknown): { text: string; links: Array<{ url:
   return { text, links }
 }
 
+// notion-fetch's markup that only weighs on a session's context: comment threads around text, mentions, callouts,
+// the table of contents and paragraph tags go, their words stay; code blocks are left as they are
+export function cleanNotionMarkup(page: string): string {
+  return page.split(/(^```[^\n]*\n[\s\S]*?^```[ \t]*$)/m).map((part, i) => i % 2 === 1 ? part : part
+    .replace(/<span discussion-urls="[^"]*">([\s\S]*?)<\/span>/g, '$1')
+    .replace(/<mention[^>]*>([\s\S]*?)<\/mention>/g, '$1')
+    .replace(/<mention[^>]*\/>/g, '')
+    .replace(/<date start="([^"]*)"[^>]*\/>/g, '$1')
+    .replace(/<\/?callout[^>]*>/g, '')
+    .replace(/<table-of-contents[^>]*\/?>/g, '')
+    .replace(/<\/?p(\s[^>]*)?>/g, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')).join('')
+}
+
 // what CW pastes: the text, then each page read, under its title, link and date
 export function compose(config: StartConfig | null): string {
   if (!config) return ''
@@ -75,7 +90,7 @@ export function compose(config: StartConfig | null): string {
   for (const link of config.links) {
     if (!link.snapshot) continue
     const day = link.readAt ? link.readAt.slice(0, 10) : ''
-    parts.push(`## ${link.title || 'Notion page'}\n(${link.url}${day ? `, read ${day}` : ''})\n\n${link.snapshot.trim()}`)
+    parts.push(`## ${link.title || 'Notion page'}\n(${link.url}${day ? `, read ${day}` : ''})\n\n${cleanNotionMarkup(link.snapshot).trim()}`)
   }
   return parts.join('\n\n')
 }

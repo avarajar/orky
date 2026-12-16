@@ -4,7 +4,7 @@ import { ActionButton, Drawer, showToast } from '@forge-dev/ui'
 import { errorText, postJson, requestJson } from '../config/api.js'
 import { inputValue, labelStyle } from './Field.js'
 import {
-  changedOnly, initialText, isNotionUrl, lineDiff, readAgo, sameLinks, scopeUrl, startFrom, tokenLine,
+  changedOnly, heavyLine, initialText, isNotionUrl, lineDiff, readAgo, sameLinks, scopeUrl, startFrom, tokenLine,
   type Candidate, type ScopeKind, type ScopeView, type StartConfig, type StartLink,
 } from '../config/startInstructions.js'
 
@@ -214,6 +214,7 @@ export const StartInstructionsDrawer: FunctionComponent<{ kind: ScopeKind; name:
       </div>
 
       <p style={hint}>{tokenLine(view.composed)}{dirty ? ' Save to update it.' : ''}</p>
+      {heavyLine(view.composed) && <p role="status" style={{ ...hint, color: 'var(--state-wait)' }}>{heavyLine(view.composed)}</p>}
 
       <div class="flex" style={{ gap: '8px' }}>
         <ActionButton label={saving ? 'Saving…' : 'Save'} variant="primary" loading={saving} disabled={!dirty} onClick={save} />
