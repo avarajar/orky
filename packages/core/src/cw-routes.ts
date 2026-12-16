@@ -22,6 +22,8 @@ import type { TaskReviewState } from './cw-types.js'
 import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from './editors.js'
 import { tailOutput } from './output.js'
 import type { GeneralSessions } from './general-sessions.js'
+import { ProjectSettings, startBaseResolver } from './project-settings.js'
+import { fetchOrigin, readRemoteBranches, readRepoDefault, resolveStartBase, searchBranches, type RemoteBranch } from './git-branches.js'
 import { prepareStart, pendingSessions, recentLaunch, recentLaunches, type StartInput } from './cw-start.js'
 import { readSessionMcps, writeSessionMcps, type SessionMcpsResult } from './session-mcps.js'
 
@@ -64,7 +66,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -78,6 +80,20 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
   const knownAccount = (name: string) => ACCOUNT_NAME_RE.test(name) && reader.getAccounts().includes(name)
 
   const doctor = createDoctorClient(cwBin)
+
+  // the branch a project's tasks start from (`cw work --base`), and the branches to suggest while typing one
+  const projectSettings = options.projectSettingsFile ? new ProjectSettings(options.projectSettingsFile) : null
+  const startBase = projectSettings ? startBaseResolver(reader, projectSettings, run) : undefined
+  const BRANCHES_TTL_MS = 60_000
+  const branchCache = new Map<string, { at: number; value: Promise<RemoteBranch[]> }>()
+  const branchesOf = (path: string, fresh: boolean) => {
+    const hit = branchCache.get(path)
+    if (hit && !fresh && Date.now() - hit.at < BRANCHES_TTL_MS) return hit.value
+    const value = readRemoteBranches(run, path)
+    branchCache.set(path, { at: Date.now(), value })
+    return value
+  }
+  const projectPath = (project: string) => reader.getProjects()[project]?.path ?? null
 
   // the last status of each account and harness, to tell modules what changed
   let cells: Map<string, string> | null = null
@@ -413,8 +429,43 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     }
   })
 
+  app.get('/branches/:project', async (c) => {
+    const path = projectPath(c.req.param('project'))
+    if (!path) return c.json({ error: 'Unknown project' }, 404)
+    let fetchError: string | undefined
+    if (c.req.query('fetch') === '1') {
+      const fetched = await fetchOrigin(run, path)
+      if (!fetched.ok) fetchError = fetched.error
+    }
+    const [branches, repoDefault] = await Promise.all([branchesOf(path, c.req.query('fetch') === '1'), readRepoDefault(run, path)])
+    return c.json({ repoDefault, branches: searchBranches(branches, c.req.query('q') ?? ''), ...(fetchError ? { fetchError } : {}) })
+  })
+
+  app.get('/project-settings/:project', async (c) => {
+    const project = c.req.param('project')
+    const path = projectPath(project)
+    if (!path || !projectSettings) return c.json({ error: 'Unknown project' }, 404)
+    return c.json({ ...projectSettings.get(project), repoDefault: await readRepoDefault(run, path) })
+  })
+
+  app.put('/project-settings/:project', async (c) => {
+    const project = c.req.param('project')
+    const path = projectPath(project)
+    if (!path || !projectSettings) return c.json({ error: 'Unknown project' }, 404)
+    const body = await c.req.json<{ baseBranch?: unknown }>().catch(() => ({} as { baseBranch?: unknown }))
+    let baseBranch: string | null = null
+    if (typeof body.baseBranch === 'string' && body.baseBranch.trim()) {
+      const resolved = await resolveStartBase(run, path, body.baseBranch, null)
+      if ('error' in resolved) return c.json({ error: resolved.error }, 400)
+      baseBranch = resolved.base?.replace(/^origin\//, '') ?? null
+    } else if (body.baseBranch !== null && body.baseBranch !== undefined && body.baseBranch !== '') {
+      return c.json({ error: 'baseBranch is a branch name or null' }, 400)
+    }
+    return c.json({ ...projectSettings.set(project, { baseBranch }), repoDefault: await readRepoDefault(run, path) })
+  })
+
   app.post('/start', async (c) => {
-    const r = await prepareStart(await c.req.json<StartInput>(), { reader })
+    const r = await prepareStart(await c.req.json<StartInput>(), { reader, startBase })
     if (!r.ok) return c.json({ ok: false, error: r.error }, r.status)
     // a session's own database is made before its terminal spawns; a failure starts it anyway and says why
     let env: { db: string | null; redisIndex: number | null; vars: string[] } | { error: string } | null = null

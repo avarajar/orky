@@ -20,6 +20,9 @@ import { useAutoFocus } from '../hooks/useAutoFocus.js'
 import { FIELD_MIC_PAD, FieldVoice, VoiceTextarea } from '../components/VoiceButton.js'
 import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { appendText } from '../config/voice.js'
+import { BranchInput } from '../components/BranchInput.js'
+import { requestJson } from '../config/api.js'
+import { baseHint, cleanBranch, projectSettingsUrl, type ProjectBase } from '../config/branches.js'
 
 interface NewTaskProps {
   projects: ProjectMap
@@ -65,6 +68,17 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
   // MCP tool prefixes the session starts without; another account or project has other MCPs
   const [disabledMcps, setDisabledMcps] = useState<string[]>([])
   const nameRef = useAutoFocus<HTMLInputElement>()
+  // a task's own base branch; empty starts from the project's setting, else the repo default
+  const [base, setBase] = useState('')
+  const [projectBase, setProjectBase] = useState<ProjectBase | null>(null)
+  useEffect(() => {
+    setBase('')
+    setProjectBase(null)
+    if (!project) return
+    let cancelled = false
+    requestJson<ProjectBase>('GET', projectSettingsUrl(project)).then(b => { if (!cancelled) setProjectBase(b) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [project])
 
   useEffect(() => { loadHarnesses() }, [])
   useEffect(() => { setDisabledMcps([]) }, [selectedAccount, project])
@@ -170,6 +184,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         body.task = task.trim()
         body.description = description.trim() || undefined
         body.workflow = workflow || undefined
+        if (type === 'dev' && cleanBranch(base)) body.base = cleanBranch(base)
       } else if (project) {
         body.project = project
       }
@@ -265,6 +280,12 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
             onInput={(e) => setLoopInterval((e.target as HTMLInputElement).value)}
           />
           {!loopIntervalValid && <span style={{ fontSize: '12px', color: 'var(--red)' }}>Use forms like 30s, 5m, 2h — or leave it empty to self-pace</span>}
+        </Field>
+      )}
+
+      {type === 'dev' && project && (
+        <Field plain label="Base branch · optional">
+          <BranchInput project={project} label="Base branch" value={base} onInput={setBase} placeholder={`Empty starts from ${baseHint(projectBase)}`} />
         </Field>
       )}
 

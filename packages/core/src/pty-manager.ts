@@ -172,6 +172,7 @@ export function buildLaunch(session: CWSession, isNew: boolean, hook?: LaunchHoo
   if (session.account) cmd += ` --account ${shellQuote(session.account)}`
   if (session.workflow) cmd += ` --workflow ${shellQuote(session.workflow)}`
   if (session.model) cmd += ` --model ${shellQuote(session.model)}`
+  if (session.startBase) cmd += ` --base ${shellQuote(session.startBase)}`
   return { command: cmd + harnessFlag, env }
 }
 

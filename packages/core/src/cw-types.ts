@@ -35,6 +35,8 @@ export interface CWSession {
   model?: string
   worktree: string
   base_branch?: string
+  // the branch Orky asked a new task to start from (`--base`); only on a session CW has not written yet
+  startBase?: string
   notes: string
   source?: string
   source_url?: string

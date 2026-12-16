@@ -39,6 +39,7 @@ import { runAgent } from './agent-runner.js'
 import { StartInstructions } from './start-instructions.js'
 import { startInstructionsRoutes } from './start-instructions-routes.js'
 import { createRunner } from './task-review.js'
+import { ProjectSettings, startBaseResolver } from './project-settings.js'
 import { JobScheduler } from './module-jobs.js'
 import { ModuleEvents } from './module-events.js'
 import type { CWSession } from './cw-types.js'
@@ -197,7 +198,7 @@ export function createForgeServer(options: ServerOptions) {
     })
     app.route('/api/cw/start-instructions', startInstructionsRoutes(startInstructions))
   }
-  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()
@@ -294,7 +295,7 @@ export function createForgeServer(options: ServerOptions) {
       db,
       reader: cwReader,
       runner,
-      cw: createCwDeps({ reader: cwReader, manager: ptyManager, states, general: generalSessions }),
+      cw: createCwDeps({ reader: cwReader, manager: ptyManager, states, general: generalSessions, startBase: startBaseResolver(cwReader, new ProjectSettings(join(dataDir, 'project-settings.json')), createRunner()) }),
       agent: { run: (i) => runAgent(i, { cwHome: cwReader.cwHome }) },
     },
     hooks: {
