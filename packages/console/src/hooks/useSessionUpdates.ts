@@ -70,3 +70,5 @@ export function useSessionUpdates(project: string, sessionDir: string, enabled: 
 
   return { view, checking, checkNow, markSeen, send }
 }
+
+export type SessionUpdatesState = ReturnType<typeof useSessionUpdates>

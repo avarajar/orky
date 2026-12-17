@@ -1,5 +1,5 @@
 import { type FunctionComponent, type ComponentChildren } from 'preact'
-import { useState, useEffect, useRef } from 'preact/hooks'
+import { useCallback, useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, ForgeTerminal, showToast } from '@forge-dev/ui'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, harnessLabel, needsYou, projectOf, projectToken, sessionDirOf, sessionKey, sessionLabel, soft, ticketId, ticketLink } from '../config/types.js'
@@ -26,7 +26,9 @@ import { useSubagents } from '../hooks/useSubagents.js'
 import { SecondOpinion } from '../components/SecondOpinion.js'
 import { PullRequests } from '../components/PullRequests.js'
 import { Side } from '../components/Side.js'
-import { SessionUpdatesPanel } from '../components/SessionUpdates.js'
+import { UpdatesDrawer, UpdatesFigure, UpdatesSummary, useUpdatesShortcut } from '../components/SessionUpdates.js'
+import { useSessionUpdates } from '../hooks/useSessionUpdates.js'
+import { figureTone } from '../config/updates.js'
 
 
 interface TaskDetailProps {
@@ -225,6 +227,13 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const subagents = useSubagents(session.project, sessionDir, showRooms && active)
   const [openAgent, setOpenAgent] = useState<string | null>(null)
   const openedAgent = openAgent ? subagents?.agents.find(a => a.id === openAgent) ?? null : null
+  // comments on the ticket, page and pull requests; the header figure and the panel line open the drawer
+  const updates = useSessionUpdates(session.project, sessionDir, active && !isLogin)
+  const [updatesOpen, setUpdatesOpen] = useState(false)
+  const openUpdates = useCallback(() => setUpdatesOpen(true), [])
+  const closeUpdates = useCallback(() => setUpdatesOpen(false), [])
+  useUpdatesShortcut(active && !isLogin && (updates.view?.sources.length ?? 0) > 0, openUpdates)
+  const updatesUp = figureTone(updates.view) !== 'quiet'
 
   // Branch-style task names become sessionDirs like `task-task/form-header`; encode so the slash stays in one segment
   const projectEnc = encodeURIComponent(session.project)
@@ -334,6 +343,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
                   {diff ? `+${diff.insertions} −${diff.deletions}` : '—'}
                 </Fig>
               )}
+              <UpdatesFigure view={updates.view} open={updatesOpen} onOpen={openUpdates} />
             </div>
           )}
         </div>
@@ -375,6 +385,8 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
 
       {!isLogin && (
         <aside class="dside flex flex-col min-h-0" style={{ borderLeft: '1px solid var(--hair)', padding: '20px', gap: '24px', overflow: 'auto' }}>
+          {updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
+          {updatesOpen && <UpdatesDrawer updates={updates} subtitle={ticketId(session) ?? sessionLabel(session)} onClose={closeUpdates} />}
           {showRooms && (
             <AgentRooms view={subagents} mainState={entry?.state} mainSince={entry?.since} title={sessionLabel(session)} onOpen={(a) => setOpenAgent(a.id)} />
           )}
@@ -387,7 +399,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
             </div>
           </Side>
 
-          <SessionUpdatesPanel project={session.project} sessionDir={sessionDir} active={active} />
+          {!updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
 
           {state && state.prs.length > 0 && (
             <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'}>
