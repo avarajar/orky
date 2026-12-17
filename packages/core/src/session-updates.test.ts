@@ -7,6 +7,7 @@ import type { ToolCallResult } from './mcp-proxy.js'
 import type { RunResult } from './task-review.js'
 import {
   SessionUpdates, excerptOf, issueTitle, linearIssueId, notionPageId, parseGithubLines, parseLinearComments, parseNotionComments, pasteText, sourcesFor, terminalSafe,
+  type ClosedSession,
   type PullRef,
 } from './session-updates.js'
 
@@ -81,15 +82,18 @@ describe('paste text', () => {
   })
 })
 
-function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: PullRef[] } = {}) {
+function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: PullRef[]; live?: string[]; closed?: ClosedSession[] } = {}) {
   let clock = Date.parse('2026-12-16T12:00:00Z')
   const pasted: string[] = []
   const file = over.file ?? join(mkdtempSync(join(tmpdir(), 'updates-')), 'session-updates.json')
   let answer = linearAnswer([comment('a')])
   const toolCalls: string[] = []
+  const fresh: Array<[string, string[]]> = []
   const updates = new SessionUpdates({
     file,
-    liveKeys: () => ['app::task-abc'],
+    liveKeys: () => over.live ?? ['app::task-abc'],
+    closedSessions: () => over.closed ?? [],
+    onNew: (key, items) => { fresh.push([key, items.map(i => i.id)]) },
     getSession: () => over.s ?? session(),
     configDir: (a) => `/cfg/${a}`,
     paste: (_p, _s, text) => { pasted.push(text); return over.paste ?? true },
@@ -102,10 +106,44 @@ function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => R
     run: async (_bin, args) => (over.run ? over.run(args) : { code: 0, stdout: '', stderr: '' }),
     now: () => clock,
   })
-  return { updates, pasted, file, toolCalls, advance: (ms: number) => { clock += ms }, answer: (a: ToolCallResult) => { answer = a } }
+  return { updates, pasted, file, toolCalls, fresh, advance: (ms: number) => { clock += ms }, answer: (a: ToolCallResult) => { answer = a } }
 }
 
 describe('SessionUpdates', () => {
+  it('reads a closed session every 10 minutes, hourly once it has not been opened for 15 days, and says what is new', async () => {
+    const recent = setup({ live: [], closed: [{ key: 'app::task-abc', lastOpened: '2026-12-10T12:00:00Z' }] })
+    await recent.updates.tick()
+    const first = recent.toolCalls.length
+    expect(first).toBeGreaterThan(0)
+    recent.answer(linearAnswer([comment('a'), comment('bb')]))
+    recent.advance(3 * 60_000)
+    await recent.updates.tick()
+    expect(recent.toolCalls.length).toBe(first) // a live session would be read again by now
+    recent.advance(7 * 60_000)
+    await recent.updates.tick()
+    expect(recent.updates.counts()).toEqual({ 'app::task-abc': 1 })
+    expect(recent.fresh).toEqual([['app::task-abc', ['linear:bb']]])
+
+    const old = setup({ live: [], closed: [{ key: 'app::task-abc', lastOpened: '2026-11-01T12:00:00Z' }] })
+    await old.updates.tick()
+    const calls = old.toolCalls.length
+    old.advance(30 * 60_000)
+    await old.updates.tick()
+    expect(old.toolCalls.length).toBe(calls)
+    old.advance(30 * 60_000)
+    await old.updates.tick()
+    expect(old.toolCalls.length).toBeGreaterThan(calls)
+  })
+
+  it('reads a live session at its own pace even when it is also listed as closed', async () => {
+    const t = setup({ closed: [{ key: 'app::task-abc', lastOpened: '2026-11-01T12:00:00Z' }] })
+    await t.updates.tick()
+    const calls = t.toolCalls.length
+    t.advance(3 * 60_000)
+    await t.updates.tick()
+    expect(t.toolCalls.length).toBeGreaterThan(calls)
+  })
+
   it('takes a baseline, then counts only what others write later', async () => {
     const t = setup()
     await t.updates.tick()

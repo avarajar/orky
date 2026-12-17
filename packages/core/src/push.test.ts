@@ -62,6 +62,16 @@ describe('PushNotifier', () => {
     expect(devices.subscriptions()).toEqual([])
   })
 
+  it('says how many comments are new and where, never what they say', async () => {
+    const { notifier, sent } = setup()
+    await notifier.onUpdates('app::task-1', ['PR #7', 'PR #7', 'ABC-12'])
+    expect(sent[0]!.payload).toEqual({ title: 'task-1', body: '3 new comments on PR #7 and ABC-12', url: '/phone/s/app/task-1?updates=1' })
+    await notifier.onUpdates('app::task-1', ['PR #7'])
+    expect(sent[1]!.payload).toMatchObject({ body: '1 new comment on PR #7' })
+    await notifier.onUpdates('app::task-1', [])
+    expect(sent).toHaveLength(2)
+  })
+
   it('creates its keys once, readable only by the owner', () => {
     const { dir, notifier } = setup()
     const key = notifier.publicKey()
