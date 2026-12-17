@@ -43,7 +43,7 @@ export const UpdatesSheet: FunctionComponent<{ project: string; sessionDir: stri
               {item.context && !item.excerpt && <div class="ph-hint" style={{ margin: 0 }}>On {item.context}</div>}
               <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '14px', lineHeight: 1.5 }}>{item.body}</div>
               <div class="ph-acts">
-                <button class="ph-btn primary" disabled={busy || !live} onClick={() => act(() => sendUpdate(project, sessionDir, item.id))}>Send to agent</button>
+                <button class="ph-btn primary" disabled={busy || !live} onClick={() => act(async () => { const sent = await sendUpdate(project, sessionDir, item.id); if (sent) close(); return sent })}>Send to agent</button>
                 <button class="ph-btn" disabled={busy} onClick={() => act(() => markUpdatesSeen(project, sessionDir, [item.id]))}>Seen</button>
                 {item.url && <a class="ph-link" href={item.url} target="_blank" rel="noopener">Open ↗</a>}
               </div>
