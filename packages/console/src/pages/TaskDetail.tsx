@@ -80,18 +80,6 @@ const Fig: FunctionComponent<{ label: string; title?: string; empty?: boolean; u
   </div>
 )
 
-// additions against deletions as one bar
-const DiffBar: FunctionComponent<{ insertions: number; deletions: number }> = ({ insertions, deletions }) => {
-  const total = insertions + deletions
-  const add = total > 0 ? (insertions / total) * 100 : 0
-  return (
-    <span class="flex overflow-hidden" style={{ height: '6px', borderRadius: '99px', background: 'var(--well)' }} aria-hidden="true">
-      <span style={{ width: `${add}%`, background: 'var(--green)' }} />
-      <span style={{ width: total > 0 ? `${100 - add}%` : 0, background: 'var(--state-err)' }} />
-    </span>
-  )
-}
-
 const StateLine: FunctionComponent<{ entry: SessionStateEntry }> = ({ entry }) => (
   <div class="sticker-host flex items-center" style={{ gap: '10px' }}>
     <StateSticker entry={entry} large />
@@ -292,7 +280,6 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const model = session.provider && session.provider !== 'native' ? null : session.model
   const where = [harnessLabel(session), model, session.account].filter(Boolean).join(' · ')
   const pr = state?.pr.status === 'found' ? `PR #${state.pr.number}` : null
-  const diff = state?.diff && state.diff.files > 0 ? state.diff : null
   const tokens = metrics?.tokens != null ? tokenParts(metrics.tokens) : null
   const hueToken = projectToken(projectOf(session) || session.project)
   const hue = `var(${hueToken})`
@@ -338,11 +325,6 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
               </div>
               <Fig label="Tokens" empty={!tokens} unit={tokens?.[1]}>{tokens ? tokens[0] : '—'}</Fig>
               <Fig label="Cost" empty={metrics?.cost == null}>{metrics?.cost != null ? formatCost(metrics.cost) : '—'}</Fig>
-              {reviewed && (
-                <Fig label="Diff" empty={!diff} title={changes} bar={diff ? <DiffBar insertions={diff.insertions} deletions={diff.deletions} /> : undefined}>
-                  {diff ? `+${diff.insertions} −${diff.deletions}` : '—'}
-                </Fig>
-              )}
               <UpdatesFigure view={updates.view} open={updatesOpen} onOpen={openUpdates} />
             </div>
           )}
