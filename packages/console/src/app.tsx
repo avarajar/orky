@@ -34,6 +34,7 @@ import { QUICK_TYPES, projectOf, sessionKey, sessionLabel, stateLabel } from './
 import { docTitle, isTypingTarget, stateCounts, unlistedSessions } from './config/lane.js'
 import { activeSessionKey, sessionStates, watchSessionStates } from './hooks/useSessionStates.js'
 import { notify } from './state/notifications.js'
+import { onUpdateCountsRise, updatesDrawerFor } from './hooks/useSessionUpdates.js'
 import { buildProposeDescription, proposeTaskName } from './config/plugins.js'
 import { setStartInput, startAccount, startProject, typeOverride } from './state/startTask.js'
 import { useTabManager } from './hooks/useTabManager.js'
@@ -352,6 +353,18 @@ function App() {
     const session = openTabs.find(s => sessionKey(s) === key) ?? all.find(s => sessionKey(s) === key)
     if (!session) return
     notify(`${sessionLabel(session)}: ${stateLabel(entry).toLowerCase()}`, projectOf(session) || session.account, key, () => open(session))
+  }), [])
+
+  // new comments on a session's ticket or pull requests, open or not; the click opens its tab and the Updates drawer
+  useEffect(() => onUpdateCountsRise((key, count) => {
+    if (document.visibilityState === 'visible' && key === activeSessionKey.value) return
+    const { openTabs, spaces: all, openSession: open } = sessionsRef.current
+    const session = openTabs.find(s => sessionKey(s) === key) ?? all.find(s => sessionKey(s) === key)
+    if (!session) return
+    notify(`${sessionLabel(session)}: ${count} new comment${count === 1 ? '' : 's'}`, projectOf(session) || session.account, `updates:${key}`, () => {
+      updatesDrawerFor.value = key
+      open(session)
+    })
   }), [])
 
   useEffect(() => watchModules(), [])

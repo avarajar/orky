@@ -27,7 +27,7 @@ import { SecondOpinion } from '../components/SecondOpinion.js'
 import { PullRequests } from '../components/PullRequests.js'
 import { Side } from '../components/Side.js'
 import { UpdatesDrawer, UpdatesFigure, UpdatesSummary, useUpdatesShortcut } from '../components/SessionUpdates.js'
-import { useSessionUpdates } from '../hooks/useSessionUpdates.js'
+import { updatesDrawerFor, useSessionUpdates } from '../hooks/useSessionUpdates.js'
 import { figureTone } from '../config/updates.js'
 
 
@@ -222,6 +222,12 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const closeUpdates = useCallback(() => setUpdatesOpen(false), [])
   useUpdatesShortcut(active && !isLogin && (updates.view?.sources.length ?? 0) > 0, openUpdates)
   const updatesUp = figureTone(updates.view) !== 'quiet'
+  // a notification or a lane card asked for this session's drawer
+  useEffect(() => {
+    if (!active || updatesDrawerFor.value !== key) return
+    updatesDrawerFor.value = null
+    setUpdatesOpen(true)
+  }, [active, key, updatesDrawerFor.value])
 
   // Branch-style task names become sessionDirs like `task-task/form-header`; encode so the slash stays in one segment
   const projectEnc = encodeURIComponent(session.project)

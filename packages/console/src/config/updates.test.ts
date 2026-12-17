@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SourceStatus, StoredUpdate } from '@forge-dev/core'
-import { avatarHue, figureTone, groupUpdates, initials, lastChecked, sourceFacts, sourceProblem, summaryLine } from './updates.js'
+import { avatarHue, risenCounts, figureTone, groupUpdates, initials, lastChecked, sourceFacts, sourceProblem, summaryLine } from './updates.js'
 
 const item = (id: string, at: string, state: StoredUpdate['state']): StoredUpdate => ({ id, source: 'linear', where: 'ABC-1', author: 'Ana', body: 'b', at, url: null, state })
 const status = (over: Partial<SourceStatus>): SourceStatus => ({
@@ -63,5 +63,12 @@ describe('avatars', () => {
     expect(initials('Marta Ruiz')).toBe('MR')
     expect(initials('github-actions[bot]')).toBe('GA')
     expect(avatarHue('dleon')).toBe(avatarHue('dleon'))
+  })
+})
+
+describe('risenCounts', () => {
+  it('names only sessions whose count went up', () => {
+    expect(risenCounts({ a: 1, b: 2 }, { a: 1, b: 3, c: 1 })).toEqual([['b', 3], ['c', 1]])
+    expect(risenCounts({ a: 2 }, { a: 1 })).toEqual([])
   })
 })
