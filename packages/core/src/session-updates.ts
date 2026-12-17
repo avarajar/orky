@@ -21,12 +21,31 @@ export interface SessionUpdate {
   url: string | null
   /** the quoted text or file an inline comment hangs on */
   context?: string
+  /** the lines a review comment points at, the last one being the commented line */
+  excerpt?: CodeExcerpt
   own?: boolean
 }
 
+export interface CodeExcerpt { path: string; line: number; lines: Array<{ n: number; text: string }> }
+
 export interface StoredUpdate extends Omit<SessionUpdate, 'own'> { state: 'history' | 'new' | 'seen' }
 
-export interface WatchedSource { key: string; source: UpdateSource; where: string; url: string; ref: string }
+export type ReviewVerdict = 'approved' | 'changes_requested' | 'review_required'
+
+export interface WatchedSource {
+  key: string
+  source: UpdateSource
+  where: string
+  url: string
+  ref: string
+  /** the issue, page or pull request title, when known */
+  title?: string
+  /** a pull request's review decision */
+  verdict?: ReviewVerdict | null
+}
+
+/** a pull request of the session's branch, as the review state knows it */
+export interface PullRef { url: string; title?: string; review?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null }
 
 export interface SourceStatus extends WatchedSource {
   state: 'ok' | ToolCallFailure['state']
@@ -67,19 +86,29 @@ export const githubPullRef = (url: string): { repo: string; number: number } | n
 }
 
 // the linked ticket or page from the session's start, and every pull request of its branch
-export function sourcesFor(session: CWSession, pullRequests: string[]): WatchedSource[] {
+export function sourcesFor(session: CWSession, pullRequests: PullRef[]): WatchedSource[] {
   const sources: WatchedSource[] = []
   const link = session.source_url ?? ''
   const issue = session.source === 'linear' ? linearIssueId(link) : null
   if (issue) sources.push({ key: `linear:${issue}`, source: 'linear', where: issue, url: link, ref: issue })
   const page = session.source === 'notion' ? notionPageId(link) : null
   if (page) sources.push({ key: `notion:${page}`, source: 'notion', where: 'Notion page', url: link, ref: page })
-  for (const url of new Set(pullRequests)) {
+  const seen = new Set<string>()
+  for (const { url, title, review } of pullRequests) {
     const pr = githubPullRef(url)
-    if (pr) sources.push({ key: `github:${pr.repo}#${pr.number}`, source: 'github', where: `PR #${pr.number}`, url, ref: `${pr.repo}#${pr.number}` })
+    if (!pr || seen.has(url)) continue
+    seen.add(url)
+    sources.push({
+      key: `github:${pr.repo}#${pr.number}`, source: 'github', where: `PR #${pr.number}`, url, ref: `${pr.repo}#${pr.number}`,
+      ...(title ? { title } : {}),
+      verdict: review ? review.toLowerCase() as ReviewVerdict : null,
+    })
   }
   return sources
 }
+
+const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
+  (value === undefined ? {} : { [key]: value } as Record<K, V>)
 
 const clip = (text: string) => (text.length > MAX_BODY ? `${text.slice(0, MAX_BODY)}…` : text)
 
@@ -142,6 +171,15 @@ export function parseNotionComments(texts: string[], url: string): SessionUpdate
   return items
 }
 
+// GitHub's diff_hunk ends on the commented line; keep the last few lines of the side it was written on
+export function excerptOf(hunk: string, path: string, line: number | null, keep = 3): CodeExcerpt | undefined {
+  if (!hunk || !path || !line) return undefined
+  const rows = hunk.split('\n').slice(1).filter(l => !l.startsWith('-') && !l.startsWith('\\'))
+  const last = rows.slice(-keep)
+  if (!last.length) return undefined
+  return { path, line, lines: last.map((l, i) => ({ n: line - (last.length - 1 - i), text: l.slice(1) })) }
+}
+
 const REVIEW_WORDS: Record<string, string> = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Requested changes', DISMISSED: 'Review dismissed' }
 
 // gh api --jq prints one JSON object per line
@@ -161,6 +199,7 @@ export function parseGithubLines(stdout: string, kind: 'issue' | 'review-comment
       id: `github:${kind}:${row.id}`, source: 'github', where,
       author, body: clip(body), at: str(row.at), url: str(row.url) || null,
       ...(str(row.path) ? { context: str(row.path) } : {}),
+      ...(kind === 'review-comment' && str(row.side) !== 'LEFT' ? optional('excerpt', excerptOf(str(row.hunk), str(row.path), typeof row.line === 'number' ? row.line : null)) : {}),
       ...(me && author === me ? { own: true } : {}),
     }]
   })
@@ -187,6 +226,16 @@ export function mergeRead(record: SessionRecord, sourceKey: string, found: Sessi
 }
 
 // no escape or control characters reach a terminal from someone else's text
+export function issueTitle(texts: string[]): string | null {
+  for (const text of texts) {
+    try {
+      const body = JSON.parse(text) as unknown
+      if (isObject(body) && typeof body.title === 'string' && body.title.trim()) return body.title.trim()
+    } catch { /* not this one */ }
+  }
+  return null
+}
+
 export const terminalSafe = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
 
 export function pasteText(u: StoredUpdate): string {
@@ -204,7 +253,7 @@ export interface SessionUpdatesDeps {
   getSession: (project: string, sessionDir: string) => CWSession | null
   configDir: (account: string) => string
   paste: (project: string, sessionDir: string, text: string) => boolean
-  pullRequests: (project: string, sessionDir: string, session: CWSession) => Promise<string[]>
+  pullRequests: (project: string, sessionDir: string, session: CWSession) => Promise<PullRef[]>
   callTool?: ConnectorCaller
   run?: Runner
   now?: () => number
@@ -218,7 +267,7 @@ export class SessionUpdates {
   private nextAt = new Map<string, number>()
   private running = new Map<string, Promise<void>>()
   private identities = new Map<string, { until: number; value: string | null }>()
-  private prs = new Map<string, { until: number; urls: string[] }>()
+  private prs = new Map<string, { until: number; refs: PullRef[] }>()
   private timer: ReturnType<typeof setInterval> | null = null
   private limit = createLimiter(4)
   private callTool: ConnectorCaller
@@ -297,12 +346,12 @@ export class SessionUpdates {
   }
 
   // the branch's pull requests, looked up no more often than GitHub is read
-  private async pullRequestsOf(key: string, project: string, sessionDir: string, session: CWSession, force: boolean): Promise<string[]> {
+  private async pullRequestsOf(key: string, project: string, sessionDir: string, session: CWSession, force: boolean): Promise<PullRef[]> {
     const hit = this.prs.get(key)
-    if (hit && !force && hit.until > this.now()) return hit.urls
-    const urls = await this.deps.pullRequests(project, sessionDir, session).catch(() => hit?.urls ?? [])
-    this.prs.set(key, { until: this.now() + INTERVAL_MS.github, urls })
-    return urls
+    if (hit && !force && hit.until > this.now()) return hit.refs
+    const refs = await this.deps.pullRequests(project, sessionDir, session).catch(() => hit?.refs ?? [])
+    this.prs.set(key, { until: this.now() + INTERVAL_MS.github, refs })
+    return refs
   }
 
   private async checkSession(project: string, sessionDir: string, force: boolean): Promise<void> {
@@ -317,7 +366,11 @@ export class SessionUpdates {
     let changed = false
     await Promise.all(due.map(source => this.limit(async () => {
       const status = record.sources[source.key] ??= { ...source, state: 'ok', detail: null, checkedAt: null, failures: 0, baselined: false }
-      const result = await this.read(session, source).catch((err: unknown): ReadResult => ({ ok: false, state: 'error', detail: err instanceof Error ? err.message : String(err) }))
+      const known = `${status.title}|${status.verdict}`
+      if (source.title) status.title = source.title
+      if (source.verdict !== undefined) status.verdict = source.verdict
+      if (known !== `${status.title}|${status.verdict}`) changed = true
+      const result = await this.read(session, source, status).catch((err: unknown): ReadResult => ({ ok: false, state: 'error', detail: err instanceof Error ? err.message : String(err) }))
       status.checkedAt = new Date(this.now()).toISOString()
       const before = `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`
       if (result.ok) {
@@ -334,7 +387,7 @@ export class SessionUpdates {
     if (changed) this.save()
   }
 
-  private async read(session: CWSession, source: WatchedSource): Promise<ReadResult> {
+  private async read(session: CWSession, source: WatchedSource, status: SourceStatus): Promise<ReadResult> {
     if (source.source === 'github') return this.readGithub(source)
     if (!session.account) return { ok: false, state: 'not_connected', detail: 'This session has no account' }
     const configDir = this.deps.configDir(session.account)
@@ -347,6 +400,12 @@ export class SessionUpdates {
         const body = JSON.parse(who.texts[0] ?? '{}') as { user?: { id?: unknown } }
         return typeof body.user?.id === 'string' ? body.user.id : null
       })
+      // the issue's title, read once; a missing one is asked again on the next read
+      if (!status.title) {
+        const issue = await this.callTool(configDir, 'Linear', 'get_issue', { id: source.ref })
+        const title = issue.ok ? issueTitle(issue.texts) : null
+        if (title) status.title = title
+      }
       return { ok: true, items: parseLinearComments(answer.texts, source.where, source.url, me) }
     }
     const answer = await this.callTool(configDir, 'Notion', 'notion-get-comments', { page_id: source.ref })
@@ -363,7 +422,7 @@ export class SessionUpdates {
     const base = `repos/${repo}`
     const reads: Array<[kind: 'issue' | 'review-comment' | 'review', path: string, jq: string]> = [
       ['issue', `${base}/issues/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url}'],
-      ['review-comment', `${base}/pulls/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path}'],
+      ['review-comment', `${base}/pulls/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path, line, side, hunk: .diff_hunk}'],
       ['review', `${base}/pulls/${number}/reviews`, '.[] | {id, user: .user.login, body, state, at: .submitted_at, url: .html_url}'],
     ]
     const results = await Promise.all(reads.map(([, path, jq]) => this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir())))

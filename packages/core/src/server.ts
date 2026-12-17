@@ -207,7 +207,7 @@ export function createForgeServer(options: ServerOptions) {
     configDir: (account) => cwReader.accountConfigDir(account),
     paste: (project, sessionDir, text) => ptyManager.paste(project, sessionDir, text),
     pullRequests: async (project, sessionDir, session) =>
-      (await reviewStates.get(`${project}::${sessionDir}`, session, cwReader.getProjects()[project]?.path ?? null)).prs.map(pr => pr.url),
+      (await reviewStates.get(`${project}::${sessionDir}`, session, cwReader.getProjects()[project]?.path ?? null)).prs.map(pr => ({ url: pr.url, title: pr.title, review: pr.review })),
   }) : null
   app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))

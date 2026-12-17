@@ -6,7 +6,8 @@ import type { CWSession } from './cw-types.js'
 import type { ToolCallResult } from './mcp-proxy.js'
 import type { RunResult } from './task-review.js'
 import {
-  SessionUpdates, linearIssueId, notionPageId, parseGithubLines, parseLinearComments, parseNotionComments, pasteText, sourcesFor, terminalSafe,
+  SessionUpdates, excerptOf, issueTitle, linearIssueId, notionPageId, parseGithubLines, parseLinearComments, parseNotionComments, pasteText, sourcesFor, terminalSafe,
+  type PullRef,
 } from './session-updates.js'
 
 const session = (over: Partial<CWSession> = {}): CWSession => ({
@@ -31,7 +32,7 @@ describe('links', () => {
     expect(linearIssueId('https://linear.app/acme/issue/abc-12/title')).toBe('ABC-12')
     expect(notionPageId('https://www.notion.so/acme/Spec-0123456789abcdef0123456789abcdef?pvs=4')).toBe('0123456789abcdef0123456789abcdef')
     expect(notionPageId('https://evil.example/0123456789abcdef0123456789abcdef')).toBeNull()
-    const sources = sourcesFor(session(), ['https://github.com/acme/app/pull/7', 'https://github.com/acme/app/pull/7'])
+    const sources = sourcesFor(session(), [{ url: 'https://github.com/acme/app/pull/7' }, { url: 'https://github.com/acme/app/pull/7' }])
     expect(sources.map(s => s.key)).toEqual(['linear:ABC-12', 'github:acme/app#7'])
     expect(sourcesFor(session({ source: 'notion', source_url: 'https://acme.notion.site/Doc-0123456789abcdef0123456789abcdef' }), []).map(s => s.key))
       .toEqual(['notion:0123456789abcdef0123456789abcdef'])
@@ -80,7 +81,7 @@ describe('paste text', () => {
   })
 })
 
-function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: string[] } = {}) {
+function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: PullRef[] } = {}) {
   let clock = Date.parse('2026-12-16T12:00:00Z')
   const pasted: string[] = []
   const file = over.file ?? join(mkdtempSync(join(tmpdir(), 'updates-')), 'session-updates.json')
@@ -164,7 +165,7 @@ describe('SessionUpdates', () => {
     const seen: string[][] = []
     const t = setup({
       s: session({ source: '', source_url: '' }),
-      prs: ['https://github.com/acme/app/pull/7'],
+      prs: [{ url: 'https://github.com/acme/app/pull/7', title: 'Rotate keys', review: 'CHANGES_REQUESTED' }],
       run: (args) => {
         seen.push(args)
         if (args[1] === 'user') return { code: 0, stdout: 'me\n', stderr: '' }
@@ -179,8 +180,36 @@ describe('SessionUpdates', () => {
   })
 
   it('reports gh failing', async () => {
-    const t = setup({ s: session({ source: '', source_url: '' }), prs: ['https://github.com/acme/app/pull/7'], run: () => ({ code: 1, stdout: '', stderr: 'HTTP 404: Not Found\n' }) })
+    const t = setup({ s: session({ source: '', source_url: '' }), prs: [{ url: 'https://github.com/acme/app/pull/7', title: 'Rotate keys', review: 'CHANGES_REQUESTED' }], run: () => ({ code: 1, stdout: '', stderr: 'HTTP 404: Not Found\n' }) })
     await t.updates.tick()
     expect(t.updates.view('app', 'task-abc').sources[0]).toMatchObject({ state: 'error', detail: 'HTTP 404: Not Found' })
+  })
+})
+
+describe('source details', () => {
+  it('keeps the last lines of a review comment\'s hunk on the side it was written', () => {
+    const hunk = '@@ -40,4 +40,5 @@ export function check(id) {\n   const stored = await keys.get(id)\n-  return a == b\n+  if (hash === stored) {\n+    return true'
+    expect(excerptOf(hunk, 'src/keys.ts', 43)).toEqual({
+      path: 'src/keys.ts', line: 43,
+      lines: [{ n: 41, text: '  const stored = await keys.get(id)' }, { n: 42, text: '  if (hash === stored) {' }, { n: 43, text: '    return true' }],
+    })
+    expect(excerptOf('', 'a.ts', 3)).toBeUndefined()
+    expect(excerptOf(hunk, 'a.ts', null)).toBeUndefined()
+  })
+
+  it('adds the excerpt to an inline review comment only', () => {
+    const row = { id: 5, user: 'dleon', body: 'Use a constant-time compare', at: '2026-12-16T08:00:00Z', url: 'u', path: 'src/keys.ts', line: 2, side: 'RIGHT', hunk: '@@ -1,2 +1,2 @@\n a\n+b' }
+    expect(parseGithubLines(JSON.stringify(row), 'review-comment', 'PR #7', null)[0].excerpt).toEqual({ path: 'src/keys.ts', line: 2, lines: [{ n: 1, text: 'a' }, { n: 2, text: 'b' }] })
+    expect(parseGithubLines(JSON.stringify({ ...row, side: 'LEFT' }), 'review-comment', 'PR #7', null)[0].excerpt).toBeUndefined()
+  })
+
+  it('reads an issue title from get_issue', () => {
+    expect(issueTitle(['nope', JSON.stringify({ id: 'X-1', title: ' Rotate keys ' })])).toBe('Rotate keys')
+    expect(issueTitle([JSON.stringify({ id: 'X-1' })])).toBeNull()
+  })
+
+  it('carries a pull request\'s title and verdict', () => {
+    expect(sourcesFor(session({ source: '', source_url: '' }), [{ url: 'https://github.com/acme/app/pull/7', title: 'Rotate keys', review: 'APPROVED' }])[0])
+      .toMatchObject({ title: 'Rotate keys', verdict: 'approved' })
   })
 })
