@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+
 - Updates for closed sessions: Orky also watches tasks and reviews CW keeps active with their terminal closed, every 10 minutes (hourly once a session has not been opened for 15 days), bots included. A rising count raises a browser notification (the click opens the tab and its Updates drawer), the lane lists them under New comments with Read, paired phones get a push saying how many comments are new and where (never what they say), and the phone layout lists them under New comments with a sheet to read them, mark them seen or send one to the agent.
 
 ## 0.1.79 (2026-12-17)
