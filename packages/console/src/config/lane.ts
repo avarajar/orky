@@ -12,6 +12,13 @@ export function laneSessions(spaces: CWSession[], states: States, project?: stri
     .map(d => d.session)
 }
 
+// sessions with unread comments on their ticket or pull requests that do not already need the user, most first
+export function commentSessions(spaces: CWSession[], states: States, counts: Record<string, number>, project?: string | null): CWSession[] {
+  return spaces
+    .filter(s => (counts[sessionKey(s)] ?? 0) > 0 && !needsYou(states[sessionKey(s)]) && (project == null || projectOf(s) === project))
+    .sort((x, y) => (counts[sessionKey(y)] ?? 0) - (counts[sessionKey(x)] ?? 0) || (sessionKey(x) < sessionKey(y) ? -1 : 1))
+}
+
 // live terminals the session list does not hold yet: started from the phone, a module or another tab
 export function unlistedSessions(spaces: CWSession[], states: States): string[] {
   const listed = new Set(spaces.map(sessionKey))

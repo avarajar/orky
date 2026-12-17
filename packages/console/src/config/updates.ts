@@ -76,3 +76,8 @@ export function avatarHue(author: string): string {
 
 export const initials = (author: string): string =>
   author.replace(/\[bot\]$/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?'
+
+// the sessions whose unread count went up between two readings, with the new count
+export function risenCounts(before: Record<string, number>, after: Record<string, number>): Array<[string, number]> {
+  return Object.entries(after).filter(([key, n]) => n > (before[key] ?? 0))
+}

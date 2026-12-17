@@ -5,7 +5,10 @@ import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
 import { useNow } from '../hooks/useNow.js'
 import { StateSticker } from '../components/StateSticker.js'
 import { ageText, allTasks, awakeLine, blockText, permissionView, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
-import { answerPermission, loadAsk, loadPrompt, phonePrompts, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
+import { answerPermission, loadAsk, loadPrompt, phonePrompts, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, phoneUpdateCounts, resumeSession, sendReply, watchPhoneData } from './store.js'
+import { commentSessions } from '../config/lane.js'
+import { sessionKey, sessionLabel } from '../config/types.js'
+import { updatesSheetOpen } from './UpdatesSheet.js'
 import { useDictation } from '../hooks/useDictation.js'
 import { enablePush, phonePush, refreshPush } from './push.js'
 import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
@@ -126,6 +129,15 @@ const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean;
   )
 }
 
+// a session with unread comments on its ticket or pull requests; opening it shows them
+const CommentRow: FunctionComponent<{ project: string; sessionDir: string; label: string; count: number }> = ({ project, sessionDir, label, count }) => (
+  <button class="ph-mini" onClick={() => { updatesSheetOpen.value = true; navigate(sessionPath(project, sessionDir)) }}>
+    <span class="led" style={{ '--lc': 'var(--state-wait)', minWidth: '24px', height: '22px', fontSize: '15px' }}>{count > 9 ? '9+' : count}</span>
+    <span class="ph-mini-t">{label}<span class="ph-mini-p">{project}</span></span>
+    <span class="ph-mini-m">new comment{count === 1 ? '' : 's'}</span>
+  </button>
+)
+
 const ALL_PAGE = 30
 
 // every open task, folded until asked for, with a search: to pick an old one back up from the phone
@@ -159,6 +171,8 @@ export const NeedsList: FunctionComponent = () => {
   const spaces = phoneSpaces.value
   const states = phoneStates.value
   const { needs, working, idleToday } = phoneSections(spaces ?? [], states, now)
+  const counts = phoneUpdateCounts.value
+  const commented = commentSessions(spaces ?? [], states, counts)
   const line = awakeLine(phoneMe.value, spaces ?? [], working.length, now)
 
   return (
@@ -185,6 +199,10 @@ export const NeedsList: FunctionComponent = () => {
           {needs.length === 0
             ? <div class="ph-done">Nothing needs you ✓</div>
             : needs.map(card => <NeedCard key={card.key} card={card} entry={states[card.key]!} />)}
+          {commented.length > 0 && <>
+            <div class="ph-sec"><span>New comments</span><span>{commented.length}</span></div>
+            {commented.map(s => s.sessionDir && <CommentRow key={sessionKey(s)} project={s.project} sessionDir={s.sessionDir} label={sessionLabel(s)} count={counts[sessionKey(s)] ?? 0} />)}
+          </>}
           {working.length > 0 && <>
             <div class="ph-sec"><span>Working</span><span>{working.length}</span></div>
             {working.map(card => <MiniRow key={card.key} card={card} now={now} />)}

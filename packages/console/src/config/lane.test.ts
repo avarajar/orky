@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CWSession, SessionState, SessionStateEntry, TaskReviewState } from '@forge-dev/core'
-import { docTitle, formatWait, isTypingTarget, laneSessions, rowVerb, shortcutBlocked, stateCounts, unlistedSessions } from './lane.js'
+import { commentSessions, docTitle, formatWait, isTypingTarget, laneSessions, rowVerb, shortcutBlocked, stateCounts, unlistedSessions } from './lane.js'
 
 const s = (project: string, sessionDir: string) => ({ project, sessionDir, type: 'task' } as CWSession)
 const e = (state: SessionState, since: number, exitCode?: number) =>
@@ -18,6 +18,15 @@ describe('lane', () => {
     const st = { 'api::b': e('waiting', 10), 'api::a': e('waiting', 10), 'web::d': e('error', 10) }
     expect(laneSessions([b, a, d], st).map(x => x.sessionDir)).toEqual(['a', 'b', 'd'])
     expect(laneSessions([b, a, d], st, 'web').map(x => x.sessionDir)).toEqual(['d'])
+  })
+})
+
+describe('commentSessions', () => {
+  it('holds sessions with unread comments that do not need the user, most first, open or not', () => {
+    const st = { 'api::a': e('waiting', 30), 'web::c': e('working', 5) }
+    const counts = { 'api::a': 2, 'api::b': 1, 'web::c': 3, 'web::d': 0 }
+    expect(commentSessions([a, b, c, d], st, counts).map(x => x.sessionDir)).toEqual(['c', 'b'])
+    expect(commentSessions([a, b, c, d], st, counts, 'api').map(x => x.sessionDir)).toEqual(['b'])
   })
 })
 

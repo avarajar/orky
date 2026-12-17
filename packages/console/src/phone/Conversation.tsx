@@ -13,7 +13,8 @@ import { CloseButton } from './CloseButton.js'
 import { MenuChoices } from './MenuChoices.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
 import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
-import { loadPrompt, loadTools, phonePrompts, phoneTools } from './store.js'
+import { loadPrompt, loadTools, phonePrompts, phoneTools, phoneUpdateCounts } from './store.js'
+import { UpdatesSheet, updatesSheetOpen } from './UpdatesSheet.js'
 
 const POLL_MS = 2000
 
@@ -104,6 +105,14 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
   const entry = phoneStates.value[key]
   const harness = session?.harness
   const claude = (harness ?? 'claude') === 'claude'
+  const unread = phoneUpdateCounts.value[key] ?? 0
+
+  // a push notification about new comments lands here with ?updates=1
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('updates')) return
+    history.replaceState(history.state, '', location.pathname)
+    updatesSheetOpen.value = true
+  }, [project, sessionDir])
 
   const load = async () => {
     const query = cursor.current ? `?after=${encodeURIComponent(cursor.current)}` : ''
@@ -171,6 +180,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
           <b>{session ? sessionLabel(session) : sessionDir}</b>
           <span>{facts}</span>
         </div>
+        {unread > 0 && <button class="ph-more" style={{ color: 'var(--state-wait)' }} onClick={() => { updatesSheetOpen.value = true }}>Comments {unread}</button>}
         {claude && mode === 'reply' && <button class="ph-more" onClick={() => { toolsSheetOpen.value = true }}>Tools</button>}
         <button class="ph-more" onClick={() => navigate(screenPath(project, sessionDir))}>Screen</button>
         {entry && <CloseButton class="ph-more" project={project} sessionDir={sessionDir} onClosed={goBack} />}
@@ -207,6 +217,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
       </div>
       {mode === 'reply' && <Composer project={project} sessionDir={sessionDir} blocked={entry?.state === 'permission'} />}
       {claude && session && <ToolsSheet session={session} state={entry?.state ?? null} />}
+      <UpdatesSheet project={project} sessionDir={sessionDir} live={!!entry && entry.state !== 'exited'} />
       {mode === 'resume' && (
         <div class="ph-composer" style={{ justifyContent: 'center' }}>
           <button class="ph-btn primary" disabled={resuming} onClick={resume}>{resuming ? 'Resuming…' : 'Resume on the Mac'}</button>

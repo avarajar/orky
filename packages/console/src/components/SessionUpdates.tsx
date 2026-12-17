@@ -236,7 +236,7 @@ const UpdateCard: FunctionComponent<{
 }
 
 // the inbox: every watched source, then new comments to send or mark seen, then the earlier ones folded
-export const UpdatesDrawer: FunctionComponent<{ updates: SessionUpdatesState; subtitle: string; onClose: () => void }> = ({ updates, subtitle, onClose }) => {
+export const UpdatesDrawer: FunctionComponent<{ updates: SessionUpdatesState; subtitle: string; onClose: () => void; onSent: () => void }> = ({ updates, subtitle, onClose, onSent }) => {
   const { view, checking, checkNow, markSeen, send } = updates
   const [busy, setBusy] = useState(false)
   const [focus, setFocus] = useState(0)
@@ -247,12 +247,16 @@ export const UpdatesDrawer: FunctionComponent<{ updates: SessionUpdatesState; su
   const checked = lastChecked(view)
   const index = Math.min(focus, Math.max(fresh.length - 1, 0))
 
-  const act = (fn: () => Promise<void>, said: string, toast?: string) => {
+  const act = (fn: () => Promise<void>, said: string, then?: () => void) => {
     if (busy) return
     setBusy(true)
-    fn().then(() => { setStatus(said); if (toast) showToast(toast, 'success') }, err => showToast(errorText(err), 'error')).finally(() => setBusy(false))
+    fn().then(() => { setStatus(said); then?.() }, err => showToast(errorText(err), 'error')).finally(() => setBusy(false))
   }
-  const sendItem = (item: StoredUpdate) => act(() => send(item.id), 'Pasted into the terminal. Press Enter there to send it to the agent.', 'Pasted into the terminal; press Enter there to send it')
+  // the drawer gives way to the terminal, where the comment now sits waiting for Enter
+  const sendItem = (item: StoredUpdate) => act(() => send(item.id), 'Pasted into the terminal. Press Enter there to send it to the agent.', () => {
+    showToast('Pasted into the terminal; press Enter to send it', 'success')
+    onSent()
+  })
   const seenItem = (item: StoredUpdate) => act(() => markSeen([item.id]), `Marked seen. ${Math.max(fresh.length - 1, 0)} left.`)
   const check = () => { void checkNow().catch(err => showToast(errorText(err), 'error')) }
 

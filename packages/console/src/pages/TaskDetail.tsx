@@ -27,7 +27,7 @@ import { SecondOpinion } from '../components/SecondOpinion.js'
 import { PullRequests } from '../components/PullRequests.js'
 import { Side } from '../components/Side.js'
 import { UpdatesDrawer, UpdatesFigure, UpdatesSummary, useUpdatesShortcut } from '../components/SessionUpdates.js'
-import { useSessionUpdates } from '../hooks/useSessionUpdates.js'
+import { updatesDrawerFor, useSessionUpdates } from '../hooks/useSessionUpdates.js'
 import { figureTone } from '../config/updates.js'
 
 
@@ -220,8 +220,20 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const openUpdates = useCallback(() => setUpdatesOpen(true), [])
   const closeUpdates = useCallback(() => setUpdatesOpen(false), [])
+  const terminalBox = useRef<HTMLDivElement>(null)
+  // after Send the drawer closes and the terminal takes the keyboard, so Enter sends the pasted comment
+  const sentToTerminal = useCallback(() => {
+    setUpdatesOpen(false)
+    setTimeout(() => terminalBox.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus(), 0)
+  }, [])
   useUpdatesShortcut(active && !isLogin && (updates.view?.sources.length ?? 0) > 0, openUpdates)
   const updatesUp = figureTone(updates.view) !== 'quiet'
+  // a notification or a lane card asked for this session's drawer
+  useEffect(() => {
+    if (!active || updatesDrawerFor.value !== key) return
+    updatesDrawerFor.value = null
+    setUpdatesOpen(true)
+  }, [active, key, updatesDrawerFor.value])
 
   // Branch-style task names become sessionDirs like `task-task/form-header`; encode so the slash stays in one segment
   const projectEnc = encodeURIComponent(session.project)
@@ -331,6 +343,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
         </div>
 
         <div
+          ref={terminalBox}
           class="task-terminal relative flex-1 min-h-0"
           style={{ margin: '0 0 24px', minHeight: '280px', borderRadius: 'var(--r-lg)', overflow: 'hidden', background: 'var(--term)', boxShadow: `0 0 0 1px var(--hair-2), 0 30px 60px -40px ${soft(hueToken, 60)}` }}
         >
@@ -368,7 +381,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
       {!isLogin && (
         <aside class="dside flex flex-col min-h-0" style={{ borderLeft: '1px solid var(--hair)', padding: '20px', gap: '24px', overflow: 'auto' }}>
           {updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
-          {updatesOpen && <UpdatesDrawer updates={updates} subtitle={ticketId(session) ?? sessionLabel(session)} onClose={closeUpdates} />}
+          {updatesOpen && <UpdatesDrawer updates={updates} subtitle={ticketId(session) ?? sessionLabel(session)} onClose={closeUpdates} onSent={sentToTerminal} />}
           {showRooms && (
             <AgentRooms view={subagents} mainState={entry?.state} mainSince={entry?.since} title={sessionLabel(session)} onOpen={(a) => setOpenAgent(a.id)} />
           )}

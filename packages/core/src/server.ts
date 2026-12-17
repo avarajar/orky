@@ -203,6 +203,12 @@ export function createForgeServer(options: ServerOptions) {
   const sessionUpdates = localOnly ? new SessionUpdates({
     file: join(dataDir, 'session-updates.json'),
     liveKeys: () => ptyManager.liveKeys(),
+    // tasks and reviews CW keeps active are watched with their terminal closed too, more slowly
+    closedSessions: () => cwReader.getSpaces()
+      .filter(s => s.status === 'active' && (s.type === 'task' || s.type === 'review'))
+      .map(s => ({ key: `${s.project}::${s.sessionDir ?? ''}`, lastOpened: s.last_opened || null }))
+      .filter(s => !s.key.endsWith('::')),
+    onNew: (key, items) => { void push?.onUpdates(key, items.map(i => i.where)).catch(() => {}) },
     getSession: (project, sessionDir) => cwReader.getSession(project, sessionDir),
     configDir: (account) => cwReader.accountConfigDir(account),
     paste: (project, sessionDir, text) => ptyManager.paste(project, sessionDir, text),

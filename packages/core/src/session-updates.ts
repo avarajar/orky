@@ -63,6 +63,10 @@ const MAX_ITEMS = 300
 const MAX_BODY = 4000
 const TICK_MS = 30_000
 const INTERVAL_MS: Record<UpdateSource, number> = { github: 2 * 60_000, linear: 3 * 60_000, notion: 3 * 60_000 }
+// a session without a terminal is read less often, and less again once it has not been opened for a while
+const CLOSED_MS = 10 * 60_000
+const IDLE_MS = 60 * 60_000
+const IDLE_AFTER_MS = 15 * 24 * 60 * 60_000
 const BACKOFF_MS = 15 * 60_000
 const BACKOFF_AFTER = 3
 const IDENTITY_MS = 60 * 60_000
@@ -205,17 +209,19 @@ export function parseGithubLines(stdout: string, kind: 'issue' | 'review-comment
   })
 }
 
-// adds what a read found: everything on a source's first read is history, later ones are new unless the person wrote them
-export function mergeRead(record: SessionRecord, sourceKey: string, found: SessionUpdate[]): number {
+// adds what a read found: everything on a source's first read is history, later ones are new unless the person wrote them;
+// answers the new ones
+export function mergeRead(record: SessionRecord, sourceKey: string, found: SessionUpdate[]): StoredUpdate[] {
   const status = record.sources[sourceKey]
   const known = new Set(record.items.map(i => i.id))
-  let added = 0
+  const added: StoredUpdate[] = []
   for (const { own, ...item } of found) {
     if (known.has(item.id)) continue
     known.add(item.id)
     const state = !status?.baselined ? 'history' : own ? 'seen' : 'new'
-    record.items.push({ ...item, state })
-    if (state === 'new') added++
+    const stored: StoredUpdate = { ...item, state }
+    record.items.push(stored)
+    if (state === 'new') added.push(stored)
   }
   if (status) status.baselined = true
   if (record.items.length > MAX_ITEMS) {
@@ -247,9 +253,16 @@ export function pasteText(u: StoredUpdate): string {
   return terminalSafe(lines.join('\n'))
 }
 
+/** a session whose terminal is closed, still watched while CW keeps it active */
+export interface ClosedSession { key: string; lastOpened: string | null }
+
 export interface SessionUpdatesDeps {
   file: string
   liveKeys: () => string[]
+  /** active sessions without a terminal; read every 10 min, hourly once unopened for 15 days */
+  closedSessions?: () => ClosedSession[]
+  /** comments that just became new, after the source's first read */
+  onNew?: (key: string, items: StoredUpdate[]) => void
   getSession: (project: string, sessionDir: string) => CWSession | null
   configDir: (account: string) => string
   paste: (project: string, sessionDir: string, text: string) => boolean
@@ -330,40 +343,52 @@ export class SessionUpdates {
   }
 
   async tick(): Promise<void> {
-    await Promise.all(this.deps.liveKeys().map((key) => {
+    const live = new Set(this.deps.liveKeys())
+    const paced = new Map<string, number | null>([...live].map(key => [key, null]))
+    for (const { key, lastOpened } of this.deps.closedSessions?.() ?? []) {
+      if (live.has(key)) continue
+      const opened = lastOpened ? Date.parse(lastOpened) : NaN
+      paced.set(key, Number.isFinite(opened) && this.now() - opened < IDLE_AFTER_MS ? CLOSED_MS : IDLE_MS)
+    }
+    await Promise.all([...paced].map(([key, every]) => {
       const at = key.indexOf('::')
-      return at < 0 ? undefined : this.once(key.slice(0, at), key.slice(at + 2), false)
+      return at < 0 ? undefined : this.once(key.slice(0, at), key.slice(at + 2), false, every)
     }))
   }
 
-  private once(project: string, sessionDir: string, force: boolean): Promise<void> {
+  // every: how often a closed session is read; null for a live one, read at each source's own pace
+  private once(project: string, sessionDir: string, force: boolean, every: number | null = null): Promise<void> {
     const key = `${project}::${sessionDir}`
     const running = this.running.get(key)
     if (running) return running
-    const next = this.checkSession(project, sessionDir, force).finally(() => this.running.delete(key))
+    const next = this.checkSession(project, sessionDir, force, every).finally(() => this.running.delete(key))
     this.running.set(key, next)
     return next
   }
 
   // the branch's pull requests, looked up no more often than GitHub is read
-  private async pullRequestsOf(key: string, project: string, sessionDir: string, session: CWSession, force: boolean): Promise<PullRef[]> {
+  private async pullRequestsOf(key: string, project: string, sessionDir: string, session: CWSession, force: boolean, every: number): Promise<PullRef[]> {
     const hit = this.prs.get(key)
     if (hit && !force && hit.until > this.now()) return hit.refs
     const refs = await this.deps.pullRequests(project, sessionDir, session).catch(() => hit?.refs ?? [])
-    this.prs.set(key, { until: this.now() + INTERVAL_MS.github, refs })
+    this.prs.set(key, { until: this.now() + every, refs })
     return refs
   }
 
-  private async checkSession(project: string, sessionDir: string, force: boolean): Promise<void> {
+  private async checkSession(project: string, sessionDir: string, force: boolean, every: number | null): Promise<void> {
+    const key = `${project}::${sessionDir}`
+    // a closed session's pull requests are looked up at its own pace, before asking git and gh
+    if (!force && every !== null && (this.nextAt.get(`${key}|`) ?? 0) > this.now()) return
     const session = this.deps.getSession(project, sessionDir)
     if (!session) return
-    const key = `${project}::${sessionDir}`
-    const sources = sourcesFor(session, await this.pullRequestsOf(key, project, sessionDir, session, force))
+    if (every !== null) this.nextAt.set(`${key}|`, this.now() + every)
+    const sources = sourcesFor(session, await this.pullRequestsOf(key, project, sessionDir, session, force, every ?? INTERVAL_MS.github))
     if (!sources.length) return
     const record = this.records[key] ??= { items: [], sources: {}, touchedAt: new Date(this.now()).toISOString() }
     const due = sources.filter(s => force || (this.nextAt.get(`${key}|${s.key}`) ?? 0) <= this.now())
     if (!due.length) return
     let changed = false
+    const fresh: StoredUpdate[] = []
     await Promise.all(due.map(source => this.limit(async () => {
       const status = record.sources[source.key] ??= { ...source, state: 'ok', detail: null, checkedAt: null, failures: 0, baselined: false }
       const known = `${status.title}|${status.verdict}`
@@ -375,16 +400,17 @@ export class SessionUpdates {
       const before = `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`
       if (result.ok) {
         Object.assign(status, { state: 'ok', detail: null, failures: 0 })
-        mergeRead(record, source.key, result.items)
+        fresh.push(...mergeRead(record, source.key, result.items))
       } else {
         Object.assign(status, { state: result.state, detail: result.detail, failures: status.failures + 1 })
       }
       if (before !== `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`) changed = true
-      const wait = status.failures >= BACKOFF_AFTER ? BACKOFF_MS : INTERVAL_MS[source.source]
+      const wait = status.failures >= BACKOFF_AFTER ? Math.max(BACKOFF_MS, every ?? 0) : every ?? INTERVAL_MS[source.source]
       this.nextAt.set(`${key}|${source.key}`, this.now() + wait)
     })))
     record.touchedAt = new Date(this.now()).toISOString()
     if (changed) this.save()
+    if (fresh.length) this.deps.onNew?.(key, fresh)
   }
 
   private async read(session: CWSession, source: WatchedSource, status: SourceStatus): Promise<ReadResult> {
