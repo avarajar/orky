@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Hono } from 'hono'
+import type { SessionUpdates } from './session-updates.js'
 import { cwRoutes, cwDoneTimeoutMessage } from './cw-routes.js'
 import { tailOutput } from './output.js'
 import { CWReader } from './cw-reader.js'
@@ -59,6 +60,31 @@ describe('CW Routes', () => {
 
   afterAll(() => {
     rmSync(TEST_CW, { recursive: true, force: true })
+  })
+
+  it('serves a session\'s updates: list, counts, seen and send', async () => {
+    const calls: string[] = []
+    const fake = {
+      counts: () => ({ 'testproj::task-mytask': 1 }),
+      view: () => ({ sources: [], items: [{ id: 'linear:a', state: 'new' }] }),
+      check: async () => { calls.push('check') },
+      markSeen: (_p: string, _s: string, ids: string[] | 'all') => { calls.push(`seen:${String(ids)}`); return 1 },
+      send: (_p: string, _s: string, id: string) => (id === 'live' ? 'sent' : id === 'dead' ? 'no_terminal' : 'unknown'),
+    }
+    const uapp = new Hono()
+    uapp.route('/api/cw', cwRoutes(new CWReader(TEST_CW), { updates: fake as unknown as SessionUpdates }))
+    expect(await (await uapp.request('/api/cw/updates')).json()).toEqual({ counts: { 'testproj::task-mytask': 1 } })
+    expect((await uapp.request('/api/cw/updates/testproj/nope')).status).toBe(404)
+    expect(await (await uapp.request('/api/cw/updates/testproj/task-mytask?fresh=1')).json()).toEqual({ sources: [], items: [{ id: 'linear:a', state: 'new' }] })
+    const post = (path: string, body: unknown) => uapp.request(`/api/cw/updates/testproj/task-mytask/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    expect((await post('seen', { ids: ['linear:a'] })).status).toBe(200)
+    expect((await post('seen', { all: true })).status).toBe(200)
+    expect((await post('seen', { ids: [1] })).status).toBe(400)
+    expect(calls).toEqual(['check', 'seen:linear:a', 'seen:all'])
+    expect((await post('send', { id: 'live' })).status).toBe(200)
+    expect((await post('send', { id: 'dead' })).status).toBe(409)
+    expect((await post('send', { id: 'gone' })).status).toBe(404)
+    expect((await post('send', {})).status).toBe(400)
   })
 
   it('GET /api/cw/projects returns projects', async () => {

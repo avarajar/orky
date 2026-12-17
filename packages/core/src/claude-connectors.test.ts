@@ -18,9 +18,9 @@ describe('mapConnectors', () => {
       row('Slack', 'connected', 2),
       'junk',
     ])).toEqual([
-      { name: 'Slack', status: 'connected', tools: 13 },
-      { name: 'Figma', status: 'needs_auth', tools: 0 },
-      { name: 'Claude Docs', status: 'connected', tools: 0 },
+      { name: 'Slack', status: 'connected', tools: 13, id: 'mcpsrv_Slack' },
+      { name: 'Figma', status: 'needs_auth', tools: 0, id: 'mcpsrv_Figma' },
+      { name: 'Claude Docs', status: 'connected', tools: 0, id: 'mcpsrv_Claude Docs' },
     ])
   })
 })
@@ -36,7 +36,7 @@ describe('createClaudeConnectorsClient', () => {
       },
     })
     const result = await client.get(DIR)
-    expect(result).toEqual({ state: 'ok', detail: null, connectors: [{ name: 'Linear', status: 'connected', tools: 3 }] })
+    expect(result).toEqual({ state: 'ok', detail: null, connectors: [{ name: 'Linear', status: 'connected', tools: 3, id: 'mcpsrv_Linear' }] })
     expect(seen!.url).toBe('https://api.anthropic.com/v1/mcp_servers?limit=1000')
     expect(seen!.headers.get('authorization')).toBe('Bearer oat-test')
     expect(seen!.headers.get('anthropic-beta')).toBe('mcp-servers-2025-12-04')

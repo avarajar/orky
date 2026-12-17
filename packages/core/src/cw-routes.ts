@@ -13,12 +13,12 @@ import { homedir } from 'node:os'
 import { createDoctorClient, envWithoutHarness, readContextTokens } from './cw-doctor.js'
 import type { EventEmitter } from './module-events.js'
 import { createUsageClient, type UsageClientDeps } from './usage.js'
+import type { SessionUpdates } from './session-updates.js'
 import { createClaudeConnectorsClient, type ClaudeConnectorsDeps } from './claude-connectors.js'
 import { HARNESS_CAPABILITIES, supports } from './harness-capabilities.js'
 import { LoginManager } from './login-manager.js'
 import { importApiKey } from './api-key-login.js'
-import { buildTaskReviewState, createLimiter, resolveBase, runCommand, type Runner, type RunResult } from './task-review.js'
-import type { TaskReviewState } from './cw-types.js'
+import { createLimiter, createReviewStates, resolveBase, runCommand, type ReviewStates, type Runner, type RunResult } from './task-review.js'
 import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from './editors.js'
 import { tailOutput } from './output.js'
 import type { GeneralSessions } from './general-sessions.js'
@@ -66,7 +66,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string; updates?: SessionUpdates; reviewStates?: ReviewStates } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -75,8 +75,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
   const editors = options.editors ?? detectEditors(systemProbe)
   const cwDoneTimeoutMs = options.cwDoneTimeoutMs ?? CW_DONE_TIMEOUT_MS
   const limitGh = createLimiter(4)
-  const REVIEW_TTL_MS = 30_000
-  const reviewCache = new Map<string, { at: number; value: Promise<TaskReviewState> }>()
+  const reviewStates = options.reviewStates ?? createReviewStates({ run, limitGh, exists: existsSync })
   const knownAccount = (name: string) => ACCOUNT_NAME_RE.test(name) && reader.getAccounts().includes(name)
 
   const doctor = createDoctorClient(cwBin)
@@ -370,17 +369,37 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     const session = reader.getSession(project, sessionDir)
     if (!session) return c.json({ error: 'Session not found' }, 404)
 
-    const key = `${project}::${sessionDir}`
-    const cached = reviewCache.get(key)
-    if (c.req.query('fresh') !== '1' && cached && Date.now() - cached.at < REVIEW_TTL_MS) {
-      return c.json(await cached.value)
-    }
-    const projectPath = reader.getProjects()[project]?.path ?? null
-    const value = buildTaskReviewState(session, projectPath, { run, limitGh, exists: existsSync })
-    reviewCache.set(key, { at: Date.now(), value })
-    value.catch(() => reviewCache.delete(key))
-    return c.json(await value)
+    return c.json(await reviewStates.get(`${project}::${sessionDir}`, session, reader.getProjects()[project]?.path ?? null, c.req.query('fresh') === '1'))
   })
+
+  const updates = options.updates
+  if (updates) {
+    app.get('/updates', (c) => c.json({ counts: updates.counts() }))
+
+    app.get('/updates/:project/:sessionDir', async (c) => {
+      const project = c.req.param('project')
+      const sessionDir = c.req.param('sessionDir')
+      if (!reader.getSession(project, sessionDir)) return c.json({ error: 'Session not found' }, 404)
+      if (c.req.query('fresh') === '1') await updates.check(project, sessionDir)
+      return c.json(updates.view(project, sessionDir))
+    })
+
+    app.post('/updates/:project/:sessionDir/seen', async (c) => {
+      const body = await c.req.json<{ ids?: unknown; all?: unknown }>().catch(() => ({} as { ids?: unknown; all?: unknown }))
+      const ids = body.all === true ? 'all' : Array.isArray(body.ids) && body.ids.every(i => typeof i === 'string') ? body.ids as string[] : null
+      if (!ids) return c.json({ error: 'Send ids or all: true' }, 400)
+      return c.json({ seen: updates.markSeen(c.req.param('project'), c.req.param('sessionDir'), ids) })
+    })
+
+    app.post('/updates/:project/:sessionDir/send', async (c) => {
+      const body = await c.req.json<{ id?: unknown }>().catch(() => ({} as { id?: unknown }))
+      if (typeof body.id !== 'string') return c.json({ error: 'Send the update id' }, 400)
+      const outcome = updates.send(c.req.param('project'), c.req.param('sessionDir'), body.id)
+      if (outcome === 'unknown') return c.json({ error: 'No such update' }, 404)
+      if (outcome === 'no_terminal') return c.json({ error: 'the session has no live terminal' }, 409)
+      return c.json({ ok: true })
+    })
+  }
 
   // the MCPs a new Claude Code session loads by default; { names: null } loads them all
   app.get('/mcp-defaults', (c) => c.json({ names: options.mcpDefaultsFile ? readMcpDefaults(options.mcpDefaultsFile) : null }))
@@ -497,7 +516,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
         ? ['loop', project, task, '--done']
         : ['work', project, task, '--done']
 
-    reviewCache.delete(`${project}::${sessionDirName}`)
+    reviewStates.forget(`${project}::${sessionDirName}`)
     // CW closes the session itself; a failed close leaves it active so nothing is lost silently
     const result = await runCw(cwBin, args, cwDoneTimeoutMs)
     if (result.code === 0) {

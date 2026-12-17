@@ -1,3 +1,4 @@
+import { SessionUpdates } from './session-updates.js'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import type { Context } from 'hono'
@@ -38,7 +39,7 @@ import { createCwDeps } from './module-cw.js'
 import { runAgent } from './agent-runner.js'
 import { StartInstructions } from './start-instructions.js'
 import { startInstructionsRoutes } from './start-instructions-routes.js'
-import { createRunner } from './task-review.js'
+import { createLimiter, createReviewStates, createRunner, runCommand } from './task-review.js'
 import { ProjectSettings, startBaseResolver } from './project-settings.js'
 import { JobScheduler } from './module-jobs.js'
 import { ModuleEvents } from './module-events.js'
@@ -198,7 +199,17 @@ export function createForgeServer(options: ServerOptions) {
     })
     app.route('/api/cw/start-instructions', startInstructionsRoutes(startInstructions))
   }
-  app.route('/api/cw', cwRoutes(cwReader, { sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  const reviewStates = createReviewStates({ run: runCommand, limitGh: createLimiter(4), exists: existsSync })
+  const sessionUpdates = localOnly ? new SessionUpdates({
+    file: join(dataDir, 'session-updates.json'),
+    liveKeys: () => ptyManager.liveKeys(),
+    getSession: (project, sessionDir) => cwReader.getSession(project, sessionDir),
+    configDir: (account) => cwReader.accountConfigDir(account),
+    paste: (project, sessionDir, text) => ptyManager.paste(project, sessionDir, text),
+    pullRequests: async (project, sessionDir, session) =>
+      (await reviewStates.get(`${project}::${sessionDir}`, session, cwReader.getProjects()[project]?.path ?? null)).prs.map(pr => ({ url: pr.url, title: pr.title, review: pr.review })),
+  }) : null
+  app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()
@@ -256,6 +267,7 @@ export function createForgeServer(options: ServerOptions) {
   if (sessionEnvs) ptyManager.sessionEnv = (project, sessionDir) => sessionEnvs.envFor(project, sessionDir)
   // every session's docker commands go to the runtime Infra reads, whatever the CLI's current context is
   if (infra) ptyManager.baseEnv = () => { const p = infra.socketPath(); return p ? { DOCKER_HOST: `unix://${p}` } : null }
+  sessionUpdates?.start()
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
 
   app.route('/api/liveframe', liveframeRoutes())
@@ -614,6 +626,6 @@ export function createForgeServer(options: ServerOptions) {
     stateListeners,
     // null in team mode
     phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
-    close: () => { push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    close: () => { sessionUpdates?.dispose(); push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

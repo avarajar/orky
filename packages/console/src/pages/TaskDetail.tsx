@@ -1,5 +1,5 @@
 import { type FunctionComponent, type ComponentChildren } from 'preact'
-import { useState, useEffect, useRef } from 'preact/hooks'
+import { useCallback, useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, ForgeTerminal, showToast } from '@forge-dev/ui'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { getTypeStyle, harnessLabel, needsYou, projectOf, projectToken, sessionDirOf, sessionKey, sessionLabel, soft, ticketId, ticketLink } from '../config/types.js'
@@ -25,6 +25,10 @@ import { SubagentDrawer } from '../components/SubagentDrawer.js'
 import { useSubagents } from '../hooks/useSubagents.js'
 import { SecondOpinion } from '../components/SecondOpinion.js'
 import { PullRequests } from '../components/PullRequests.js'
+import { Side } from '../components/Side.js'
+import { UpdatesDrawer, UpdatesFigure, UpdatesSummary, useUpdatesShortcut } from '../components/SessionUpdates.js'
+import { useSessionUpdates } from '../hooks/useSessionUpdates.js'
+import { figureTone } from '../config/updates.js'
 
 
 interface TaskDetailProps {
@@ -76,18 +80,6 @@ const Fig: FunctionComponent<{ label: string; title?: string; empty?: boolean; u
   </div>
 )
 
-// additions against deletions as one bar
-const DiffBar: FunctionComponent<{ insertions: number; deletions: number }> = ({ insertions, deletions }) => {
-  const total = insertions + deletions
-  const add = total > 0 ? (insertions / total) * 100 : 0
-  return (
-    <span class="flex overflow-hidden" style={{ height: '6px', borderRadius: '99px', background: 'var(--well)' }} aria-hidden="true">
-      <span style={{ width: `${add}%`, background: 'var(--green)' }} />
-      <span style={{ width: total > 0 ? `${100 - add}%` : 0, background: 'var(--state-err)' }} />
-    </span>
-  )
-}
-
 const StateLine: FunctionComponent<{ entry: SessionStateEntry }> = ({ entry }) => (
   <div class="sticker-host flex items-center" style={{ gap: '10px' }}>
     <StateSticker entry={entry} large />
@@ -96,15 +88,6 @@ const StateLine: FunctionComponent<{ entry: SessionStateEntry }> = ({ entry }) =
 )
 
 // one titled block of the side panel
-const Side: FunctionComponent<{ title: string; aside?: ComponentChildren; children: ComponentChildren }> = ({ title, aside, children }) => (
-  <section>
-    <h2 class="flex items-center" style={{ font: '600 14px/1 var(--serif)', letterSpacing: '-0.01em', marginBottom: '10px', gap: '8px' }}>
-      {title}<span class="flex-1" /><span style={{ font: '400 12px/1 var(--font)', letterSpacing: 0 }}>{aside}</span>
-    </h2>
-    {children}
-  </section>
-)
-
 const Fact: FunctionComponent<{ label: string; children: ComponentChildren }> = ({ label, children }) => (
   <div class="flex items-baseline" style={{ gap: '12px', fontSize: '12.5px', padding: '3px 0' }}>
     <span style={{ color: 'var(--ink-3)', width: '64px', flexShrink: 0 }}>{label}</span>
@@ -232,6 +215,13 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const subagents = useSubagents(session.project, sessionDir, showRooms && active)
   const [openAgent, setOpenAgent] = useState<string | null>(null)
   const openedAgent = openAgent ? subagents?.agents.find(a => a.id === openAgent) ?? null : null
+  // comments on the ticket, page and pull requests; the header figure and the panel line open the drawer
+  const updates = useSessionUpdates(session.project, sessionDir, active && !isLogin)
+  const [updatesOpen, setUpdatesOpen] = useState(false)
+  const openUpdates = useCallback(() => setUpdatesOpen(true), [])
+  const closeUpdates = useCallback(() => setUpdatesOpen(false), [])
+  useUpdatesShortcut(active && !isLogin && (updates.view?.sources.length ?? 0) > 0, openUpdates)
+  const updatesUp = figureTone(updates.view) !== 'quiet'
 
   // Branch-style task names become sessionDirs like `task-task/form-header`; encode so the slash stays in one segment
   const projectEnc = encodeURIComponent(session.project)
@@ -290,7 +280,6 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const model = session.provider && session.provider !== 'native' ? null : session.model
   const where = [harnessLabel(session), model, session.account].filter(Boolean).join(' · ')
   const pr = state?.pr.status === 'found' ? `PR #${state.pr.number}` : null
-  const diff = state?.diff && state.diff.files > 0 ? state.diff : null
   const tokens = metrics?.tokens != null ? tokenParts(metrics.tokens) : null
   const hueToken = projectToken(projectOf(session) || session.project)
   const hue = `var(${hueToken})`
@@ -336,11 +325,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
               </div>
               <Fig label="Tokens" empty={!tokens} unit={tokens?.[1]}>{tokens ? tokens[0] : '—'}</Fig>
               <Fig label="Cost" empty={metrics?.cost == null}>{metrics?.cost != null ? formatCost(metrics.cost) : '—'}</Fig>
-              {reviewed && (
-                <Fig label="Diff" empty={!diff} title={changes} bar={diff ? <DiffBar insertions={diff.insertions} deletions={diff.deletions} /> : undefined}>
-                  {diff ? `+${diff.insertions} −${diff.deletions}` : '—'}
-                </Fig>
-              )}
+              <UpdatesFigure view={updates.view} open={updatesOpen} onOpen={openUpdates} />
             </div>
           )}
         </div>
@@ -382,6 +367,8 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
 
       {!isLogin && (
         <aside class="dside flex flex-col min-h-0" style={{ borderLeft: '1px solid var(--hair)', padding: '20px', gap: '24px', overflow: 'auto' }}>
+          {updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
+          {updatesOpen && <UpdatesDrawer updates={updates} subtitle={ticketId(session) ?? sessionLabel(session)} onClose={closeUpdates} />}
           {showRooms && (
             <AgentRooms view={subagents} mainState={entry?.state} mainSince={entry?.since} title={sessionLabel(session)} onOpen={(a) => setOpenAgent(a.id)} />
           )}
@@ -393,6 +380,8 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
               <EditorButton session={session} entry={review} />
             </div>
           </Side>
+
+          {!updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
 
           {state && state.prs.length > 0 && (
             <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'}>

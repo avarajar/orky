@@ -4,8 +4,8 @@ const tokens = ['bg', 'bg-2', 'card', 'card-2', 'elev', 'well', 'hair', 'hair-2'
 
 export default defineConfig({
   // ui is shared through the import map, so its sources are scanned here instead of through the bundle
-  // the default pipeline skips plain .ts; config/types.ts is let in for the type icons it names
-  content: { pipeline: { include: [/\.([jt]sx|mdx?|html)($|\?)/, /src\/config\/types\.ts($|\?)/] }, filesystem: ['../ui/src/**/*.tsx'] },
+  // the default pipeline skips plain .ts; config/types.ts and config/updates.ts are let in for the icons they name
+  content: { pipeline: { include: [/\.([jt]sx|mdx?|html)($|\?)/, /src\/config\/(types|updates)\.ts($|\?)/] }, filesystem: ['../ui/src/**/*.tsx'] },
   presets: [
     presetUno(),
     presetIcons({ scale: 1.2 })

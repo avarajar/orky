@@ -7,6 +7,8 @@ import { usage, watchUsage } from '../hooks/useUsage.js'
 import { tightest, unreadCount, warmTone, windowPace } from '../config/limits.js'
 import { TypeTile } from './TaskCard.js'
 import { Dot } from './Dot.js'
+import { UpdatesPill } from './SessionUpdates.js'
+import { watchUpdateCounts } from '../hooks/useSessionUpdates.js'
 import { MenuButton } from './PageHeader.js'
 
 export interface TopBarProps {
@@ -199,6 +201,7 @@ const BudgetPopover: FunctionComponent<{ anchor: HTMLElement | null; onClose: ()
 // the tightest limit across accounts as ten cells; opens the full list
 const BudgetPill: FunctionComponent<{ onAccounts: () => void }> = ({ onAccounts }) => {
   useEffect(() => watchUsage(), [])
+  useEffect(() => watchUpdateCounts(), [])
   const [open, setOpen] = useState(false)
   const btnRef = useRef<HTMLButtonElement>(null)
   const close = useCallback(() => setOpen(false), [])
@@ -296,6 +299,7 @@ export const TopBar: FunctionComponent<TopBarProps> = ({
               >
                 <Dot size={8} live={state?.state === 'working'} color={state ? `var(${stateToken(state)})` : undefined} shape={state ? stateShape(state) : 'hollow'} />
                 <span class="truncate" style={{ maxWidth: '180px' }}>{sessionLabel(session)}</span>
+                <UpdatesPill sessionKey={sessionKey(session)} />
                 <button
                   type="button"
                   class="grid place-items-center cursor-pointer text-ink3 hover:text-ink"
