@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.81 (2026-12-18)
+
 ### Fixed
 
 - Orky.app lists Codex's models (Astra, Sol, Luna…) in New task, the start card and Agents, and shows Codex's usage limits: it started Codex's app server without the login shell's PATH, so `codex` could not find `node` and quit.
