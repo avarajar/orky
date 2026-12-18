@@ -7,8 +7,6 @@ const TIMEOUT_MS = 20_000
 const KILL_GRACE_MS = 2000
 const READ_ID = 2
 
-const CHILD_ENV = envWithoutHarness()
-
 export function mapCodexUsage(payload: Json): UsageWindow[] {
   const limits = obj(payload.rateLimits)
   return (['primary', 'secondary'] as const).flatMap((key): UsageWindow[] => {
@@ -29,7 +27,8 @@ export function mapCodexUsage(payload: Json): UsageWindow[] {
 // Codex has no usage endpoint; its app server answers the same JSON-RPC calls the TUI makes
 export function callCodexAppServer(bin: string, codexHome: string, timeoutMs = TIMEOUT_MS, method = 'account/rateLimits/read'): Promise<Json> {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['app-server'], { env: { ...CHILD_ENV, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'ignore'] })
+    // read the environment now: Orky.app completes PATH after this module loads, and codex runs through `env node`
+    const child = spawn(bin, ['app-server'], { env: { ...envWithoutHarness(), CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'ignore'] })
     let buffer = ''
     let settled = false
 
