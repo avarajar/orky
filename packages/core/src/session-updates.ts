@@ -5,7 +5,7 @@ import type { CWSession } from './cw-types.js'
 import { isObject } from './claude-connectors.js'
 import { createConnectorCaller, type ConnectorCaller, type ToolCallFailure } from './mcp-proxy.js'
 import { writePrivateFile } from './private-file.js'
-import { isNotionUrl } from './start-instructions.js'
+import { cleanNotionMarkup, isNotionUrl, pageFromFetch } from './start-instructions.js'
 import { createLimiter, ghFailureReason, runCommand, type Runner } from './task-review.js'
 
 export type UpdateSource = 'linear' | 'notion' | 'github'
@@ -23,12 +23,23 @@ export interface SessionUpdate {
   context?: string
   /** the lines a review comment points at, the last one being the commented line */
   excerpt?: CodeExcerpt
+  /** a comment, or a change to the ticket, page or pull request itself (its text or its status) */
+  kind?: 'comment' | 'edit' | 'status'
+  /** when the source says the comment was last changed */
+  editedAt?: string
   own?: boolean
 }
 
 export interface CodeExcerpt { path: string; line: number; lines: Array<{ n: number; text: string }> }
 
-export interface StoredUpdate extends Omit<SessionUpdate, 'own'> { state: 'history' | 'new' | 'seen' }
+export interface StoredUpdate extends Omit<SessionUpdate, 'own' | 'editedAt'> {
+  state: 'history' | 'new' | 'seen'
+  /** someone changed the comment after it was first read */
+  edited?: boolean
+}
+
+/** what the ticket, page or pull request itself says, kept to tell when someone changes it */
+export interface SourceSnapshot { text: string; status?: string }
 
 export type ReviewVerdict = 'approved' | 'changes_requested' | 'review_required'
 
@@ -53,14 +64,17 @@ export interface SourceStatus extends WatchedSource {
   checkedAt: string | null
   failures: number
   baselined: boolean
+  snapshot?: SourceSnapshot
 }
 
 interface SessionRecord { items: StoredUpdate[]; sources: Record<string, SourceStatus>; touchedAt: string }
 
-type ReadResult = { ok: true; items: SessionUpdate[] } | ToolCallFailure
+type ReadResult = { ok: true; items: SessionUpdate[]; snapshot?: SourceSnapshot | null; title?: string } | ToolCallFailure
 
 const MAX_ITEMS = 300
 const MAX_BODY = 4000
+const MAX_SNAPSHOT = 64 * 1024
+const MAX_DIFF_LINES = 40
 const TICK_MS = 30_000
 const INTERVAL_MS: Record<UpdateSource, number> = { github: 2 * 60_000, linear: 3 * 60_000, notion: 3 * 60_000 }
 // a session without a terminal is read less often, and less again once it has not been opened for a while
@@ -129,6 +143,7 @@ export function parseLinearComments(texts: string[], where: string, url: string,
         author: str(author.name) || 'Someone',
         body: clip(str(c.body)),
         at: str(c.createdAt),
+        ...(str(c.updatedAt) ? { editedAt: str(c.updatedAt) } : {}),
         ...(str(c.quotedText) ? { context: str(c.quotedText) } : {}),
         ...(me && author.id === me ? { own: true } : {}),
       }]
@@ -202,6 +217,7 @@ export function parseGithubLines(stdout: string, kind: 'issue' | 'review-comment
     return [{
       id: `github:${kind}:${row.id}`, source: 'github', where,
       author, body: clip(body), at: str(row.at), url: str(row.url) || null,
+      ...(str(row.edited) ? { editedAt: str(row.edited) } : {}),
       ...(str(row.path) ? { context: str(row.path) } : {}),
       ...(kind === 'review-comment' && str(row.side) !== 'LEFT' ? optional('excerpt', excerptOf(str(row.hunk), str(row.path), typeof row.line === 'number' ? row.line : null)) : {}),
       ...(me && author === me ? { own: true } : {}),
@@ -213,13 +229,22 @@ export function parseGithubLines(stdout: string, kind: 'issue' | 'review-comment
 // answers the new ones
 export function mergeRead(record: SessionRecord, sourceKey: string, found: SessionUpdate[]): StoredUpdate[] {
   const status = record.sources[sourceKey]
-  const known = new Set(record.items.map(i => i.id))
+  const known = new Map(record.items.map(i => [i.id, i]))
   const added: StoredUpdate[] = []
-  for (const { own, ...item } of found) {
-    if (known.has(item.id)) continue
-    known.add(item.id)
+  for (const { own, editedAt, ...item } of found) {
+    const before = known.get(item.id)
+    if (before) {
+      // the same comment with other words: someone edited it; the person's own edits only update the text
+      if (before.body.trim() === item.body.trim()) continue
+      before.body = item.body
+      if (own) continue
+      Object.assign(before, { state: 'new', edited: true, at: editedAt || before.at })
+      added.push(before)
+      continue
+    }
     const state = !status?.baselined ? 'history' : own ? 'seen' : 'new'
     const stored: StoredUpdate = { ...item, state }
+    known.set(item.id, stored)
     record.items.push(stored)
     if (state === 'new') added.push(stored)
   }
@@ -231,12 +256,70 @@ export function mergeRead(record: SessionRecord, sourceKey: string, found: Sessi
   return added
 }
 
+// a short line diff: the lines that went and came, common lines left out, at most MAX_DIFF_LINES
+export function lineDiff(before: string, after: string, max = MAX_DIFF_LINES): string {
+  const a = before.split('\n'), b = after.split('\n')
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let endA = a.length, endB = b.length
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB-- }
+  const x = a.slice(start, endA), y = b.slice(start, endB)
+  const out: string[] = []
+  if (x.length * y.length > 4_000_000) {
+    out.push(...x.map(l => `- ${l}`), ...y.map(l => `+ ${l}`))
+  } else {
+    // longest common subsequence over what differs
+    const dp = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1))
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+    let i = 0, j = 0
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { i++; j++ }
+      // a removed line comes before the line that replaced it
+      else if (i < x.length && (j === y.length || dp[i + 1][j] >= dp[i][j + 1])) out.push(`- ${x[i++]}`)
+      else out.push(`+ ${y[j++]}`)
+    }
+  }
+  const shown = out.filter(l => l.trim() !== '+' && l.trim() !== '-')
+  return shown.length > max ? [...shown.slice(0, max), `… ${shown.length - max} more changed lines`].join('\n') : shown.join('\n')
+}
+
+const hash = (text: string): string => {
+  let h = 5381
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
+
+const WHAT_CHANGED: Record<UpdateSource, string> = { linear: 'Description', notion: 'Page', github: 'Description' }
+
+// what changed on the ticket, page or pull request itself since the last read, as updates; the first read only keeps a copy
+export function snapshotChanges(source: WatchedSource, before: SourceSnapshot | undefined, after: SourceSnapshot, at: string): SessionUpdate[] {
+  if (!before) return []
+  const items: SessionUpdate[] = []
+  if (before.status && after.status && before.status !== after.status) {
+    items.push({
+      id: `${source.key}:status:${hash(after.status)}:${at}`, source: source.source, where: source.where, url: source.url, kind: 'status',
+      author: 'Status', body: `${before.status} → ${after.status}`, at,
+    })
+  }
+  if (before.text.trim() !== after.text.trim()) {
+    const diff = lineDiff(before.text, after.text)
+    if (diff) items.push({
+      id: `${source.key}:edit:${hash(after.text)}`, source: source.source, where: source.where, url: source.url, kind: 'edit',
+      author: WHAT_CHANGED[source.source], body: diff, at,
+    })
+  }
+  return items
+}
+
 // no escape or control characters reach a terminal from someone else's text
-export function issueTitle(texts: string[]): string | null {
+// get_issue's title, description and status
+export function issueFields(texts: string[]): { title: string | null; snapshot: SourceSnapshot } | null {
   for (const text of texts) {
     try {
       const body = JSON.parse(text) as unknown
-      if (isObject(body) && typeof body.title === 'string' && body.title.trim()) return body.title.trim()
+      if (!isObject(body) || typeof body.title !== 'string') continue
+      const state = isObject(body.status) ? str(body.status.name) : str(body.status)
+      return { title: body.title.trim() || null, snapshot: { text: str(body.description).slice(0, MAX_SNAPSHOT), ...(state ? { status: state } : {}) } }
     } catch { /* not this one */ }
   }
   return null
@@ -246,7 +329,11 @@ export const terminalSafe = (text: string): string => text.replace(/\r\n?/g, '\n
 
 export function pasteText(u: StoredUpdate): string {
   const source = u.source === 'linear' ? 'Linear' : u.source === 'notion' ? 'Notion' : 'GitHub'
-  const lines = [`${u.author} commented on ${source} ${u.where}${u.at ? ` (${u.at.slice(0, 16).replace('T', ' ')})` : ''}:`]
+  const when = u.at ? ` (${u.at.slice(0, 16).replace('T', ' ')})` : ''
+  const head = u.kind === 'status' ? `The status of ${source} ${u.where} changed${when}:`
+    : u.kind === 'edit' ? `The ${u.source === 'notion' ? 'page' : 'description'} of ${source} ${u.where} changed${when} (lines removed with -, added with +):`
+    : `${u.author} ${u.edited ? 'edited a comment' : 'commented'} on ${source} ${u.where}${when}:`
+  const lines = [head]
   if (u.context) lines.push(`On: ${u.context}`)
   lines.push(u.body)
   if (u.url) lines.push(u.url)
@@ -400,6 +487,13 @@ export class SessionUpdates {
       const before = `${status.state}|${status.detail}|${status.baselined}|${record.items.length}`
       if (result.ok) {
         Object.assign(status, { state: 'ok', detail: null, failures: 0 })
+        if (result.title) status.title = result.title
+        if (result.snapshot) {
+          const at = new Date(this.now()).toISOString()
+          const changes = status.baselined ? snapshotChanges(source, status.snapshot, result.snapshot, at) : []
+          if (JSON.stringify(status.snapshot) !== JSON.stringify(result.snapshot)) { status.snapshot = result.snapshot; changed = true }
+          result.items.push(...changes)
+        }
         fresh.push(...mergeRead(record, source.key, result.items))
       } else {
         Object.assign(status, { state: result.state, detail: result.detail, failures: status.failures + 1 })
@@ -426,17 +520,20 @@ export class SessionUpdates {
         const body = JSON.parse(who.texts[0] ?? '{}') as { user?: { id?: unknown } }
         return typeof body.user?.id === 'string' ? body.user.id : null
       })
-      // the issue's title, read once; a missing one is asked again on the next read
-      if (!status.title) {
-        const issue = await this.callTool(configDir, 'Linear', 'get_issue', { id: source.ref })
-        const title = issue.ok ? issueTitle(issue.texts) : null
-        if (title) status.title = title
-      }
-      return { ok: true, items: parseLinearComments(answer.texts, source.where, source.url, me) }
+      // the issue itself, to tell when its description or status changes; a failed read keeps the last copy
+      const issue = await this.callTool(configDir, 'Linear', 'get_issue', { id: source.ref })
+      const fields = issue.ok ? issueFields(issue.texts) : null
+      return { ok: true, items: parseLinearComments(answer.texts, source.where, source.url, me), snapshot: fields?.snapshot ?? null, ...(fields?.title ? { title: fields.title } : {}) }
     }
     const answer = await this.callTool(configDir, 'Notion', 'notion-get-comments', { page_id: source.ref })
     if (!answer.ok) return answer
-    return { ok: true, items: parseNotionComments(answer.texts, source.url) }
+    const page = await this.callTool(configDir, 'Notion', 'notion-fetch', { id: source.ref })
+    const fetched = page.ok && page.texts[0] ? pageFromFetch(page.texts[0]) : null
+    return {
+      ok: true, items: parseNotionComments(answer.texts, source.url),
+      snapshot: fetched ? { text: cleanNotionMarkup(fetched.text).slice(0, MAX_SNAPSHOT) } : null,
+      ...(fetched?.title ? { title: fetched.title } : {}),
+    }
   }
 
   private async readGithub(source: WatchedSource): Promise<ReadResult> {
@@ -447,14 +544,19 @@ export class SessionUpdates {
     })
     const base = `repos/${repo}`
     const reads: Array<[kind: 'issue' | 'review-comment' | 'review', path: string, jq: string]> = [
-      ['issue', `${base}/issues/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url}'],
-      ['review-comment', `${base}/pulls/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, url: .html_url, path, line, side, hunk: .diff_hunk}'],
+      ['issue', `${base}/issues/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, edited: .updated_at, url: .html_url}'],
+      ['review-comment', `${base}/pulls/${number}/comments`, '.[] | {id, user: .user.login, body, at: .created_at, edited: .updated_at, url: .html_url, path, line, side, hunk: .diff_hunk}'],
       ['review', `${base}/pulls/${number}/reviews`, '.[] | {id, user: .user.login, body, state, at: .submitted_at, url: .html_url}'],
     ]
-    const results = await Promise.all(reads.map(([, path, jq]) => this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir())))
+    const [results, pull] = await Promise.all([
+      Promise.all(reads.map(([, path, jq]) => this.run('gh', ['api', '--paginate', `${path}?per_page=100`, '--jq', jq], homedir()))),
+      // the pull request's own description, to tell when it changes
+      this.run('gh', ['api', `${base}/pulls/${number}`, '--jq', '.body // ""'], homedir()),
+    ])
     const failed = results.find(r => r.code !== 0)
     if (failed) return { ok: false, state: 'error', detail: ghFailureReason(failed) }
-    return { ok: true, items: results.flatMap((r, i) => parseGithubLines(r.stdout, reads[i][0], source.where, me)) }
+    const snapshot = pull.code === 0 ? { text: pull.stdout.replace(/\r\n?/g, '\n').trimEnd().slice(0, MAX_SNAPSHOT) } : null
+    return { ok: true, items: results.flatMap((r, i) => parseGithubLines(r.stdout, reads[i][0], source.where, me)), snapshot }
   }
 
   private async identity(key: string, read: () => Promise<string | null>): Promise<string | null> {
