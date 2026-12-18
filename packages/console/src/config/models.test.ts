@@ -42,6 +42,7 @@ describe('pickModel', () => {
     expect(pickModel('dev', 'claude', c)).toBe('opus')
     expect(pickModel('loop', 'claude', c)).toBe('')
     expect(pickModel('general', 'claude', c)).toBe('opus')
+    expect(pickModel('general', 'codex', config({ general: 'reviewer' }))).toBe('gpt-6-luna')
   })
 })
 

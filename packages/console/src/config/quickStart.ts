@@ -1,7 +1,7 @@
 import { showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
 import { findCell, type QuickType } from './types.js'
-import { modelApplies, pickHarness, pickModel } from './models.js'
+import { pickHarness, pickModel } from './models.js'
 import { loadAgents, agentConfig } from '../hooks/useModels.js'
 import { harnesses, missingTicketToken } from '../hooks/useHarnesses.js'
 import { harnessUnavailableReason } from '../components/HarnessPicker.js'
@@ -39,7 +39,7 @@ export async function quickStart(q: QuickStart): Promise<QuickStartOutcome> {
     // a quick start loads only the default MCPs, like New task does before any are clicked on
     const disabledMcps = harness === 'claude' ? await disabledMcpsFor(q.project || undefined, q.account, 'defaults') : []
     const mcps = disabledMcps.length ? { disabledMcps } : {}
-    const model = modelApplies(q.type, harness) ? quickModel(q, harness) : ''
+    const model = quickModel(q, harness)
     const extra = { ...(model ? { model } : {}), ...mcps }
     const body = isGeneral
       ? { type: q.type, account: q.account, project: q.project || undefined, harness: doctor ? harness : undefined, ...extra }

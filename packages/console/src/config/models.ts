@@ -10,9 +10,6 @@ export const harnessReady = (doctor: CWDoctor, account: string, harness: string)
   return status !== undefined && status !== 'not_installed' && status !== 'not_logged_in'
 }
 
-// cw launch passes a model to Claude Code only
-export const modelApplies = (type: QuickType, harness: string): boolean => type !== 'general' || harness === 'claude'
-
 export const defaultProfile = (type: QuickType, config: AgentConfig): AgentProfile | undefined => {
   const id = config.defaults[startTypeOf(type)]
   return id ? config.profiles.find(p => p.id === id) : undefined
@@ -45,7 +42,7 @@ export function pickHarness(
 // the default profile's model, only on its own harness
 export function pickModel(type: QuickType, harness: string, config: AgentConfig): string {
   const profile = defaultProfile(type, config)
-  if (!profile?.model || !modelApplies(type, harness)) return ''
+  if (!profile?.model) return ''
   return profile.harness === harness ? profile.model : ''
 }
 

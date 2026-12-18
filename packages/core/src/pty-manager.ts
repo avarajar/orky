@@ -126,8 +126,9 @@ export function buildLaunch(session: CWSession, isNew: boolean, hook?: LaunchHoo
     // cw launch forwards extra args verbatim to the harness binary
     let cmd = 'cw launch'
     if (session.account) cmd += ` ${shellQuote(session.account)}`
+    // cw launch hands Claude its arguments verbatim and takes --model as the other harnesses' override
+    if (session.model) cmd += ` --model ${shellQuote(session.model)}`
     if (harness === 'claude') {
-      if (session.model) cmd += ` --model ${shellQuote(session.model)}`
       if (session.harness_session_id && CLAUDE_SESSION_ID.test(session.harness_session_id)) cmd += ` --resume ${shellQuote(session.harness_session_id)}`
       if (session.skipPermissions) cmd += ' --dangerously-skip-permissions'
       if (hooked && hook) cmd += ` --settings ${shellQuote(hook.settingsPath)}`

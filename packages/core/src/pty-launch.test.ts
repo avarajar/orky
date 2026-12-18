@@ -63,10 +63,11 @@ describe('buildLaunch', () => {
     expect(codex).toContain("--harness 'codex'")
   })
 
-  it('launches General on codex through CW_HARNESS without Claude-only flags', () => {
+  it('launches General on codex through CW_HARNESS with its model and no Claude-only flags', () => {
     const launch = buildLaunch(session({ type: 'general', harness: 'codex', model: 'gpt-5-codex', skipPermissions: true }), true)
-    expect(launch.command).toBe("cw launch 'work'")
+    expect(launch.command).toBe("cw launch 'work' --model 'gpt-5-codex'")
     expect(launch.env.CW_HARNESS).toBe('codex')
+    expect(buildLaunch(session({ type: 'general', harness: 'pi' }), true).command).toBe("cw launch 'work'")
   })
 
   it('keeps Claude flags for General on claude', () => {
