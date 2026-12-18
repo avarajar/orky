@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.83 (2026-12-18)
+
 ### Added
 
 - Updates for edits: a comment someone edits on Linear, Notion or GitHub comes back as new with an Edited tag (your own edits only update its text), and a changed Linear description or status, Notion page or pull request description becomes an update with a short diff; Linear and Notion do not say who edited the ticket or page, so your own edits there show too. Re-signed file links are not taken for edits. The phone's session view shows Updates for every watched session, with the earlier ones to read.
