@@ -84,15 +84,26 @@ export class PushNotifier {
     this.pending.clear()
   }
 
+  // new comments on a session's ticket, page or pull requests: how many and where, never what they say
+  onUpdates(key: string, wheres: string[]): Promise<void> {
+    if (!wheres.length) return Promise.resolve()
+    const places = [...new Set(wheres)]
+    const where = places.length > 2 ? `${places.slice(0, 2).join(', ')} and more` : places.join(' and ')
+    return this.deliver(key, `${wheres.length} new comment${wheres.length === 1 ? '' : 's'} on ${where}`, '?updates=1')
+  }
+
   private async flush(key: string): Promise<void> {
     const item = this.pending.get(key)
     this.pending.delete(key)
     const body = item && BODIES[item.entry.state]
-    if (!body) return
+    if (body) await this.deliver(key, body)
+  }
+
+  private async deliver(key: string, body: string, query = ''): Promise<void> {
     const targets = this.o.devices.subscriptions()
     if (!targets.length) return
     const sep = key.indexOf('::')
-    const url = `/phone/s/${encodeURIComponent(key.slice(0, sep))}/${encodeURIComponent(key.slice(sep + 2))}`
+    const url = `/phone/s/${encodeURIComponent(key.slice(0, sep))}/${encodeURIComponent(key.slice(sep + 2))}${query}`
     const payload = JSON.stringify({ title: this.o.label(key), body, url })
     this.publicKey()
     await Promise.all(targets.map(async ({ subscription }) => {

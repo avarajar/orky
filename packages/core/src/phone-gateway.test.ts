@@ -33,6 +33,12 @@ describe('phoneAllowed', () => {
     expect(phoneAllowed('GET', '/phone')).toBe(true)
     expect(phoneAllowed('GET', '/phone/s/proj/task-1')).toBe(true)
     expect(phoneAllowed('GET', '/assets/phone-abc123.js')).toBe(true)
+    // comments on a session's ticket and pull requests: read, mark seen, paste into its terminal
+    expect(phoneAllowed('GET', '/api/cw/updates')).toBe(true)
+    expect(phoneAllowed('GET', '/api/cw/updates/proj/task-1')).toBe(true)
+    expect(phoneAllowed('POST', '/api/cw/updates/proj/task-1/seen')).toBe(true)
+    expect(phoneAllowed('POST', '/api/cw/updates/proj/task-1/send')).toBe(true)
+    expect(phoneAllowed('POST', '/api/cw/updates/proj/task-1')).toBe(false)
   })
 
   it('refuses everything else', () => {

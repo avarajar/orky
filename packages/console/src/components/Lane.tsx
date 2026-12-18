@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { useSignal } from '@preact/signals'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
 import { getHarnessStyle, projectOf, sessionKey, sessionLabel, soft, stateToken, ticketId } from '../config/types.js'
-import { laneSessions, rowVerb } from '../config/lane.js'
+import { commentSessions, laneSessions, rowVerb } from '../config/lane.js'
 import { sessionStates } from '../hooks/useSessionStates.js'
 import { modalOpen, useShortcut } from '../hooks/useShortcut.js'
 import { StateAge } from './StateAge.js'
 import { Key } from './Key.js'
 import { StateSticker } from './StateSticker.js'
+import { UpdatesPill } from './SessionUpdates.js'
+import { updateCounts, updatesDrawerFor } from '../hooks/useSessionUpdates.js'
 
 /* ── Cards ── */
 
@@ -67,6 +69,7 @@ const AskCard: FunctionComponent<{ session: CWSession; entry: SessionStateEntry;
       <div class="flex flex-col min-w-0" style={{ gap: '9px' }}>
         <div class="flex items-center" style={{ gap: '8px', paddingTop: '2px' }}>
           <StateSticker entry={entry} />
+          <UpdatesPill sessionKey={sessionKey(session)} />
           <span class="mono" style={{ marginLeft: 'auto', fontSize: '11.5px', color: 'var(--ink-3)' }}><StateAge entry={entry} /></span>
         </div>
         <h3 style={{ font: '600 17.5px/1.25 var(--serif)', letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{sessionLabel(session)}</h3>
@@ -80,6 +83,25 @@ const AskCard: FunctionComponent<{ session: CWSession; entry: SessionStateEntry;
   )
 }
 
+// a session with unread comments: who it is and how many, and Read opens its Updates drawer
+const CommentCard: FunctionComponent<{ session: CWSession; count: number; onOpen: () => void }> = ({ session, count, onOpen }) => {
+  const where = [projectOf(session) || 'No project', ticketId(session)].filter(Boolean).join(' · ')
+  return (
+    <div
+      class="lift relative grid cursor-pointer"
+      style={{ gridTemplateColumns: '30px minmax(0,1fr) auto', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: 'var(--r-md)', background: soft('--card', 96), boxShadow: 'var(--lit), 0 0 0 1px var(--hair)' }}
+      onClick={onOpen}
+    >
+      <span class="led slot" style={{ '--lc': 'var(--state-wait)', height: '30px', fontSize: '20px' }} aria-hidden="true">{count > 9 ? '9+' : count}</span>
+      <span class="min-w-0">
+        <span class="block truncate" style={{ font: '600 15px/1.25 var(--serif)', letterSpacing: '-0.01em' }}>{sessionLabel(session)}</span>
+        <span class="block truncate" style={{ marginTop: '3px', fontSize: '12px', color: 'var(--ink-2)' }}>{count} new comment{count === 1 ? '' : 's'} · {where}</span>
+      </span>
+      <LaneButton label="Read" onClick={onOpen} />
+    </div>
+  )
+}
+
 /* ── Lane ── */
 
 // Enter on a focused control belongs to that control
@@ -89,6 +111,9 @@ const ownsEnter = (el: EventTarget | null): boolean =>
 export const Lane: FunctionComponent<{ spaces: CWSession[]; project: string | null; onOpen: (s: CWSession) => void }> = ({ spaces, project, onOpen }) => {
   const states = sessionStates.value
   const asks = useMemo(() => laneSessions(spaces, states, project), [spaces, states, project])
+  const counts = updateCounts.value
+  const commented = useMemo(() => commentSessions(spaces, states, counts, project), [spaces, states, counts, project])
+  const readComments = (s: CWSession) => { updatesDrawerFor.value = sessionKey(s); onOpen(s) }
   const chosen = useSignal<string | null>(null)
   const selectedKey = asks.some(s => sessionKey(s) === chosen.value) ? chosen.value : asks[0] ? sessionKey(asks[0]) : null
   const listRef = useRef<HTMLDivElement>(null)
@@ -137,11 +162,19 @@ export const Lane: FunctionComponent<{ spaces: CWSession[]; project: string | nu
             onOpen={() => onOpen(s)}
           />
         ))}
-        {asks.length === 0 && (
+        {asks.length === 0 && commented.length === 0 && (
           <div style={{ margin: '8px 0', padding: '24px 20px', borderRadius: '12px', border: '1px dashed var(--hair-2)', color: 'var(--ink-3)', fontSize: '13px', lineHeight: 1.5 }}>
             <b style={{ display: 'block', font: '400 18px var(--serif)', color: 'var(--ink)', marginBottom: '4px' }}>Nothing needs you</b>
             Agents keep working. An approval, a question or an error lands here, oldest first.
           </div>
+        )}
+        {commented.length > 0 && (
+          <>
+            <h3 class="flex items-baseline" style={{ gap: '8px', margin: asks.length ? '14px 4px 0' : '4px 4px 0', font: '600 15px/1.2 var(--serif)', color: 'var(--ink-2)' }}>
+              New comments<span style={{ font: '400 12px/1 var(--font)', color: 'var(--ink-3)' }}>on tickets and pull requests</span>
+            </h3>
+            {commented.map(s => <CommentCard key={sessionKey(s)} session={s} count={counts[sessionKey(s)] ?? 0} onOpen={() => readComments(s)} />)}
+          </>
         )}
       </div>
       <div class="relative flex flex-wrap" style={{ marginTop: 'auto', gap: '8px 16px', padding: '16px 20px', boxShadow: 'inset 0 1px 0 var(--hair)', fontSize: '12px', color: 'var(--ink-3)' }}>

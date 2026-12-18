@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals'
-import type { CWSession, SessionStateEntry } from '@forge-dev/core'
+import type { CWSession, SessionStateEntry, UpdatesView } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { phoneFetch, phonePost } from './phoneApi.js'
 import { lastAgentLine, type ConversationItem, type PhoneMe, type PromptInfo } from './config.js'
@@ -9,10 +9,13 @@ import { sessionMcpsUrl, toolsUrl, type SessionMcps, type ToolsInfo } from '../c
 export const phoneSpaces = signal<CWSession[] | null>(null)
 export const phoneStates = signal<Record<string, SessionStateEntry>>({})
 export const phoneMe = signal<PhoneMe | null>(null)
+// unread comments per session on its ticket, page and pull requests
+export const phoneUpdateCounts = signal<Record<string, number>>({})
 
 const STATES_MS = 2000
 const SPACES_MS = 10_000
 const ME_MS = 30_000
+const UPDATES_MS = 30_000
 
 export async function loadSpaces(): Promise<void> {
   const res = await phoneFetch<CWSession[]>('/api/cw/spaces')
@@ -30,8 +33,13 @@ export async function loadMe(): Promise<void> {
   phoneMe.value = res.ok && res.data?.keepAwake ? res.data : null
 }
 
+export async function loadUpdateCounts(): Promise<void> {
+  const res = await phoneFetch<{ counts: Record<string, number> }>('/api/cw/updates')
+  if (res.ok && res.data?.counts) phoneUpdateCounts.value = res.data.counts
+}
+
 // Retry and coming back to the app: everything at once
-export const refreshPhone = () => Promise.all([loadStates(), loadSpaces(), loadMe()]).then(() => undefined)
+export const refreshPhone = () => Promise.all([loadStates(), loadSpaces(), loadMe(), loadUpdateCounts()]).then(() => undefined)
 
 let users = 0
 let timers: Array<ReturnType<typeof setInterval>> = []
@@ -46,6 +54,7 @@ export function watchPhoneData(): () => void {
       setInterval(() => { if (visible()) void loadStates() }, STATES_MS),
       setInterval(() => { if (visible()) void loadSpaces() }, SPACES_MS),
       setInterval(() => { if (visible()) void loadMe() }, ME_MS),
+      setInterval(() => { if (visible()) void loadUpdateCounts() }, UPDATES_MS),
     ]
     document.addEventListener('visibilitychange', onVisibility)
   }
@@ -206,4 +215,32 @@ export async function loadPrompt(key: string, project: string, sessionDir: strin
   const res = await phoneFetch<PromptInfo>(sessionApi('permission', project, sessionDir))
   if (res.ok) phonePrompts.value = { ...phonePrompts.value, [key]: res.data }
   else promptFor.delete(key)
+}
+
+/* ── Comments on a session's ticket and pull requests ── */
+
+export const phoneUpdates = signal<Record<string, UpdatesView>>({})
+
+export async function loadSessionUpdates(project: string, sessionDir: string): Promise<void> {
+  const res = await phoneFetch<UpdatesView>(sessionApi('updates', project, sessionDir))
+  if (res.ok) phoneUpdates.value = { ...phoneUpdates.value, [`${project}::${sessionDir}`]: res.data }
+}
+
+export async function markUpdatesSeen(project: string, sessionDir: string, ids: string[] | 'all'): Promise<boolean> {
+  const res = await phonePost(`${sessionApi('updates', project, sessionDir)}/seen`, ids === 'all' ? { all: true } : { ids })
+  if (!res.ok && res.kind === 'refused') showToast(res.error ?? 'Could not mark it seen', 'error')
+  await Promise.all([loadSessionUpdates(project, sessionDir), loadUpdateCounts()])
+  return res.ok
+}
+
+// pastes the comment into the session's terminal on the Mac, without Enter; a closed session is resumed first
+export async function sendUpdate(project: string, sessionDir: string, id: string): Promise<boolean> {
+  const res = await phonePost(`${sessionApi('updates', project, sessionDir)}/send`, { id })
+  if (!res.ok) {
+    if (res.kind === 'refused') showToast(res.status === 409 ? 'Resume the session on the Mac first, then send it' : res.error ?? 'Could not send it', 'error')
+    return false
+  }
+  showToast('Pasted into the terminal; reply with it or press Enter on the Mac', 'success')
+  await Promise.all([loadSessionUpdates(project, sessionDir), loadUpdateCounts()])
+  return true
 }

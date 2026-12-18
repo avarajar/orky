@@ -233,11 +233,12 @@ function toPullRequestInfo(raw: RawPullRequest): FoundPullRequest {
   }
 }
 
-function ghUnavailable(result: RunResult): PullRequestInfo {
-  if (result.code === 127 && result.stderr === 'ENOENT') return { status: 'unavailable', reason: 'gh is not installed' }
-  const firstLine = result.stderr.split('\n').map(line => line.trim()).find(line => line.length > 0)
-  return { status: 'unavailable', reason: firstLine ?? 'gh failed' }
+export function ghFailureReason(result: RunResult): string {
+  if (result.code === 127 && result.stderr === 'ENOENT') return 'gh is not installed'
+  return result.stderr.split('\n').map(line => line.trim()).find(line => line.length > 0) ?? 'gh failed'
 }
+
+const ghUnavailable = (result: RunResult): PullRequestInfo => ({ status: 'unavailable', reason: ghFailureReason(result) })
 
 const UNEXPECTED: PullRequestInfo = { status: 'unavailable', reason: 'gh returned unexpected output' }
 
@@ -386,6 +387,27 @@ export async function buildTaskReviewState(session: CWSession, projectPath: stri
     workspace: 'ready', branch, base, uncommitted, commits, upstream, unpushed, diff, pr, prs,
     github: githubLink({ repo, kind: 'task', pr, branch, base, upstream, commits, uncommitted }),
     closeWarnings: closeWarningsFor({ workspace: 'ready', uncommitted, commits, base, unpushed, pr, gitFailed: false }),
+  }
+}
+
+export type ReviewStates = {
+  get(key: string, session: CWSession, projectPath: string | null, fresh?: boolean): Promise<TaskReviewState>
+  forget(key: string): void
+}
+
+// each session's review state, built at most once per ttl and shared by every reader
+export function createReviewStates(deps: ReviewDeps, ttlMs = 30_000): ReviewStates {
+  const cache = new Map<string, { at: number; value: Promise<TaskReviewState> }>()
+  return {
+    get(key, session, projectPath, fresh = false) {
+      const cached = cache.get(key)
+      if (!fresh && cached && Date.now() - cached.at < ttlMs) return cached.value
+      const value = buildTaskReviewState(session, projectPath, deps)
+      cache.set(key, { at: Date.now(), value })
+      value.catch(() => cache.delete(key))
+      return value
+    },
+    forget: (key) => { cache.delete(key) },
   }
 }
 
