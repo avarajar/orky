@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.82 (2026-12-18)
+
 ### Fixed
 
 - A general session on Codex, Pi or OpenCode can pick its model (New task, the start card, start by voice, the phone and agent profiles); it reaches the harness through `cw launch --model`, which needs the CW that comes with this version.
