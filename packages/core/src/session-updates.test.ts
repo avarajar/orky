@@ -6,7 +6,7 @@ import type { CWSession } from './cw-types.js'
 import type { ToolCallResult } from './mcp-proxy.js'
 import type { RunResult } from './task-review.js'
 import {
-  SessionUpdates, excerptOf, issueTitle, linearIssueId, notionPageId, parseGithubLines, parseLinearComments, parseNotionComments, pasteText, sourcesFor, terminalSafe,
+  SessionUpdates, excerptOf, issueFields, lineDiff, linearIssueId, snapshotChanges, notionPageId, parseGithubLines, parseLinearComments, parseNotionComments, pasteText, sourcesFor, terminalSafe,
   type ClosedSession,
   type PullRef,
 } from './session-updates.js'
@@ -82,7 +82,7 @@ describe('paste text', () => {
   })
 })
 
-function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: PullRef[]; live?: string[]; closed?: ClosedSession[] } = {}) {
+function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => RunResult; paste?: boolean; file?: string; s?: CWSession; prs?: PullRef[]; live?: string[]; closed?: ClosedSession[]; issue?: () => ToolCallResult } = {}) {
   let clock = Date.parse('2026-12-16T12:00:00Z')
   const pasted: string[] = []
   const file = over.file ?? join(mkdtempSync(join(tmpdir(), 'updates-')), 'session-updates.json')
@@ -101,6 +101,7 @@ function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => R
     callTool: async (_dir, _c, tool) => {
       toolCalls.push(tool)
       if (tool === 'whoami') return { ok: true, texts: [JSON.stringify({ user: { id: 'u-me' } })] }
+      if (tool === 'get_issue' && over.issue) return over.issue()
       return over.calls ? over.calls() : answer
     },
     run: async (_bin, args) => (over.run ? over.run(args) : { code: 0, stdout: '', stderr: '' }),
@@ -110,6 +111,41 @@ function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => R
 }
 
 describe('SessionUpdates', () => {
+  it('does not take a re-signed file link for an edit', async () => {
+    const signed = (sig: string) => ({ ...comment('a'), body: `See ![shot](https://uploads.example.test/a/b.png?signature=${sig}&expires=1)` })
+    const t = setup()
+    t.answer(linearAnswer([signed('one')]))
+    await t.updates.tick()
+    t.answer(linearAnswer([signed('two')]))
+    await t.updates.check('app', 'task-abc')
+    expect(t.updates.counts()).toEqual({})
+    expect(snapshotChanges({ key: 'k', source: 'linear', where: 'X-1', url: 'u', ref: 'X-1' }, { text: 'img https://u.test/f.png?s=1' }, { text: 'img https://u.test/f.png?s=2' }, 'T')).toEqual([])
+  })
+
+  it('brings an edited comment back as new, and keeps the person\'s own edits quiet', async () => {
+    const t = setup()
+    await t.updates.tick()
+    t.answer(linearAnswer([{ ...comment('a'), body: 'body a, edited', updatedAt: '2026-12-16T11:00:00Z' }, comment('ccc', 'Me', 'u-me')]))
+    await t.updates.check('app', 'task-abc')
+    expect(t.updates.view('app', 'task-abc').items.find(i => i.id === 'linear:a')).toMatchObject({ state: 'new', edited: true, body: 'body a, edited', at: '2026-12-16T11:00:00Z' })
+    t.answer(linearAnswer([{ ...comment('a'), body: 'body a, edited' }, { ...comment('ccc', 'Me', 'u-me'), body: 'mine, edited' }]))
+    await t.updates.check('app', 'task-abc')
+    expect(t.updates.view('app', 'task-abc').items.find(i => i.id === 'linear:ccc')).toMatchObject({ state: 'seen', body: 'mine, edited' })
+    expect(t.fresh.map(([, ids]) => ids)).toEqual([['linear:a']])
+  })
+
+  it('tells when the ticket\'s description or status changes, after the first read', async () => {
+    let issue = { title: 'Keys', description: 'Rotate them', status: 'Todo' }
+    const t = setup({ issue: () => ({ ok: true, texts: [JSON.stringify(issue)] }) })
+    await t.updates.tick()
+    expect(t.updates.view('app', 'task-abc').sources[0]).toMatchObject({ title: 'Keys', snapshot: { text: 'Rotate them', status: 'Todo' } })
+    issue = { title: 'Keys', description: 'Rotate them\nWith a grace window', status: 'In Progress' }
+    await t.updates.check('app', 'task-abc')
+    const items = t.updates.view('app', 'task-abc').items.filter(i => i.kind)
+    expect(items.map(i => [i.kind, i.body, i.state])).toEqual(expect.arrayContaining([['status', 'Todo → In Progress', 'new'], ['edit', '+ With a grace window', 'new']]))
+    expect(t.updates.counts()).toEqual({ 'app::task-abc': 2 })
+  })
+
   it('reads a closed session every 10 minutes, hourly once it has not been opened for 15 days, and says what is new', async () => {
     const recent = setup({ live: [], closed: [{ key: 'app::task-abc', lastOpened: '2026-12-10T12:00:00Z' }] })
     await recent.updates.tick()
@@ -213,7 +249,8 @@ describe('SessionUpdates', () => {
     })
     await t.updates.tick()
     expect(seen[0]).toEqual(['api', 'user', '--jq', '.login'])
-    expect(seen.slice(1).map(a => a[2])).toEqual(['repos/acme/app/issues/7/comments?per_page=100', 'repos/acme/app/pulls/7/comments?per_page=100', 'repos/acme/app/pulls/7/reviews?per_page=100'])
+    expect(seen.filter(a => a[1] === '--paginate').map(a => a[2])).toEqual(['repos/acme/app/issues/7/comments?per_page=100', 'repos/acme/app/pulls/7/comments?per_page=100', 'repos/acme/app/pulls/7/reviews?per_page=100'])
+    expect(seen.some(a => a[1] === 'repos/acme/app/pulls/7')).toBe(true)
     expect(t.updates.view('app', 'task-abc').items).toMatchObject([{ id: 'github:issue:1', where: 'PR #7', state: 'history' }])
   })
 
@@ -241,9 +278,24 @@ describe('source details', () => {
     expect(parseGithubLines(JSON.stringify({ ...row, side: 'LEFT' }), 'review-comment', 'PR #7', null)[0].excerpt).toBeUndefined()
   })
 
-  it('reads an issue title from get_issue', () => {
-    expect(issueTitle(['nope', JSON.stringify({ id: 'X-1', title: ' Rotate keys ' })])).toBe('Rotate keys')
-    expect(issueTitle([JSON.stringify({ id: 'X-1' })])).toBeNull()
+  it('reads an issue\'s title, description and status from get_issue', () => {
+    expect(issueFields(['nope', JSON.stringify({ id: 'X-1', title: ' Rotate keys ', description: 'Do it', status: 'In Progress' })]))
+      .toEqual({ title: 'Rotate keys', snapshot: { text: 'Do it', status: 'In Progress' } })
+    expect(issueFields([JSON.stringify({ id: 'X-1' })])).toBeNull()
+  })
+
+  it('diffs lines, leaving the common ones out', () => {
+    expect(lineDiff('a\nb\nc\nd', 'a\nB\nc\nd\ne')).toBe('- b\n+ B\n+ e')
+    expect(lineDiff('same', 'same')).toBe('')
+    expect(lineDiff('', Array.from({ length: 50 }, (_, i) => `l${i}`).join('\n'), 3)).toBe('+ l0\n+ l1\n+ l2\n… 47 more changed lines')
+  })
+
+  it('turns a changed description or status into updates, and keeps the first copy quiet', () => {
+    const src = { key: 'linear:ABC-1', source: 'linear' as const, where: 'ABC-1', url: 'u', ref: 'ABC-1' }
+    expect(snapshotChanges(src, undefined, { text: 'x', status: 'Todo' }, 'T')).toEqual([])
+    const items = snapshotChanges(src, { text: 'one\ntwo', status: 'Todo' }, { text: 'one\nthree', status: 'In Progress' }, 'T')
+    expect(items.map(i => [i.kind, i.author, i.body])).toEqual([['status', 'Status', 'Todo → In Progress'], ['edit', 'Description', '- two\n+ three']])
+    expect(snapshotChanges(src, { text: 'same', status: 'Todo' }, { text: 'same ', status: 'Todo' }, 'T')).toEqual([])
   })
 
   it('carries a pull request\'s title and verdict', () => {

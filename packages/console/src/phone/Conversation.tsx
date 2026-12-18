@@ -13,7 +13,7 @@ import { CloseButton } from './CloseButton.js'
 import { MenuChoices } from './MenuChoices.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
 import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
-import { loadPrompt, loadTools, phonePrompts, phoneTools, phoneUpdateCounts } from './store.js'
+import { loadPrompt, loadSessionUpdates, loadTools, phonePrompts, phoneTools, phoneUpdateCounts, phoneUpdates } from './store.js'
 import { UpdatesSheet, updatesSheetOpen } from './UpdatesSheet.js'
 
 const POLL_MS = 2000
@@ -106,6 +106,9 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
   const harness = session?.harness
   const claude = (harness ?? 'claude') === 'claude'
   const unread = phoneUpdateCounts.value[key] ?? 0
+  // the button shows for any session with a ticket, page or pull request watched, grey until something is new
+  useEffect(() => { void loadSessionUpdates(project, sessionDir) }, [project, sessionDir, unread])
+  const watched = (phoneUpdates.value[`${project}::${sessionDir}`]?.sources.length ?? 0) > 0
 
   // a push notification about new comments lands here with ?updates=1
   useEffect(() => {
@@ -180,7 +183,7 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
           <b>{session ? sessionLabel(session) : sessionDir}</b>
           <span>{facts}</span>
         </div>
-        {unread > 0 && <button class="ph-more" style={{ color: 'var(--state-wait)' }} onClick={() => { updatesSheetOpen.value = true }}>Comments {unread}</button>}
+        {(unread > 0 || watched) && <button class="ph-more" style={unread > 0 ? { color: 'var(--state-wait)' } : undefined} onClick={() => { updatesSheetOpen.value = true }}>{unread > 0 ? `Updates ${unread}` : 'Updates'}</button>}
         {claude && mode === 'reply' && <button class="ph-more" onClick={() => { toolsSheetOpen.value = true }}>Tools</button>}
         <button class="ph-more" onClick={() => navigate(screenPath(project, sessionDir))}>Screen</button>
         {entry && <CloseButton class="ph-more" project={project} sessionDir={sessionDir} onClosed={goBack} />}

@@ -84,12 +84,20 @@ export class PushNotifier {
     this.pending.clear()
   }
 
-  // new comments on a session's ticket, page or pull requests: how many and where, never what they say
-  onUpdates(key: string, wheres: string[]): Promise<void> {
-    if (!wheres.length) return Promise.resolve()
-    const places = [...new Set(wheres)]
+  // new comments, or a changed description or status, on a session's ticket, page or pull requests: how many,
+  // of what kind and where, never what they say
+  onUpdates(key: string, updates: Array<{ where: string; kind?: 'comment' | 'edit' | 'status' }>): Promise<void> {
+    if (!updates.length) return Promise.resolve()
+    const places = [...new Set(updates.map(u => u.where))]
     const where = places.length > 2 ? `${places.slice(0, 2).join(', ')} and more` : places.join(' and ')
-    return this.deliver(key, `${wheres.length} new comment${wheres.length === 1 ? '' : 's'} on ${where}`, '?updates=1')
+    const comments = updates.filter(u => !u.kind || u.kind === 'comment').length
+    const parts = [
+      comments ? `${comments} new comment${comments === 1 ? '' : 's'}` : '',
+      updates.some(u => u.kind === 'edit') ? 'an edited description' : '',
+      updates.some(u => u.kind === 'status') ? 'a new status' : '',
+    ].filter(Boolean)
+    const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+    return this.deliver(key, `${what[0].toUpperCase()}${what.slice(1)} on ${where}`, '?updates=1')
   }
 
   private async flush(key: string): Promise<void> {
