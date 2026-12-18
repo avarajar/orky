@@ -361,7 +361,7 @@ function App() {
     const { openTabs, spaces: all, openSession: open } = sessionsRef.current
     const session = openTabs.find(s => sessionKey(s) === key) ?? all.find(s => sessionKey(s) === key)
     if (!session) return
-    notify(`${sessionLabel(session)}: ${count} new comment${count === 1 ? '' : 's'}`, projectOf(session) || session.account, `updates:${key}`, () => {
+    notify(`${sessionLabel(session)}: ${count} update${count === 1 ? '' : 's'} on its ticket or pull requests`, projectOf(session) || session.account, `updates:${key}`, () => {
       updatesDrawerFor.value = key
       open(session)
     })

@@ -111,6 +111,17 @@ function setup(over: { calls?: () => ToolCallResult; run?: (args: string[]) => R
 }
 
 describe('SessionUpdates', () => {
+  it('does not take a re-signed file link for an edit', async () => {
+    const signed = (sig: string) => ({ ...comment('a'), body: `See ![shot](https://uploads.example.test/a/b.png?signature=${sig}&expires=1)` })
+    const t = setup()
+    t.answer(linearAnswer([signed('one')]))
+    await t.updates.tick()
+    t.answer(linearAnswer([signed('two')]))
+    await t.updates.check('app', 'task-abc')
+    expect(t.updates.counts()).toEqual({})
+    expect(snapshotChanges({ key: 'k', source: 'linear', where: 'X-1', url: 'u', ref: 'X-1' }, { text: 'img https://u.test/f.png?s=1' }, { text: 'img https://u.test/f.png?s=2' }, 'T')).toEqual([])
+  })
+
   it('brings an edited comment back as new, and keeps the person\'s own edits quiet', async () => {
     const t = setup()
     await t.updates.tick()

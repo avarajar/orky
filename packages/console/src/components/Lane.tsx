@@ -95,7 +95,7 @@ const CommentCard: FunctionComponent<{ session: CWSession; count: number; onOpen
       <span class="led slot" style={{ '--lc': 'var(--state-wait)', height: '30px', fontSize: '20px' }} aria-hidden="true">{count > 9 ? '9+' : count}</span>
       <span class="min-w-0">
         <span class="block truncate" style={{ font: '600 15px/1.25 var(--serif)', letterSpacing: '-0.01em' }}>{sessionLabel(session)}</span>
-        <span class="block truncate" style={{ marginTop: '3px', fontSize: '12px', color: 'var(--ink-2)' }}>{count} new comment{count === 1 ? '' : 's'} · {where}</span>
+        <span class="block truncate" style={{ marginTop: '3px', fontSize: '12px', color: 'var(--ink-2)' }}>{count} new update{count === 1 ? '' : 's'} · {where}</span>
       </span>
       <LaneButton label="Read" onClick={onOpen} />
     </div>
@@ -171,7 +171,7 @@ export const Lane: FunctionComponent<{ spaces: CWSession[]; project: string | nu
         {commented.length > 0 && (
           <>
             <h3 class="flex items-baseline" style={{ gap: '8px', margin: asks.length ? '14px 4px 0' : '4px 4px 0', font: '600 15px/1.2 var(--serif)', color: 'var(--ink-2)' }}>
-              New comments<span style={{ font: '400 12px/1 var(--font)', color: 'var(--ink-3)' }}>on tickets and pull requests</span>
+              New on tickets<span style={{ font: '400 12px/1 var(--font)', color: 'var(--ink-3)' }}>comments, edits and status</span>
             </h3>
             {commented.map(s => <CommentCard key={sessionKey(s)} session={s} count={counts[sessionKey(s)] ?? 0} onOpen={() => readComments(s)} />)}
           </>

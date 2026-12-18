@@ -134,7 +134,7 @@ const CommentRow: FunctionComponent<{ project: string; sessionDir: string; label
   <button class="ph-mini" onClick={() => { updatesSheetOpen.value = true; navigate(sessionPath(project, sessionDir)) }}>
     <span class="led" style={{ '--lc': 'var(--state-wait)', minWidth: '24px', height: '22px', fontSize: '15px' }}>{count > 9 ? '9+' : count}</span>
     <span class="ph-mini-t">{label}<span class="ph-mini-p">{project}</span></span>
-    <span class="ph-mini-m">new comment{count === 1 ? '' : 's'}</span>
+    <span class="ph-mini-m">new update{count === 1 ? '' : 's'}</span>
   </button>
 )
 
@@ -200,7 +200,7 @@ export const NeedsList: FunctionComponent = () => {
             ? <div class="ph-done">Nothing needs you ✓</div>
             : needs.map(card => <NeedCard key={card.key} card={card} entry={states[card.key]!} />)}
           {commented.length > 0 && <>
-            <div class="ph-sec"><span>New comments</span><span>{commented.length}</span></div>
+            <div class="ph-sec"><span>New on tickets</span><span>{commented.length}</span></div>
             {commented.map(s => s.sessionDir && <CommentRow key={sessionKey(s)} project={s.project} sessionDir={s.sessionDir} label={sessionLabel(s)} count={counts[sessionKey(s)] ?? 0} />)}
           </>}
           {working.length > 0 && <>

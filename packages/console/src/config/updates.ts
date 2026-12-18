@@ -39,7 +39,9 @@ export function sourceFacts(view: UpdatesView | null): SourceFacts[] {
   const items = view?.items ?? []
   return (view?.sources ?? []).map(source => {
     const mine = items.filter(i => belongsTo(i, source))
-    return { source, unseen: mine.filter(i => i.state === 'new').length, total: mine.length, lastAt: mine.map(i => i.at).filter(Boolean).sort().at(-1) ?? null }
+    // total and last time count comments; an edit or a status change is not one
+    const comments = mine.filter(i => !i.kind || i.kind === 'comment')
+    return { source, unseen: mine.filter(i => i.state === 'new').length, total: comments.length, lastAt: comments.map(i => i.at).filter(Boolean).sort().at(-1) ?? null }
   })
 }
 
@@ -55,7 +57,8 @@ export function figureTone(view: UpdatesView | null): FigureTone {
 export function summaryLine(view: UpdatesView | null): { lead: string; rest: string } {
   const fresh = groupUpdates(view).fresh
   if (fresh.length) {
-    const names = [...new Set(fresh.map(i => i.author))]
+    const names = [...new Set(fresh.filter(i => !i.kind || i.kind === 'comment').map(i => i.author))]
+    if (!names.length) return { lead: `${fresh.length} new`, rest: ` change${fresh.length === 1 ? '' : 's'} on the ticket` }
     const rest = names.length > 1 ? ` and ${names.length - 1} other${names.length > 2 ? 's' : ''}` : ''
     return { lead: `${fresh.length} new`, rest: ` from ${names[0]}${rest}` }
   }

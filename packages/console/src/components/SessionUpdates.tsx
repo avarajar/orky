@@ -42,8 +42,8 @@ export const UpdatesPill: FunctionComponent<{ sessionKey: string }> = ({ session
     <span
       class="mono inline-flex items-center shrink-0"
       style={{ gap: '4px', height: '18px', padding: '0 7px', borderRadius: 'var(--r-pill)', fontSize: '11px', fontWeight: 600, color: 'var(--state-wait)', background: 'color-mix(in srgb, var(--state-wait) 18%, transparent)' }}
-      title={`${n} new comment${n === 1 ? '' : 's'} on the ticket, page or pull requests`}
-      aria-label={`${n} new comment${n === 1 ? '' : 's'}`}
+      title={`${n} new update${n === 1 ? '' : 's'} on the ticket, page or pull requests`}
+      aria-label={`${n} new update${n === 1 ? '' : 's'}`}
     >
       {icon('i-lucide-message-square', 11)}{n}
     </span>
@@ -160,6 +160,25 @@ const SourceRow: FunctionComponent<{ facts: SourceFacts; onCheck: () => void }> 
   )
 }
 
+// who or what an update is: a comment's author, or what changed on the ticket, page or pull request
+const changeTitle = (item: StoredUpdate): string =>
+  item.kind === 'status' ? 'Status changed' : item.kind === 'edit' ? `${item.author} edited` : item.author
+
+// a changed description or page: added lines in green, removed ones struck through, never red
+const DiffBlock: FunctionComponent<{ text: string }> = ({ text }) => (
+  <div class="upd-snip" style={{ padding: '6px 0' }}>
+    {text.split('\n').map((line, i) => {
+      const added = line.startsWith('+ '), removed = line.startsWith('- ')
+      return (
+        <div key={i} class="ln" style={{ gridTemplateColumns: '22px 1fr', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: added ? 'color-mix(in srgb, var(--green) 10%, transparent)' : undefined }}>
+          <i style={{ color: added ? 'var(--green)' : 'var(--ink-4)' }}>{added ? '+' : removed ? '−' : ''}</i>
+          <span style={removed ? { color: 'var(--ink-3)', textDecoration: 'line-through' } : added ? undefined : { color: 'var(--ink-3)' }}>{added || removed ? line.slice(2) : line}</span>
+        </div>
+      )
+    })}
+  </div>
+)
+
 // the lines a review comment points at, the commented one marked
 const Excerpt: FunctionComponent<{ item: StoredUpdate }> = ({ item }) => {
   const ex = item.excerpt
@@ -178,6 +197,7 @@ const UpdateCard: FunctionComponent<{
 }> = ({ item, focused, busy, onFocus, onSend, onSeen }) => {
   const [open, setOpen] = useState(false)
   const fresh = item.state === 'new'
+  const change = item.kind === 'edit' || item.kind === 'status'
   const ref = useRef<HTMLElement>(null)
   useEffect(() => { if (focused && !ref.current?.contains(document.activeElement)) ref.current?.focus() }, [focused])
   const quiet = { fontSize: '13px', color: 'var(--ink-2)' }
@@ -192,15 +212,18 @@ const UpdateCard: FunctionComponent<{
         onFocus={onFocus}
       >
         <div class="grid items-center" style={{ gridTemplateColumns: '30px minmax(0,1fr) auto', columnGap: '10px' }}>
-          <span class="upd-av" aria-hidden="true" style={{ background: avatarHue(item.author) }}>{initials(item.author)}</span>
+          {change
+            ? <span class="upd-av" aria-hidden="true" style={{ background: 'var(--card-2)', color: 'var(--ink-2)', boxShadow: 'inset 0 0 0 1px var(--hair-2)' }}>{icon(item.kind === 'status' ? 'i-lucide-arrow-right-left' : 'i-lucide-pencil-line', 14)}</span>
+            : <span class="upd-av" aria-hidden="true" style={{ background: avatarHue(item.author) }}>{initials(item.author)}</span>}
           <span class="min-w-0">
-            <span class="block truncate" style={{ font: '600 14px/1.15 var(--serif)', letterSpacing: '-0.01em' }}>{item.author}</span>
+            <span class="block truncate" style={{ font: '600 14px/1.15 var(--serif)', letterSpacing: '-0.01em' }}>{changeTitle(item)}</span>
             <span class="flex items-center min-w-0" style={{ gap: '6px', marginTop: '3px', fontSize: '12px', color: 'var(--ink-3)' }}>
               <span class={`upd-mini ${SOURCE_CLASS[item.source]}`}><SourceMark source={item.source} /></span>
               <span class="truncate">{item.excerpt ? `Review on ${item.where}` : item.where}</span>
             </span>
           </span>
           <span class="flex items-center" style={{ gap: '8px', fontSize: '12px', color: 'var(--ink-3)' }}>
+            {item.edited && <span class="upd-verdict" style={{ height: '18px', fontSize: '11px' }}>Edited</span>}
             {fresh && <span class="upd-new">New</span>}
             {item.at && <time dateTime={item.at} title={new Date(item.at).toLocaleString()}>{shortAgo(item.at)}</time>}
             {item.url && (
@@ -212,11 +235,11 @@ const UpdateCard: FunctionComponent<{
         </div>
         {item.context && !item.excerpt && <div class="truncate" style={{ fontSize: '12px', color: 'var(--ink-3)', fontStyle: 'italic' }} title={item.context}>On {item.context}</div>}
         {(fresh || open) && <Excerpt item={item} />}
-        <div
+        {item.kind === 'edit' ? <DiffBlock text={item.body} /> : <div
           class="upd-body cursor-pointer"
           style={fresh ? undefined : open ? quiet : { ...quiet, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
           onClick={() => setOpen(!open)}
-        >{item.body}</div>
+        >{item.body}</div>}
         {fresh && (
           <div class="flex items-center" style={{ gap: '8px' }}>
             <button type="button" disabled={busy} class="key-press inline-flex items-center" aria-keyshortcuts="S" onClick={onSend}

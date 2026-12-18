@@ -125,6 +125,10 @@ export function sourcesFor(session: CWSession, pullRequests: PullRef[]): Watched
   return sources
 }
 
+// what a text says, without the parts that change on every read: Linear and Notion sign their file links
+// with a fresh query each time
+export const stableText = (text: string): string => text.replace(/(https?:\/\/[^\s)\]"'<>?]+)\?[^\s)\]"'<>]*/g, '$1').trim()
+
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   (value === undefined ? {} : { [key]: value } as Record<K, V>)
 
@@ -235,7 +239,7 @@ export function mergeRead(record: SessionRecord, sourceKey: string, found: Sessi
     const before = known.get(item.id)
     if (before) {
       // the same comment with other words: someone edited it; the person's own edits only update the text
-      if (before.body.trim() === item.body.trim()) continue
+      if (stableText(before.body) === stableText(item.body)) continue
       before.body = item.body
       if (own) continue
       Object.assign(before, { state: 'new', edited: true, at: editedAt || before.at })
@@ -301,8 +305,8 @@ export function snapshotChanges(source: WatchedSource, before: SourceSnapshot | 
       author: 'Status', body: `${before.status} → ${after.status}`, at,
     })
   }
-  if (before.text.trim() !== after.text.trim()) {
-    const diff = lineDiff(before.text, after.text)
+  if (stableText(before.text) !== stableText(after.text)) {
+    const diff = lineDiff(stableText(before.text), stableText(after.text))
     if (diff) items.push({
       id: `${source.key}:edit:${hash(after.text)}`, source: source.source, where: source.where, url: source.url, kind: 'edit',
       author: WHAT_CHANGED[source.source], body: diff, at,
