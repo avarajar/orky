@@ -10,7 +10,7 @@ import { FIELD_MIC_PAD, FieldVoice } from './VoiceButton.js'
 import { appendText } from '../config/voice.js'
 import { quickHarness, quickModel, quickStart, type ProjectMap } from '../config/quickStart.js'
 import { harnesses } from '../hooks/useHarnesses.js'
-import { harnessReady, modelApplies, readyProfiles, startTypeOf } from '../config/models.js'
+import { harnessReady, readyProfiles, startTypeOf } from '../config/models.js'
 import { agentConfig } from '../hooks/useModels.js'
 import { ModelPicker } from './ModelPicker.js'
 
@@ -105,7 +105,7 @@ export const StartCard: FunctionComponent<StartCardProps> = ({ projects, account
   const harnessOptions = !doctor || type === 'loop' ? [] : doctor.harnesses
     .filter(h => harnessReady(doctor, account, h.name))
     .map(h => ({ value: h.name, label: getHarnessStyle(h.name).label }))
-  const canPickModel = Boolean(doctor && account) && modelApplies(type, harness)
+  const canPickModel = Boolean(doctor && account)
   const fallback = profiles.find(p => p.id === config.defaults[startTypeOf(type)])
   const unpicked = pickedHarness ? quickHarness({ type, project, account, projects }) : harness
   const agentOptions = [

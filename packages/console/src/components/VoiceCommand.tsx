@@ -4,7 +4,7 @@ import { signal } from '@preact/signals'
 import { ActionButton, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
 import { findCell, getHarnessStyle, getTypeStyle, projectOf, quickLabel, sessionLabel, sessionTypeOf, soft } from '../config/types.js'
-import { modelApplies, pickHarness, pickModel } from '../config/models.js'
+import { pickHarness, pickModel } from '../config/models.js'
 import { agentConfig } from '../hooks/useModels.js'
 import { isTypingTarget } from '../config/lane.js'
 import { errorText, postJson, requestJson } from '../config/api.js'
@@ -44,7 +44,7 @@ function planFor(c: Command, projects: ProjectMap, accounts: string[]): Plan {
     ? said || (project ? projects[project].account : '') || startAccount.value || accounts[0] || ''
     : said || (project ? projects[project].account : '')
   const harness = c.harness ?? pickHarness(c.type, project, account, projects, doctor, agentConfig.value)
-  const model = modelApplies(c.type, harness) ? c.model ?? (pickModel(c.type, harness, agentConfig.value) || undefined) : undefined
+  const model = c.model ?? (pickModel(c.type, harness, agentConfig.value) || undefined)
   const problems: string[] = missingFor(c).map(m => m === 'project' ? 'Which project? Say “en <project>”.'
     : m === 'task' ? 'What should it work on? Say a ticket, a PR or “para <what>”.'
     : 'A loop needs its prompt and interval: open it in New task.')

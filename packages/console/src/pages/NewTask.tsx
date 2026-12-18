@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'preact/hooks'
 import { ActionButton, Drawer, Tabs, ToggleSwitch, showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
 import { findCell, getHarnessStyle, soft } from '../config/types.js'
-import { modelApplies, pickHarness, pickModel, profileSummary, readyProfiles } from '../config/models.js'
+import { pickHarness, pickModel, profileSummary, readyProfiles } from '../config/models.js'
 import { agentConfig } from '../hooks/useModels.js'
 import { ModelPicker } from '../components/ModelPicker.js'
 import { Dot } from '../components/Dot.js'
@@ -149,7 +149,6 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
 
   const cell = doctor ? findCell(doctor, selectedAccount, harness) : undefined
   const canSkipPermissions = !doctor || supportsIn(response, harness, 'skip_permissions')
-  const showModel = !doctor || modelApplies(type, harness)
   const harnessBlocked = doctor ? harnessUnavailableReason(harness, cell, isLoop) : null
   const harnessName = getHarnessStyle(harness).label
 
@@ -188,7 +187,7 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
       } else if (project) {
         body.project = project
       }
-      body.model = showModel ? (model || undefined) : undefined
+      body.model = model || undefined
       if (harness === 'claude' && disabledMcps.length > 0) body.disabledMcps = disabledMcps.slice(0, MAX_DISABLED)
 
       const res = await fetch('/api/cw/start', {
@@ -334,20 +333,18 @@ export const NewTask: FunctionComponent<NewTaskProps> = ({
         <ClaudeTools project={project} account={selectedAccount} disabled={disabledMcps} onChange={setDisabledMcps} />
       )}
 
-      {showModel && (
-        <div class="grid" style={{ gridTemplateColumns: type === 'dev' ? '1fr 1fr' : '1fr', gap: '10px' }}>
-          <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
-              <span style={labelStyle}>Model</span>
-              <ModelPicker size="md" width="100%" account={selectedAccount} harness={harness} accountModel={cell?.model ?? null} value={model} onChange={setModel} />
-          </div>
-          {type === 'dev' && (
-            <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
-              <span style={labelStyle}>Workflow</span>
-              <Tabs fill size="sm" label="Workflow" tabs={WORKFLOWS} active={workflow} onChange={setWorkflow} />
-            </div>
-          )}
+      <div class="grid" style={{ gridTemplateColumns: type === 'dev' ? '1fr 1fr' : '1fr', gap: '10px' }}>
+        <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
+            <span style={labelStyle}>Model</span>
+            <ModelPicker size="md" width="100%" account={selectedAccount} harness={harness} accountModel={cell?.model ?? null} value={model} onChange={setModel} />
         </div>
-      )}
+        {type === 'dev' && (
+          <div class="flex flex-col min-w-0" style={{ gap: '5px' }}>
+            <span style={labelStyle}>Workflow</span>
+            <Tabs fill size="sm" label="Workflow" tabs={WORKFLOWS} active={workflow} onChange={setWorkflow} />
+          </div>
+        )}
+      </div>
 
       {canSkipPermissions && (
         <div class="flex items-center" style={{ gap: '10px', padding: '10px 12px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-s)' }}>

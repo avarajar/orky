@@ -5,7 +5,6 @@ import { showToast } from '@forge-dev/ui'
 import { QUICK_TYPES, TYPE_STYLES, getHarnessStyle, quickLabel, sessionTypeOf, type QuickType } from '../config/types.js'
 import { parseVoiceCommand, ticketPrefixesOf, type VoiceCommand } from '../config/voiceCommand.js'
 import { quickHarness, quickModel, quickStart, type ProjectMap, type QuickStart } from '../config/quickStart.js'
-import { modelApplies } from '../config/models.js'
 import { loadHarnesses } from '../hooks/useHarnesses.js'
 import { loadAgents } from '../hooks/useModels.js'
 import { useDictation } from '../hooks/useDictation.js'
@@ -80,7 +79,7 @@ const Heard: FunctionComponent<{ cmd: VoiceCommand; projects: ProjectMap; onCanc
   if (!('finishOnMac' in plan)) {
     facts.push(['account', plan.account])
     const harness = quickHarness(plan)
-    const model = modelApplies(plan.type, harness) ? quickModel(plan, harness) : ''
+    const model = quickModel(plan, harness)
     facts.push(['agent', `${getHarnessStyle(harness).label} · ${model || 'default'}`])
   }
   return (
