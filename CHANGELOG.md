@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.84 (2026-12-21)
+
 ### Added
 
 - Pull requests on the session page show their status (Ready to merge, Needs review, Checks failing, Conflicts, Merged…), why, and when GitHub was last read (every minute while the tab is open, reviews included, or with a click). Open ones have a Merge button, on only when GitHub lets them merge; it asks first, with the repository's merge methods, and merges only the commit you saw.
