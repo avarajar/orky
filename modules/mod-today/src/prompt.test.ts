@@ -93,7 +93,15 @@ describe('buildPrompt for Slack', () => {
 describe('READER_TOOLS', () => {
   it('holds no write tool', () => {
     expect(READER_TOOLS.length).toBeGreaterThan(0)
-    expect(READER_TOOLS.filter(t => /send|create|save|update|delete|schedule/.test(t))).toEqual([])
+    expect(READER_TOOLS.filter(t => /send|create|save|update|delete|schedule|post|edit|resolve/i.test(t))).toEqual([])
+  })
+
+  it('names the Linear tools the connector has, and the prompt uses each one', () => {
+    const linear = READER_TOOLS.filter(t => t.includes('Linear')).map(t => t.replace('mcp__claude_ai_Linear__', ''))
+    expect(linear).toEqual(['ListIssues', 'RetrieveEntities', 'QueryIssueActivity', 'GetCurrentUser'])
+    const p = buildPrompt({ since: '2026-11-14T08:00:00Z', slackSince: '2026-11-09T08:00:00Z', sessions: [], projects: [], github: [] })
+    for (const tool of linear) expect(p).toContain(tool)
+    expect(p).not.toMatch(/list_issues|get_issue|list_comments|whoami|hasNextPage/)
   })
 })
 

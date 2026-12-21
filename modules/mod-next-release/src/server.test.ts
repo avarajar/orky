@@ -12,7 +12,9 @@ const RELEASES = {
   ],
   tracker: '1.6.3 (**target** - 1/5/27) --- 1.6.2 (**target** - 12/22/26) --- ✅ 1.6.1 (**target** - 12/9/26)',
 }
-const MOB1 = { id: 'MOB-1', title: 'Serialize records', status: 'In Progress', statusType: 'started', priority: { name: 'Medium' }, url: 'https://linear.app/x/MOB-1', gitBranchName: 'feature/mob-1' }
+const MOB1 = { identifier: 'MOB-1', title: 'Serialize records', status: 'In Progress', statusType: 'started', priority: 'Medium', url: 'https://linear.app/x/MOB-1', gitBranchName: 'feature/mob-1' }
+// named by the tracker, but only in the raw results of the release and label calls
+const STRAY = { identifier: 'MER-12', title: 'Not from mine', status: 'Todo', statusType: 'unstarted' }
 const ISSUES = { '1.6.2': { release: [MOB1], label: [MOB1] }, '1.6.3': { release: null, label: [] } }
 
 const PAGE = [
@@ -24,6 +26,16 @@ const PAGE = [
 ].join('\n')
 const withPage = (answer: unknown, page = PAGE) => ({ answer, page })
 
+const LIST_ISSUES = 'mcp__claude_ai_Linear__ListIssues'
+const MINE_VIEW = { view: { type: 'All' }, filter: { assignee: { $is: 'current' } } }
+// a page of issues as ListIssues gives it: a UUID in id, the key in identifier, no hasMore
+const issuePage = (issues: object[], offset: number, totalCount: number) => JSON.stringify({
+  totalCount, page: { offset, count: issues.length },
+  issues: issues.map((i, n) => ({ id: `00000000-0000-4000-8000-${String(offset + n).padStart(12, '0')}`, ...i })),
+})
+// every call the prompt spells out, as its JSON arguments
+const callsIn = (prompt: string) => [...prompt.matchAll(/ with (\{.*\})/g)].map(m => JSON.parse(m[1]) as Record<string, unknown>)
+
 function stub(settings: ModuleSettings = {}, answers: unknown[] = [RELEASES, ISSUES]) {
   const store = new Map<string, unknown>()
   const queue = [...answers]
@@ -32,12 +44,13 @@ function stub(settings: ModuleSettings = {}, answers: unknown[] = [RELEASES, ISS
     // withPage: the answer plus the tracker page the fetch brought back
     const paged = next as { answer?: unknown; page?: string }
     if (paged.page !== undefined) return { text: JSON.stringify(paged.answer), toolResults: [{ tool: NOTION_FETCH, input: {}, text: JSON.stringify({ title: 'Release tracker', text: paged.page }) }] }
-    // withMine: the answer plus my latest issues, as list_issues gives them
+    // withMine: the answer plus my latest issues, one issue per page
     const withMine = next as { answer?: unknown; mine?: unknown[] }
     if (withMine.mine) {
       return { text: JSON.stringify(withMine.answer), toolResults: [
-        { tool: 'mcp__claude_ai_Linear__list_issues', input: { release: 'aaa162', assignee: 'me' }, text: JSON.stringify({ issues: [] }) },
-        { tool: 'mcp__claude_ai_Linear__list_issues', input: { assignee: 'me', limit: 250 }, text: JSON.stringify({ issues: withMine.mine, hasNextPage: false }) },
+        { tool: LIST_ISSUES, input: { view: { type: 'Release', releaseId: 'aaa162' } }, text: issuePage([STRAY], 0, 1) },
+        { tool: LIST_ISSUES, input: { view: { type: 'All' }, filter: { ...MINE_VIEW.filter, labels: { $any: 'RC 1.6.2' } } }, text: issuePage([STRAY], 0, 1) },
+        ...withMine.mine.map((issue, n) => ({ tool: LIST_ISSUES, input: { ...MINE_VIEW, skip: n }, text: issuePage([issue as object], n, withMine.mine!.length) })),
       ] }
     }
     return { text: `Here it is:\n${JSON.stringify(next)}` }
@@ -76,28 +89,31 @@ describe('next-release server', () => {
     expect(s.run.mock.calls[0][0]).toMatchObject({ account: 'acme', model: 'haiku' })
     expect(s.run.mock.calls[0][0].allowedTools).toEqual(expect.arrayContaining([NOTION_SEARCH, NOTION_FETCH]))
     expect(s.run.mock.calls[0][0].keepToolResults).toEqual([NOTION_FETCH])
-    const prompt = s.run.mock.calls[1][0].prompt
-    expect(prompt).toContain('release "aaa162"')
-    expect(prompt).toContain('label "1.6.2 Release Candidate"')
+    expect(callsIn(s.run.mock.calls[0][0].prompt).map(c => c.stageType)).toEqual(['planned', 'started', 'released'])
+    const calls = callsIn(s.run.mock.calls[1][0].prompt)
     // 1.6.3 is only in the tracker: no release to ask, its label still is
-    expect(prompt).toContain('label "1.6.3 Release Candidate"')
-    expect(prompt).not.toContain('"1.6.3" release:')
+    expect(calls.map(c => [c.view, c.filter])).toEqual([
+      [{ type: 'Release', releaseId: 'aaa162' }, { assignee: { $is: 'current' } }],
+      [{ type: 'All' }, { assignee: { $is: 'current' }, labels: { $any: '1.6.2 Release Candidate' } }],
+      [{ type: 'All' }, { assignee: { $is: 'current' }, labels: { $any: '1.6.3 Release Candidate' } }],
+    ])
+    expect([...callsIn(s.run.mock.calls[0][0].prompt), ...calls].every(c => (c.limit as number) <= 50)).toBe(true)
   })
 
   it('counts an issue with the release label, and says where each one is: Linear release, label, Notion section', async () => {
-    const MER = { id: 'MER-9', title: 'Fix empty names', status: 'Code Review', statusType: 'started' }
-    const MOB2 = { ...MOB1, id: 'MOB-2' }
+    const MER = { identifier: 'MER-9', title: 'Fix empty names', status: 'Code Review', statusType: 'started' }
+    const MOB2 = { ...MOB1, identifier: 'MOB-2' }
     // only the tracker names it: found among my issues
-    const ONLY = { id: 'MER-10', title: 'Only in Notion', status: 'Todo', statusType: 'unstarted' }
-    const ELSEWHERE = { ...ONLY, id: 'MER-11' }
+    const ONLY = { identifier: 'MER-10', title: 'Only in Notion', status: 'Todo', statusType: 'unstarted' }
+    const ELSEWHERE = { ...ONLY, identifier: 'MER-11' }
     const s = stub({ label: 'RC {version}' }, [
-      withPage({ ...RELEASES, tracker: null }, PAGE.replace('(moved from 1.6.1)', '<link-preview source="https://linear.app/x/issue/MER-10" /> (moved from 1.6.1)')),
+      withPage({ ...RELEASES, tracker: null }, PAGE.replace('(moved from 1.6.1)', '<link-preview source="https://linear.app/x/issue/MER-10" /><link-preview source="https://linear.app/x/issue/MER-12" /> (moved from 1.6.1)')),
       { answer: { '1.6.2': { release: [MOB1, MOB2], label: [MOB1, MER] }, '1.6.3': { release: null, label: [] } }, mine: [MOB1, ELSEWHERE, ONLY] },
     ])
     await call('refresh', s.ctx)
     const reading = s.store.get('reading') as Reading
-    expect(s.run.mock.calls[1][0].keepToolResults).toEqual(['mcp__claude_ai_Linear__list_issues'])
-    expect(s.run.mock.calls[1][0].prompt).toContain('- mine:')
+    expect(s.run.mock.calls[1][0].keepToolResults).toEqual([LIST_ISSUES])
+    expect(callsIn(s.run.mock.calls[1][0].prompt).filter(c => 'skip' in c).map(c => c.skip)).toEqual([0, 50, 100, 150, 200])
     expect(reading.releases[0].issues!.map(i => [i.id, i.places])).toEqual([
       ['MOB-1', { release: true, label: true, tracker: true }],
       ['MOB-2', { release: true, label: false, tracker: false }],
@@ -115,7 +131,7 @@ describe('next-release server', () => {
   it('without a tracker asks Linear alone', async () => {
     const s = stub({ tracker: '', account: 'other' }, [{ ...RELEASES, tracker: null }, ISSUES])
     await call('refresh', s.ctx)
-    expect(s.run.mock.calls[0][0]).toMatchObject({ account: 'other', allowedTools: ['mcp__claude_ai_Linear__list_releases'] })
+    expect(s.run.mock.calls[0][0]).toMatchObject({ account: 'other', allowedTools: ['mcp__claude_ai_Linear__ListReleases'] })
   })
 
   it('keeps the last good reading and the error when the reader fails twice', async () => {

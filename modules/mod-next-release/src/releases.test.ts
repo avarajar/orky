@@ -28,8 +28,8 @@ describe('upcoming', () => {
     expect(list.map(u => [u.version, u.target, u.due, u.linear?.slugId])).toEqual([['1.6.2', '12/22/26', '2026-12-22', 's1.6.2'], ['1.6.3', '1/5/26', '2027-01-05', undefined]])
   })
 
-  it('counts a release Linear completed as shipped', () => {
-    expect(upcoming([rel('1.2.0', 'completed'), rel('1.3.0'), rel('1.1.0')], []).map(u => u.version)).toEqual(['1.3.0'])
+  it('counts a release Linear released as shipped', () => {
+    expect(upcoming([rel('1.2.0', 'released'), rel('1.4.0'), rel('1.3.0'), rel('1.1.0')], []).map(u => u.version)).toEqual(['1.3.0', '1.4.0'])
   })
 
   it('without anything shipped keeps only the newest open release', () => {

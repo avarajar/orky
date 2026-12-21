@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Next release and Today read Linear again: claude.ai's Linear connector renamed its tools and changed their parameters and answers, so Next release stopped with "the tool has not been granted yet" and Today lost its Linear entries.
+
 ## 0.1.83 (2026-12-18)
 
 ### Added
