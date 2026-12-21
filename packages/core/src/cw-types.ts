@@ -247,6 +247,11 @@ export interface PluginSearch {
 
 export type ChecksSummary = 'passing' | 'failing' | 'pending' | 'none'
 
+// whether GitHub lets an open pull request merge now; blocked: no conflicts, but its rules, a draft or a review stop it
+export type MergeReadiness = 'ready' | 'conflicts' | 'behind' | 'blocked' | 'checking'
+
+export type MergeMethod = 'merge' | 'squash' | 'rebase'
+
 export type PullRequestInfo =
   | {
       status: 'found'
@@ -260,6 +265,8 @@ export type PullRequestInfo =
       headRefOid: string
       checks: ChecksSummary
       review: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
+      // null once it is not open
+      merge: MergeReadiness | null
     }
   | { status: 'none' }
   | { status: 'unavailable'; reason: string }

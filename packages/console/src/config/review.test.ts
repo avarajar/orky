@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import type { FoundPullRequest, TaskReviewState } from '@forge-dev/core'
-import { prFacts, rowStatus } from './review.js'
+import { mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
 
 const pr = (over: Partial<FoundPullRequest>): FoundPullRequest => ({
   status: 'found', number: 41, title: 'Fix auth', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN',
-  isDraft: false, baseRefName: 'dev', headRefOid: 'a'.repeat(40), checks: 'none', review: null, ...over,
+  isDraft: false, baseRefName: 'dev', headRefOid: 'a'.repeat(40), checks: 'none', review: null, merge: 'blocked', ...over,
 })
 
 const state = (prs: FoundPullRequest[]): TaskReviewState => ({
@@ -13,10 +13,44 @@ const state = (prs: FoundPullRequest[]): TaskReviewState => ({
 })
 
 describe('prFacts', () => {
-  it('reads base, state, checks, review and author', () => {
-    expect(prFacts(pr({ checks: 'passing', review: 'APPROVED' }))).toBe('→ dev · open · checks pass · approved · @ana')
-    expect(prFacts(pr({ isDraft: true, author: null }))).toBe('→ dev · draft')
-    expect(prFacts(pr({ state: 'MERGED', baseRefName: 'uat', review: 'CHANGES_REQUESTED' }))).toBe('→ uat · merged · changes requested · @ana')
+  it('reads base, review, conflicts, checks, review and author', () => {
+    expect(prFacts(pr({ checks: 'passing', review: 'APPROVED' }))).toBe('→ dev · approved · no conflicts · checks pass · @ana')
+    expect(prFacts(pr({ merge: 'conflicts', author: null }))).toBe('→ dev')
+    expect(prFacts(pr({ state: 'MERGED', merge: null, baseRefName: 'uat', review: 'CHANGES_REQUESTED' }))).toBe('→ uat · changes requested · @ana')
+  })
+})
+
+describe('prStatus', () => {
+  it.each<[Partial<FoundPullRequest>, string]>([
+    [{ state: 'MERGED', merge: null }, 'Merged'],
+    [{ state: 'CLOSED', merge: null }, 'Closed'],
+    [{ isDraft: true }, 'Draft'],
+    [{ merge: 'ready' }, 'Ready to merge'],
+    [{ merge: 'conflicts', checks: 'failing' }, 'Conflicts'],
+    [{ checks: 'failing' }, 'Checks failing'],
+    [{ review: 'CHANGES_REQUESTED' }, 'Changes requested'],
+    [{ checks: 'pending' }, 'Checks running'],
+    [{ merge: 'behind' }, 'Behind base'],
+    [{ review: 'REVIEW_REQUIRED' }, 'Needs review'],
+    [{ merge: 'checking' }, 'Open'],
+  ])('%o reads %s', (over, label) => {
+    expect(prStatus(pr(over)).label).toBe(label)
+  })
+})
+
+describe('mergeBlocker', () => {
+  it('is null only when GitHub lets it merge', () => {
+    expect(mergeBlocker(pr({ merge: 'ready' }))).toBeNull()
+    expect(mergeBlocker(pr({ merge: 'conflicts' }))).toBe('Not ready: conflicts')
+    expect(mergeBlocker(pr({ merge: 'blocked', review: 'REVIEW_REQUIRED' }))).toBe('Not ready: needs review')
+    expect(mergeBlocker(pr({ merge: 'blocked' }))).toContain('rules')
+    expect(mergeBlocker(pr({ merge: 'checking' }))).toContain('still working')
+  })
+})
+
+describe('updatedText', () => {
+  it('counts from the last reading', () => {
+    expect([0, 20, 130].map(s => updatedText(0, s * 1000))).toEqual(['Updated just now', 'Updated 20 s ago', 'Updated 2 min ago'])
   })
 })
 

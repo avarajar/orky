@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Pull requests on the session page show their status (Ready to merge, Needs review, Checks failing, Conflicts, Merged…), why, and when GitHub was last read (every minute while the tab is open, reviews included, or with a click). Open ones have a Merge button, on only when GitHub lets them merge; it asks first, with the repository's merge methods, and merges only the commit you saw.
+
+### Fixed
+
+- Next release and Today read Linear again: claude.ai's Linear connector renamed its tools and changed their parameters and answers, so Next release stopped with "the tool has not been granted yet" and Today lost its Linear entries.
+
 ## 0.1.83 (2026-12-18)
 
 ### Added

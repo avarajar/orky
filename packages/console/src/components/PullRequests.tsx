@@ -1,18 +1,56 @@
 import { type FunctionComponent } from 'preact'
-import type { FoundPullRequest } from '@forge-dev/core'
-import { prFacts, prStateColor } from '../config/review.js'
+import { useState } from 'preact/hooks'
+import { ActionButton } from '@forge-dev/ui'
+import type { CWSession, FoundPullRequest } from '@forge-dev/core'
+import { inkOf, soft } from '../config/types.js'
+import { mergeBlocker, prFacts, prStateColor, prStatus, updatedText } from '../config/review.js'
+import { loadReviewState, reviewKeyOf, reviewLoading } from '../hooks/useTaskReview.js'
+import { useNow } from '../hooks/useNow.js'
+import { MergeDialog } from './MergeDialog.js'
 
-// a task's or a review's pull requests: number and title linked to GitHub, then base, state, checks, review and author
-export const PullRequests: FunctionComponent<{ prs: FoundPullRequest[] }> = ({ prs }) => (
-  <div class="flex flex-col" style={{ gap: '8px' }}>
-    {prs.map(p => (
-      <a key={p.number} href={p.url} target="_blank" rel="noopener noreferrer" class="flex flex-col min-w-0 hover:opacity-80" style={{ gap: '2px', color: 'var(--ink)', textDecoration: 'none' }}>
-        <span class="flex items-baseline min-w-0" style={{ gap: '6px', fontSize: '12.5px' }}>
-          <span class="mono shrink-0" style={{ color: prStateColor(p), fontWeight: 600 }}>#{p.number}</span>
-          <span class="truncate" title={p.title}>{p.title || 'Untitled'}</span>
-        </span>
-        <span class="truncate" style={{ fontSize: '11.5px', color: 'var(--ink-2)' }}>{prFacts(p)}</span>
-      </a>
-    ))}
-  </div>
-)
+// when GitHub was last read, and a click to read it again; it is read every minute while the tab is open
+export const PullRequestsUpdated: FunctionComponent<{ session: CWSession; at: number }> = ({ session, at }) => {
+  const now = useNow()
+  const loading = reviewLoading.value.has(reviewKeyOf(session))
+  return (
+    <button
+      type="button"
+      class="inline-flex items-center cursor-pointer hover:text-ink"
+      style={{ gap: '5px', border: 0, padding: 0, background: 'none', font: 'inherit', fontSize: '11.5px', color: 'var(--ink-3)' }}
+      title="Read GitHub again"
+      disabled={loading}
+      onClick={() => { void loadReviewState(session, true) }}
+    >
+      {loading ? 'Updating…' : updatedText(at, now)}
+      <span class={loading ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-refresh-cw'} style={{ width: '11px', height: '11px' }} />
+    </button>
+  )
+}
+
+// a task's or a review's pull requests: number and title linked to GitHub, their status and facts, and Merge on the open ones
+export const PullRequests: FunctionComponent<{ session: CWSession; prs: FoundPullRequest[] }> = ({ session, prs }) => {
+  const [merging, setMerging] = useState<FoundPullRequest | null>(null)
+  return (
+    <div class="flex flex-col" style={{ gap: '12px' }}>
+      {prs.map(p => {
+        const status = prStatus(p)
+        const blocker = mergeBlocker(p)
+        return (
+          <div key={p.number} class="flex flex-col min-w-0" style={{ gap: '5px' }}>
+            <a href={p.url} target="_blank" rel="noopener noreferrer" class="flex items-baseline min-w-0 hover:opacity-80" style={{ gap: '6px', fontSize: '12.5px', color: 'var(--ink)', textDecoration: 'none' }}>
+              <span class="mono shrink-0" style={{ color: prStateColor(p), fontWeight: 600 }}>#{p.number}</span>
+              <span class="truncate" title={p.title}>{p.title || 'Untitled'}</span>
+            </a>
+            <div class="flex items-center" style={{ gap: '8px' }}>
+              <span class="shrink-0" style={{ padding: '3px 8px', borderRadius: '7px', fontSize: '11.5px', fontWeight: 600, lineHeight: 1.3, background: soft(status.token, 18), color: inkOf(status.token) }}>{status.label}</span>
+              <span class="flex-1" />
+              {p.state === 'OPEN' && <ActionButton size="sm" label="Merge" icon="i-lucide-git-merge" disabled={blocker !== null} title={blocker ?? `Merge into ${p.baseRefName}`} onClick={() => setMerging(p)} />}
+            </div>
+            <span style={{ fontSize: '11.5px', lineHeight: 1.4, color: 'var(--ink-2)' }}>{prFacts(p)}</span>
+          </div>
+        )
+      })}
+      {merging && <MergeDialog session={session} pr={merging} onClose={() => setMerging(null)} />}
+    </div>
+  )
+}

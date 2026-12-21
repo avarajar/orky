@@ -71,7 +71,7 @@ const OPEN = new Set(['planned', 'started'])
 export function upcoming(releases: LinearRelease[], tracker: TrackerEntry[]): Upcoming[] {
   const shipped = [
     ...tracker.filter(t => t.shipped).map(t => t.version),
-    ...releases.filter(r => r.stageType === 'completed').map(r => r.version),
+    ...releases.filter(r => r.stageType === 'released').map(r => r.version),
   ].filter(v => parseVersion(v)).sort(compareVersions)
   const last = shipped.at(-1)
   const open = releases.filter(r => OPEN.has(r.stageType ?? '') && parseVersion(r.version))

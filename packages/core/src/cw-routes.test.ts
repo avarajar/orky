@@ -948,6 +948,53 @@ describe('CW Routes', () => {
     })
   })
 
+  describe('/api/cw/pull-requests/…/merge', () => {
+    const url = '/api/cw/pull-requests/testproj/review-pr-41/41/merge'
+    const head = 'a'.repeat(40)
+    const raw = {
+      number: 41, title: 'Fix', author: { login: 'ana' }, state: 'OPEN', url: 'https://github.com/o/r/pull/41', isDraft: false, baseRefName: 'dev',
+      headRefOid: head, reviewDecision: 'APPROVED', statusCheckRollup: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
+    }
+    let merged = false
+    const runner: Runner = async (bin, args) => {
+      if (bin === 'git') return { code: 0, stdout: 'https://github.com/o/r.git\n', stderr: '' }
+      if (args[0] === 'repo') return { code: 0, stdout: JSON.stringify({ mergeCommitAllowed: true, viewerDefaultMergeMethod: 'MERGE' }), stderr: '' }
+      if (args[1] === 'merge') { merged = true; return { code: 0, stdout: '', stderr: '' } }
+      return { code: 0, stdout: JSON.stringify(merged ? { ...raw, state: 'MERGED' } : raw), stderr: '' }
+    }
+    const appWith = (localOnly: boolean) => {
+      const reader = new CWReader(TEST_CW)
+      reader.getProjects = () => ({ testproj: { path: tmpdir() } }) as unknown as ReturnType<CWReader['getProjects']>
+      const target = new Hono()
+      target.route('/api/cw', cwRoutes(reader, { runner, localOnly }))
+      return target
+    }
+    const post = (target: Hono, body: unknown, at = url) => target.request(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+    beforeAll(() => {
+      mkdirSync(join(TEST_CW, 'sessions/testproj/review-pr-41'), { recursive: true })
+      writeFileSync(join(TEST_CW, 'sessions/testproj/review-pr-41/session.json'), JSON.stringify({
+        project: 'testproj', pr: '41', type: 'review', account: 'default', notes: '',
+        status: 'active', created: '2026-09-14T00:00:00Z', last_opened: '2026-09-14T00:00:00Z', opens: 1,
+      }))
+    })
+
+    it('is for the machine running Orky, a pull request of the session and a known method', async () => {
+      expect((await post(appWith(false), { method: 'merge', head })).status).toBe(403)
+      expect((await post(appWith(true), { method: 'admin', head })).status).toBe(400)
+      expect((await post(appWith(true), { method: 'merge', head }, url.replace('/41/', '/42/'))).status).toBe(409)
+      expect((await post(appWith(true), { method: 'merge', head }, url.replace('review-pr-41', 'task-nope'))).status).toBe(404)
+      expect(merged).toBe(false)
+    })
+
+    it('says how it can be merged, then merges it', async () => {
+      const target = appWith(true)
+      expect(await (await target.request(url)).json()).toEqual({ methods: ['merge'] })
+      const res = await post(target, { method: 'merge', head })
+      expect([res.status, await res.json()]).toEqual([200, { merged: true }])
+    })
+  })
+
   describe('editors', () => {
     const workspace = join(tmpdir(), `forge-editor-route-${Date.now()}`)
     const editors: DetectedEditor[] = [{ id: 'vscode', label: 'VS Code', bin: '/bin/sh', args: ['-c', 'exit 0'] }]
