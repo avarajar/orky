@@ -3,9 +3,13 @@ import { useEffect } from 'preact/hooks'
 import type { CWSession, TaskReviewState } from '@forge-dev/core'
 import { sessionDirOf } from '../config/types.js'
 
-export type ReviewEntry = { state: TaskReviewState; error: null } | { state: null; error: string }
+type ReviewAnswer = { state: TaskReviewState; error: null } | { state: null; error: string }
+// at: when the answer arrived
+export type ReviewEntry = ReviewAnswer & { at: number }
 
 export const reviewEntries = signal<Record<string, ReviewEntry>>({})
+// the sessions whose state is being read now
+export const reviewLoading = signal<ReadonlySet<string>>(new Set())
 // bumped when the task list refreshes, so mounted cards fetch again
 const reviewEpoch = signal(0)
 
@@ -55,16 +59,21 @@ export function loadReviewState(session: CWSession, fresh = false, first = fresh
   const url = `/api/cw/review-state/${encodeURIComponent(session.project)}/${encodeURIComponent(sessionDirOf(session))}${fresh ? '?fresh=1' : ''}`
   const request: Promise<ReviewEntry> = slot(key, first)
     .then(() => fetch(url).finally(release))
-    .then(async (res): Promise<ReviewEntry> => res.ok
+    .then(async (res): Promise<ReviewAnswer> => res.ok
       ? { state: await res.json() as TaskReviewState, error: null }
       : { state: null, error: `Orky could not read this task (HTTP ${res.status})` })
-    .catch((): ReviewEntry => ({ state: null, error: 'Could not reach the Orky server' }))
-    .then((entry) => {
+    .catch((): ReviewAnswer => ({ state: null, error: 'Could not reach the Orky server' }))
+    .then((answer) => {
+      const entry: ReviewEntry = { ...answer, at: Date.now() }
       reviewEntries.value = { ...reviewEntries.value, [key]: entry }
-      if (inFlight.get(key) === request) inFlight.delete(key)
+      if (inFlight.get(key) === request) {
+        inFlight.delete(key)
+        reviewLoading.value = new Set(inFlight.keys())
+      }
       return entry
     })
   inFlight.set(key, request)
+  reviewLoading.value = new Set(inFlight.keys())
   return request
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readPullRequestsForBranch, readPullRequestsWithCommit, readPullRequestByNumber, mainPullRequest, createLimiter, type Runner, type RunResult } from './task-review.js'
+import { readPullRequestsForBranch, readPullRequestsWithCommit, readPullRequestByNumber, mainPullRequest, mergeReadiness, createLimiter, type Runner, type RunResult } from './task-review.js'
 
 interface Call { bin: string; args: string[]; cwd: string }
 
@@ -14,7 +14,7 @@ const rawPr = {
   statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }],
 }
 
-const FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
+const FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup,mergeable,mergeStateStatus'
 
 describe('readPullRequestsWithCommit', () => {
   it('asks GitHub for the pull requests that contain the commit, in every state', async () => {
@@ -36,11 +36,11 @@ describe('readPullRequestsForBranch', () => {
     expect(await readPullRequestsForBranch(run, '/repo', 'task/fix-auth')).toEqual([
       {
         status: 'found', number: 42, title: 'To uat', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN', isDraft: true,
-        baseRefName: 'uat', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED',
+        baseRefName: 'uat', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED', merge: 'checking',
       },
       {
         status: 'found', number: 41, title: 'Fix auth', author: 'jose', url: 'https://github.com/o/r/pull/41', state: 'OPEN', isDraft: true,
-        baseRefName: 'develop', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED',
+        baseRefName: 'develop', headRefOid: 'b'.repeat(40), checks: 'failing', review: 'CHANGES_REQUESTED', merge: 'checking',
       },
     ])
     expect(calls).toEqual([{
@@ -77,8 +77,28 @@ describe('readPullRequestsForBranch', () => {
   })
 })
 
+describe('mergeReadiness', () => {
+  const open = { ...rawPr, isDraft: false, reviewDecision: '', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' }
+  it.each([
+    [{}, 'ready'],
+    [{ mergeStateStatus: 'HAS_HOOKS' }, 'ready'],
+    [{ mergeStateStatus: 'UNSTABLE' }, 'blocked'],
+    [{ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }, 'blocked'],
+    [{ mergeStateStatus: 'BEHIND' }, 'behind'],
+    [{ mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' }, 'conflicts'],
+    [{ mergeStateStatus: 'UNKNOWN', mergeable: 'UNKNOWN' }, 'checking'],
+    [{ isDraft: true }, 'blocked'],
+    [{ reviewDecision: 'CHANGES_REQUESTED' }, 'blocked'],
+    [{ mergeStateStatus: undefined, mergeable: undefined }, 'checking'],
+    [{ isDraft: true, mergeable: 'CONFLICTING' }, 'conflicts'],
+    [{ state: 'MERGED', mergeStateStatus: 'UNKNOWN' }, null],
+  ])('%o is %s', (over, expected) => {
+    expect(mergeReadiness({ ...open, ...over })).toBe(expected)
+  })
+})
+
 describe('mainPullRequest', () => {
-  const pr = (number: number, state: 'OPEN' | 'MERGED' | 'CLOSED') => ({ status: 'found' as const, number, title: '', author: null, url: '', state, isDraft: false, baseRefName: 'dev', headRefOid: '', checks: 'none' as const, review: null })
+  const pr = (number: number, state: 'OPEN' | 'MERGED' | 'CLOSED') => ({ status: 'found' as const, number, title: '', author: null, url: '', state, isDraft: false, baseRefName: 'dev', headRefOid: '', checks: 'none' as const, review: null, merge: null })
 
   it('takes the newest open one, else the newest', () => {
     expect(mainPullRequest([pr(3, 'MERGED'), pr(2, 'OPEN'), pr(1, 'OPEN')])).toMatchObject({ number: 2 })

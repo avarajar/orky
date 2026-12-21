@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ChecksSummary, CloseWarning, CWSession, DiffStat, FoundPullRequest, GitHubLink, PullRequestInfo, TaskReviewState } from './cw-types.js'
+import type { ChecksSummary, CloseWarning, CWSession, DiffStat, FoundPullRequest, GitHubLink, MergeReadiness, PullRequestInfo, TaskReviewState } from './cw-types.js'
 
 export interface GitHubRepo { owner: string; repo: string }
 
@@ -198,7 +198,7 @@ export async function readBaseCounts(run: Runner, cwd: string, base: string | nu
   }
 }
 
-const PR_FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup'
+const PR_FIELDS = 'number,title,author,state,url,isDraft,baseRefName,headRefOid,reviewDecision,statusCheckRollup,mergeable,mergeStateStatus'
 const PR_STATES = new Set(['OPEN', 'MERGED', 'CLOSED'])
 const REVIEW_DECISIONS = new Set(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'])
 
@@ -213,6 +213,20 @@ interface RawPullRequest {
   headRefOid: string
   reviewDecision: string
   statusCheckRollup: unknown
+  mergeable?: string
+  mergeStateStatus?: string
+}
+
+const MERGEABLE_NOW = new Set(['CLEAN', 'HAS_HOOKS'])
+
+export function mergeReadiness(raw: Pick<RawPullRequest, 'state' | 'isDraft' | 'reviewDecision' | 'mergeable' | 'mergeStateStatus'>): MergeReadiness | null {
+  if (raw.state !== 'OPEN') return null
+  if (raw.mergeable === 'CONFLICTING' || raw.mergeStateStatus === 'DIRTY') return 'conflicts'
+  // GitHub works it out after each push, so it can be unknown for a moment
+  if (raw.mergeable !== 'MERGEABLE' || !raw.mergeStateStatus || raw.mergeStateStatus === 'UNKNOWN') return 'checking'
+  if (raw.isDraft || raw.reviewDecision === 'CHANGES_REQUESTED') return 'blocked'
+  if (raw.mergeStateStatus === 'BEHIND') return 'behind'
+  return MERGEABLE_NOW.has(raw.mergeStateStatus) ? 'ready' : 'blocked'
 }
 
 function toPullRequestInfo(raw: RawPullRequest): FoundPullRequest {
@@ -230,6 +244,7 @@ function toPullRequestInfo(raw: RawPullRequest): FoundPullRequest {
     review: REVIEW_DECISIONS.has(raw.reviewDecision)
       ? raw.reviewDecision as 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED'
       : null,
+    merge: mergeReadiness(raw),
   }
 }
 

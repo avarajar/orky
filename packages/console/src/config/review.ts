@@ -13,6 +13,41 @@ const STATE_COLOR = { open: 'var(--green)', draft: 'var(--ink-3)', merged: 'var(
 export const prStateLabel = (p: FoundPullRequest): keyof typeof STATE_COLOR => p.state === 'OPEN' && p.isDraft ? 'draft' : PR_STATE_LABEL[p.state]
 export const prStateColor = (p: FoundPullRequest): string => STATE_COLOR[prStateLabel(p)]
 const reviewText = (p: FoundPullRequest): string => p.review ? REVIEW_TEXT[p.review] : ''
+
+export interface PrStatus { label: string; token: string }
+
+// the one thing to know about a pull request: what stops it from merging, or that nothing does
+export function prStatus(p: FoundPullRequest): PrStatus {
+  if (p.state === 'MERGED') return { label: 'Merged', token: '--purple' }
+  if (p.state === 'CLOSED') return { label: 'Closed', token: '--red' }
+  if (p.merge === 'conflicts') return { label: 'Conflicts', token: '--red' }
+  if (p.isDraft) return { label: 'Draft', token: '--ink-3' }
+  if (p.merge === 'ready') return { label: 'Ready to merge', token: '--green' }
+  if (p.checks === 'failing') return { label: 'Checks failing', token: '--red' }
+  if (p.review === 'CHANGES_REQUESTED') return { label: 'Changes requested', token: '--orange' }
+  if (p.checks === 'pending') return { label: 'Checks running', token: '--blue' }
+  if (p.merge === 'behind') return { label: 'Behind base', token: '--orange' }
+  if (p.review === 'REVIEW_REQUIRED') return { label: 'Needs review', token: '--orange' }
+  return { label: 'Open', token: '--blue' }
+}
+
+// why the Merge button is off, or null when GitHub lets it merge
+export function mergeBlocker(p: FoundPullRequest): string | null {
+  if (p.merge === 'ready') return null
+  if (p.merge === 'checking') return 'GitHub is still working out whether it can merge'
+  const { label } = prStatus(p)
+  return label === 'Open' ? "The repository's rules do not let it merge yet" : `Not ready: ${label.toLowerCase()}`
+}
+
+// GitHub knows of no conflicts
+const conflictFree = (p: FoundPullRequest) => p.merge !== null && p.merge !== 'conflicts' && p.merge !== 'checking'
+
+// how long ago the pull requests were read
+export function updatedText(at: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - at) / 1000))
+  return seconds < 5 ? 'Updated just now' : seconds < 60 ? `Updated ${seconds} s ago` : `Updated ${Math.floor(seconds / 60)} min ago`
+}
+
 // a pull request in a few words, like #42 → uat
 export const prShortLabel = (p: FoundPullRequest): string => `#${p.number} → ${p.baseRefName}`
 
@@ -38,9 +73,9 @@ export function reviewSummary(s: TaskReviewState): string {
   return s.workspace === 'ready' ? 'No changes yet' : ''
 }
 
-// one pull request's facts after its title: base, state, checks, review, author
+// one pull request's facts after its title: base, review, conflicts, checks, author
 export function prFacts(p: FoundPullRequest): string {
-  return [`→ ${p.baseRefName}`, prStateLabel(p), CHECKS_TEXT[p.checks], reviewText(p), p.author ? `@${p.author}` : ''].filter(Boolean).join(' · ')
+  return [`→ ${p.baseRefName}`, reviewText(p), conflictFree(p) ? 'no conflicts' : '', CHECKS_TEXT[p.checks], p.author ? `@${p.author}` : ''].filter(Boolean).join(' · ')
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

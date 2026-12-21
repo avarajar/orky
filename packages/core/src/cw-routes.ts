@@ -18,6 +18,7 @@ import { createClaudeConnectorsClient, type ClaudeConnectorsDeps } from './claud
 import { HARNESS_CAPABILITIES, supports } from './harness-capabilities.js'
 import { LoginManager } from './login-manager.js'
 import { importApiKey } from './api-key-login.js'
+import { isMergeMethod, mergePullRequest, readMergeOptions } from './pull-request-merge.js'
 import { createLimiter, createReviewStates, resolveBase, runCommand, type ReviewStates, type Runner, type RunResult } from './task-review.js'
 import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from './editors.js'
 import { tailOutput } from './output.js'
@@ -370,6 +371,37 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     if (!session) return c.json({ error: 'Session not found' }, 404)
 
     return c.json(await reviewStates.get(`${project}::${sessionDir}`, session, reader.getProjects()[project]?.path ?? null, c.req.query('fresh') === '1'))
+  })
+
+  // one of the session's own pull requests, read again or from the cache
+  const sessionPullRequest = (project: string, sessionDir: string, number: string) => {
+    const session = reader.getSession(project, sessionDir)
+    if (!session) return null
+    const path = projectPath(project)
+    return {
+      cwd: path ?? session.worktree ?? reader.cwHome,
+      read: async (fresh: boolean) => (await reviewStates.get(`${project}::${sessionDir}`, session, path, fresh)).prs.find(p => String(p.number) === number) ?? null,
+    }
+  }
+
+  const MERGE_ROUTE = '/pull-requests/:project/:sessionDir/:number/merge'
+  app.get(MERGE_ROUTE, async (c) => {
+    if (!localOnly) return c.json({ error: 'Merging only works on the machine running Orky' }, 403)
+    const found = sessionPullRequest(c.req.param('project'), c.req.param('sessionDir'), c.req.param('number'))
+    const pr = await found?.read(false)
+    if (!found || !pr) return c.json({ error: 'Pull request not found in this session' }, 404)
+    const options = await readMergeOptions(run, found.cwd, pr)
+    return options.ok ? c.json({ methods: options.methods }) : c.json({ error: options.error }, 502)
+  })
+
+  app.post(MERGE_ROUTE, async (c) => {
+    if (!localOnly) return c.json({ error: 'Merging only works on the machine running Orky' }, 403)
+    const { method, head } = await c.req.json<{ method?: unknown; head?: unknown }>().catch(() => ({ method: undefined, head: undefined }))
+    if (!isMergeMethod(method) || typeof head !== 'string' || !head) return c.json({ error: 'method and head are required' }, 400)
+    const found = sessionPullRequest(c.req.param('project'), c.req.param('sessionDir'), c.req.param('number'))
+    if (!found) return c.json({ error: 'Session not found' }, 404)
+    const result = await mergePullRequest(run, found.cwd, { method, head }, () => found.read(true))
+    return result.ok ? c.json({ merged: result.merged }) : c.json({ error: result.error }, result.status)
   })
 
   const updates = options.updates

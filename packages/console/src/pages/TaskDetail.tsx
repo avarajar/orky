@@ -24,7 +24,7 @@ import { AgentRooms } from '../components/AgentRooms.js'
 import { SubagentDrawer } from '../components/SubagentDrawer.js'
 import { useSubagents } from '../hooks/useSubagents.js'
 import { SecondOpinion } from '../components/SecondOpinion.js'
-import { PullRequests } from '../components/PullRequests.js'
+import { PullRequests, PullRequestsUpdated } from '../components/PullRequests.js'
 import { Side } from '../components/Side.js'
 import { UpdatesDrawer, UpdatesFigure, UpdatesSummary, useUpdatesShortcut } from '../components/SessionUpdates.js'
 import { updatesDrawerFor, useSessionUpdates } from '../hooks/useSessionUpdates.js'
@@ -205,7 +205,7 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
   const key = sessionKey(session)
   const sessionDir = sessionDirOf(session)
   const reviewed = session.type === 'task' || session.type === 'review'
-  const review = useTaskReview(session, { poll: active && session.type === 'task', first: active })
+  const review = useTaskReview(session, { poll: active && (session.type === 'task' || session.type === 'review'), first: active })
   const isLogin = session.type === 'login'
   const stack = stackParts(useProjectStack(isLogin ? '' : projectOf(session)))
   const metrics = metricsFor(key).value
@@ -396,9 +396,9 @@ export const TaskDetail: FunctionComponent<TaskDetailProps> = ({ session, active
 
           {!updatesUp && <UpdatesSummary view={updates.view} onOpen={openUpdates} />}
 
-          {state && state.prs.length > 0 && (
-            <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'}>
-              <PullRequests prs={state.prs} />
+          {review && state && state.prs.length > 0 && (
+            <Side title={state.prs.length > 1 ? `Pull requests · ${state.prs.length}` : 'Pull request'} aside={<PullRequestsUpdated session={session} at={review.at} />}>
+              <PullRequests session={session} prs={state.prs} />
             </Side>
           )}
 
