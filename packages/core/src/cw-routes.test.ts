@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Hono } from 'hono'
+import type { AutoApprove } from './auto-approve.js'
 import type { SessionUpdates } from './session-updates.js'
 import { cwRoutes, cwDoneTimeoutMessage } from './cw-routes.js'
 import { tailOutput } from './output.js'
@@ -1049,6 +1050,24 @@ describe('CW Routes', () => {
     it('tells an approval of an earlier commit from the latest, and ignores other approvers', async () => {
       reviews = [{ viewerDidAuthor: true, state: 'APPROVED', commit: { oid: 'b'.repeat(40) } }, { viewerDidAuthor: false, state: 'APPROVED', commit: { oid: head } }]
       expect(await viewer(appWith(true))).toEqual({ author: false, approval: 'earlier' })
+    })
+  })
+
+  describe('/api/cw/auto-approve', () => {
+    it('switches one pull request review on and off, and nothing else', async () => {
+      const calls: Array<[string, boolean]> = []
+      const autoApprove = { views: () => ({}), set: (key: string, on: boolean) => { calls.push([key, on]); return { on } } } as unknown as AutoApprove
+      writeReviewSession('61')
+      const target = new Hono()
+      target.route('/api/cw', cwRoutes(new CWReader(TEST_CW), { autoApprove }))
+      const put = async (dir: string, body: unknown) => (await target.request(`/api/cw/auto-approve/testproj/${dir}`, { method: 'PUT', body: JSON.stringify(body) })).status
+      expect(await put('review-pr-61', { on: 'yes' })).toBe(400)
+      expect(await put('task-reviewed', { on: true })).toBe(400)
+      expect(await put('review-pr-999', { on: true })).toBe(404)
+      expect(calls).toEqual([])
+      expect(await put('review-pr-61', { on: true })).toBe(200)
+      expect(calls).toEqual([['testproj::review-pr-61', true]])
+      expect(await (await target.request('/api/cw/auto-approve')).json()).toEqual({ reviews: {} })
     })
   })
 

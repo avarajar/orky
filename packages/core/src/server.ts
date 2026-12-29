@@ -1,3 +1,4 @@
+import { AutoApprove } from './auto-approve.js'
 import { SessionUpdates } from './session-updates.js'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -215,7 +216,19 @@ export function createForgeServer(options: ServerOptions) {
     pullRequests: async (project, sessionDir, session) =>
       (await reviewStates.get(`${project}::${sessionDir}`, session, cwReader.getProjects()[project]?.path ?? null)).prs.map(pr => ({ url: pr.url, title: pr.title, review: pr.review })),
   }) : null
-  app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  const autoApprove = localOnly ? new AutoApprove({
+    file: join(dataDir, 'auto-approve.json'),
+    getSession: (project, sessionDir) => cwReader.getSession(project, sessionDir),
+    pullRequest: async (key, session) => {
+      const { pr } = await reviewStates.get(key, session, cwReader.getProjects()[session.project]?.path ?? null, true)
+      return pr.status === 'found' ? pr : null
+    },
+    cwd: (session) => cwReader.getProjects()[session.project]?.path ?? cwReader.cwHome,
+    run: runCommand,
+    ask: async (account, prompt) => (await runAgent({ account, prompt, allowedTools: [], timeoutMs: 5 * 60_000 }, { cwHome: cwReader.cwHome, isolated: true })).text,
+    onResult: (key, view) => { void push?.onAutoApprove(key, view.state).catch(() => {}) },
+  }) : null
+  app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, autoApprove: autoApprove ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()
@@ -274,6 +287,7 @@ export function createForgeServer(options: ServerOptions) {
   // every session's docker commands go to the runtime Infra reads, whatever the CLI's current context is
   if (infra) ptyManager.baseEnv = () => { const p = infra.socketPath(); return p ? { DOCKER_HOST: `unix://${p}` } : null }
   sessionUpdates?.start()
+  autoApprove?.start()
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
 
   app.route('/api/liveframe', liveframeRoutes())
@@ -632,6 +646,6 @@ export function createForgeServer(options: ServerOptions) {
     stateListeners,
     // null in team mode
     phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
-    close: () => { sessionUpdates?.dispose(); push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    close: () => { sessionUpdates?.dispose(); autoApprove?.dispose(); push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

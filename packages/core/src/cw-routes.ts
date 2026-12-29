@@ -18,6 +18,7 @@ import { createClaudeConnectorsClient, type ClaudeConnectorsDeps } from './claud
 import { HARNESS_CAPABILITIES, supports } from './harness-capabilities.js'
 import { LoginManager } from './login-manager.js'
 import { importApiKey } from './api-key-login.js'
+import type { AutoApprove } from './auto-approve.js'
 import { approvePullRequest } from './pull-request-approve.js'
 import { isMergeMethod, mergePullRequest, readMergeOptions } from './pull-request-merge.js'
 import { createLimiter, createReviewStates, resolveBase, runCommand, type ReviewStates, type Runner, type RunResult } from './task-review.js'
@@ -68,7 +69,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string; updates?: SessionUpdates; reviewStates?: ReviewStates } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string; updates?: SessionUpdates; reviewStates?: ReviewStates; autoApprove?: AutoApprove } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -414,6 +415,22 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     const result = await approvePullRequest(run, found.cwd, head, () => found.read(true))
     return result.ok ? c.json({ approved: true }) : c.json({ error: result.error }, result.status)
   })
+
+  const autoApprove = options.autoApprove
+  if (autoApprove) {
+    app.get('/auto-approve', (c) => c.json({ reviews: autoApprove.views() }))
+
+    app.put('/auto-approve/:project/:sessionDir', async (c) => {
+      const project = c.req.param('project')
+      const sessionDir = c.req.param('sessionDir')
+      const { on } = await c.req.json<{ on?: unknown }>().catch(() => ({ on: undefined }))
+      if (typeof on !== 'boolean') return c.json({ error: 'on must be true or false' }, 400)
+      const session = reader.getSession(project, sessionDir)
+      if (!session) return c.json({ error: 'Session not found' }, 404)
+      if (session.type !== 'review' || !/^\d+$/.test(session.pr ?? '')) return c.json({ error: 'Only a pull request review can be approved' }, 400)
+      return c.json(autoApprove.set(`${project}::${sessionDir}`, on))
+    })
+  }
 
   const updates = options.updates
   if (updates) {

@@ -275,6 +275,24 @@ export type PullRequestInfo =
 
 export type FoundPullRequest = Extract<PullRequestInfo, { status: 'found' }>
 
+export interface AutoApproveVerdict {
+  id: string
+  text: string
+  url: string
+  verdict: 'done' | 'not_done' | 'unsure' | 'nothing_asked'
+  why: string
+}
+
+// a review's "Approve when my changes are in"; it turns itself off once it approves
+export interface AutoApproveView {
+  on: boolean
+  state: 'off' | 'waiting' | 'checking' | 'missing' | 'approved' | 'error'
+  detail: string
+  at: string
+  head: string | null
+  verdicts: AutoApproveVerdict[]
+}
+
 export type CloseWarning = 'uncommitted' | 'unpushed' | 'pr-open' | 'state-unknown'
 
 export interface DiffStat { files: number; insertions: number; deletions: number }

@@ -75,8 +75,8 @@ function readStream(stdout: string, keep: Set<string>, roots: string[]): { final
   return { final, toolResults }
 }
 
-// runs one headless `claude -p` under a CW account's config folder
-export function runAgent(input: AgentRunInput, o: { cwHome: string; spawn?: typeof nodeSpawn }): Promise<AgentRunResult> {
+// runs one headless `claude -p` under a CW account's config folder; isolated: no MCP servers, settings or hooks, for text written by strangers
+export function runAgent(input: AgentRunInput, o: { cwHome: string; spawn?: typeof nodeSpawn; isolated?: boolean }): Promise<AgentRunResult> {
   if (!ACCOUNT_NAME_RE.test(input.account)) return Promise.reject(new ModuleError('bad_request', 'Invalid account'))
   const configDir = join(o.cwHome, 'accounts', input.account)
   if (!existsSync(configDir)) return Promise.reject(new ModuleError('not_found', `Unknown account ${input.account}`))
@@ -91,6 +91,7 @@ export function runAgent(input: AgentRunInput, o: { cwHome: string; spawn?: type
   if (input.model) args.push('--model', input.model)
   // no built-in tools at all: the allowlist only pre-approves, it does not take the others away
   args.push('--tools', '')
+  if (o.isolated) args.push('--strict-mcp-config', '--setting-sources', '')
   args.push('--allowedTools', input.allowedTools.join(','), '--output-format', ...(keep.size ? ['stream-json', '--verbose'] : ['json']))
   const spawn = o.spawn ?? nodeSpawn
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS

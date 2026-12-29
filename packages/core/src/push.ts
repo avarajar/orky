@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { writePrivateFile } from './private-file.js'
 import * as webpush from 'web-push'
+import type { AutoApproveView } from './cw-types.js'
 import type { PhoneDevices, PushSubscriptionJSON } from './phone-devices.js'
 import type { SessionStateEntry } from './session-state.js'
 
@@ -26,6 +27,12 @@ export interface PushNotifierOptions {
 const BODIES: Partial<Record<SessionStateEntry['state'], string>> = {
   permission: 'needs a permission',
   waiting: 'is waiting for you',
+}
+
+const AUTO_APPROVE_BODIES: Partial<Record<AutoApproveView['state'], string>> = {
+  approved: 'was approved: your changes are in',
+  missing: 'has changes, but not all you asked for',
+  error: 'could not be checked for your changes',
 }
 
 const sendWithWebPush = async (subscription: PushSubscriptionJSON, payload: string, keys: Keys): Promise<{ gone: boolean }> => {
@@ -98,6 +105,12 @@ export class PushNotifier {
     ].filter(Boolean)
     const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
     return this.deliver(key, `${what[0].toUpperCase()}${what.slice(1)} on ${where}`, '?updates=1')
+  }
+
+  // what became of a review's automatic approval, never what the comments say
+  onAutoApprove(key: string, state: AutoApproveView['state']): Promise<void> {
+    const body = AUTO_APPROVE_BODIES[state]
+    return body ? this.deliver(key, body) : Promise.resolve()
   }
 
   private async flush(key: string): Promise<void> {
