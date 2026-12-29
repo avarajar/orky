@@ -1,4 +1,8 @@
-import type { FoundPullRequest, TaskReviewState } from '@forge-dev/core'
+import type { CWSession, FoundPullRequest, TaskReviewState } from '@forge-dev/core'
+import { sessionDirOf } from './types.js'
+
+export const pullRequestUrl = (s: CWSession, number: number, action: 'merge' | 'approve'): string =>
+  `/api/cw/pull-requests/${encodeURIComponent(s.project)}/${encodeURIComponent(sessionDirOf(s))}/${number}/${action}`
 
 // commits that exist only on this machine: the server's count when it knows one, or every task commit
 export const unpushedCount = (s: TaskReviewState): number =>
@@ -37,6 +41,12 @@ export function mergeBlocker(p: FoundPullRequest): string | null {
   if (p.merge === 'checking') return 'GitHub is still working out whether it can merge'
   const { label } = prStatus(p)
   return label === 'Open' ? "The repository's rules do not let it merge yet" : `Not ready: ${label.toLowerCase()}`
+}
+
+// why the Approve button is off, or null when the person can approve
+export function approveBlocker(p: FoundPullRequest): string | null {
+  if (p.viewer?.author) return 'You opened this pull request, and GitHub does not let you approve your own'
+  return p.viewer?.approved ? 'You approved its latest commit' : null
 }
 
 // GitHub knows of no conflicts

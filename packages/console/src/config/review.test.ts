@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FoundPullRequest, TaskReviewState } from '@forge-dev/core'
-import { mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
+import { approveBlocker, mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
 
 const pr = (over: Partial<FoundPullRequest>): FoundPullRequest => ({
   status: 'found', number: 41, title: 'Fix auth', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN',
@@ -35,6 +35,15 @@ describe('prStatus', () => {
     [{ merge: 'checking' }, 'Open'],
   ])('%o reads %s', (over, label) => {
     expect(prStatus(pr(over)).label).toBe(label)
+  })
+})
+
+describe('approveBlocker', () => {
+  it('stops only on your own pull request or one you already approved', () => {
+    expect(approveBlocker(pr({}))).toBeNull()
+    expect(approveBlocker(pr({ merge: 'conflicts', viewer: { author: false, approved: false } }))).toBeNull()
+    expect(approveBlocker(pr({ viewer: { author: true, approved: false } }))).toContain('your own')
+    expect(approveBlocker(pr({ viewer: { author: false, approved: true } }))).toContain('You approved')
   })
 })
 

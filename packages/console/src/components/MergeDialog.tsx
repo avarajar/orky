@@ -2,9 +2,8 @@ import { type FunctionComponent } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ActionButton, Modal, showToast } from '@forge-dev/ui'
 import type { CWSession, FoundPullRequest, MergeMethod } from '@forge-dev/core'
-import { sessionDirOf } from '../config/types.js'
 import { errorText, postJson, requestJson } from '../config/api.js'
-import { prFacts } from '../config/review.js'
+import { prFacts, pullRequestUrl } from '../config/review.js'
 import { loadReviewState } from '../hooks/useTaskReview.js'
 import { inputValue } from './Field.js'
 
@@ -15,7 +14,7 @@ export const MergeDialog: FunctionComponent<{ session: CWSession; pr: FoundPullR
   const [methods, setMethods] = useState<MergeMethod[] | null>(null)
   const [method, setMethod] = useState<MergeMethod | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const url = `/api/cw/pull-requests/${encodeURIComponent(session.project)}/${encodeURIComponent(sessionDirOf(session))}/${pr.number}/merge`
+  const url = pullRequestUrl(session, pr.number, 'merge')
 
   useEffect(() => {
     let open = true

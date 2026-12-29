@@ -9,7 +9,7 @@ const METHODS: Array<{ method: MergeMethod; allowed: string }> = [
 
 export const isMergeMethod = (v: unknown): v is MergeMethod => METHODS.some(m => m.method === v)
 
-const repoOf = (pr: FoundPullRequest) => new URL(pr.url).pathname.split('/').slice(1, 3).join('/')
+export const repoOf = (pr: FoundPullRequest) => new URL(pr.url).pathname.split('/').slice(1, 3).join('/')
 
 // the ways the repository lets this person merge, their usual one first
 export async function readMergeOptions(run: Runner, cwd: string, pr: FoundPullRequest): Promise<{ ok: true; methods: MergeMethod[] } | { ok: false; error: string }> {

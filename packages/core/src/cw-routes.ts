@@ -18,6 +18,7 @@ import { createClaudeConnectorsClient, type ClaudeConnectorsDeps } from './claud
 import { HARNESS_CAPABILITIES, supports } from './harness-capabilities.js'
 import { LoginManager } from './login-manager.js'
 import { importApiKey } from './api-key-login.js'
+import { approvePullRequest } from './pull-request-approve.js'
 import { isMergeMethod, mergePullRequest, readMergeOptions } from './pull-request-merge.js'
 import { createLimiter, createReviewStates, resolveBase, runCommand, type ReviewStates, type Runner, type RunResult } from './task-review.js'
 import { detectEditors, openInEditor, systemProbe, type DetectedEditor } from './editors.js'
@@ -402,6 +403,16 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     if (!found) return c.json({ error: 'Session not found' }, 404)
     const result = await mergePullRequest(run, found.cwd, { method, head }, () => found.read(true))
     return result.ok ? c.json({ merged: result.merged }) : c.json({ error: result.error }, result.status)
+  })
+
+  app.post('/pull-requests/:project/:sessionDir/:number/approve', async (c) => {
+    if (!localOnly) return c.json({ error: 'Approving only works on the machine running Orky' }, 403)
+    const { head } = await c.req.json<{ head?: unknown }>().catch(() => ({ head: undefined }))
+    if (typeof head !== 'string' || !head) return c.json({ error: 'head is required' }, 400)
+    const found = sessionPullRequest(c.req.param('project'), c.req.param('sessionDir'), c.req.param('number'))
+    if (!found) return c.json({ error: 'Session not found' }, 404)
+    const result = await approvePullRequest(run, found.cwd, head, () => found.read(true))
+    return result.ok ? c.json({ approved: true }) : c.json({ error: result.error }, result.status)
   })
 
   const updates = options.updates
