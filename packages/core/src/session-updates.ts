@@ -23,8 +23,8 @@ export interface SessionUpdate {
   context?: string
   /** the lines a review comment points at, the last one being the commented line */
   excerpt?: CodeExcerpt
-  /** a comment, or a change to the ticket, page or pull request itself (its text or its status) */
-  kind?: 'comment' | 'edit' | 'status'
+  /** a comment, or a change to the ticket, page or pull request itself; a status change is only kept as history */
+  kind?: 'comment' | 'edit' | 'title' | 'status'
   /** when the source says the comment was last changed */
   editedAt?: string
   own?: boolean
@@ -39,7 +39,7 @@ export interface StoredUpdate extends Omit<SessionUpdate, 'own' | 'editedAt'> {
 }
 
 /** what the ticket, page or pull request itself says, kept to tell when someone changes it */
-export interface SourceSnapshot { text: string; status?: string }
+export interface SourceSnapshot { text: string; title?: string; status?: string }
 
 export type ReviewVerdict = 'approved' | 'changes_requested' | 'review_required'
 
@@ -299,10 +299,14 @@ const WHAT_CHANGED: Record<UpdateSource, string> = { linear: 'Description', noti
 export function snapshotChanges(source: WatchedSource, before: SourceSnapshot | undefined, after: SourceSnapshot, at: string): SessionUpdate[] {
   if (!before) return []
   const items: SessionUpdate[] = []
-  if (before.status && after.status && before.status !== after.status) {
+  for (const kind of ['status', 'title'] as const) {
+    const was = before[kind], is = after[kind]
+    if (!was || !is || was === is) continue
     items.push({
-      id: `${source.key}:status:${hash(after.status)}:${at}`, source: source.source, where: source.where, url: source.url, kind: 'status',
-      author: 'Status', body: `${before.status} → ${after.status}`, at,
+      id: `${source.key}:${kind}:${hash(is)}:${at}`, source: source.source, where: source.where, url: source.url, kind,
+      author: kind === 'status' ? 'Status' : 'Title', body: `${was} → ${is}`, at,
+      // a moved ticket is nothing to read, so it is stored as seen
+      ...(kind === 'status' ? { own: true } : {}),
     })
   }
   if (stableText(before.text) !== stableText(after.text)) {
@@ -323,7 +327,8 @@ export function issueFields(texts: string[]): { title: string | null; snapshot: 
       const body = JSON.parse(text) as unknown
       if (!isObject(body) || typeof body.title !== 'string') continue
       const state = isObject(body.status) ? str(body.status.name) : str(body.status)
-      return { title: body.title.trim() || null, snapshot: { text: str(body.description).slice(0, MAX_SNAPSHOT), ...(state ? { status: state } : {}) } }
+      const title = body.title.trim()
+      return { title: title || null, snapshot: { text: str(body.description).slice(0, MAX_SNAPSHOT), ...(title ? { title } : {}), ...(state ? { status: state } : {}) } }
     } catch { /* not this one */ }
   }
   return null
@@ -334,7 +339,7 @@ export const terminalSafe = (text: string): string => text.replace(/\r\n?/g, '\n
 export function pasteText(u: StoredUpdate): string {
   const source = u.source === 'linear' ? 'Linear' : u.source === 'notion' ? 'Notion' : 'GitHub'
   const when = u.at ? ` (${u.at.slice(0, 16).replace('T', ' ')})` : ''
-  const head = u.kind === 'status' ? `The status of ${source} ${u.where} changed${when}:`
+  const head = u.kind === 'status' || u.kind === 'title' ? `The ${u.kind} of ${source} ${u.where} changed${when}:`
     : u.kind === 'edit' ? `The ${u.source === 'notion' ? 'page' : 'description'} of ${source} ${u.where} changed${when} (lines removed with -, added with +):`
     : `${u.author} ${u.edited ? 'edited a comment' : 'commented'} on ${source} ${u.where}${when}:`
   const lines = [head]
@@ -401,6 +406,14 @@ export class SessionUpdates {
     return Object.fromEntries(Object.entries(this.records)
       .map(([key, r]) => [key, r.items.filter(i => i.state === 'new').length] as const)
       .filter(([, n]) => n > 0))
+  }
+
+  /** each session's ticket status, as last read */
+  statuses(): Record<string, string> {
+    return Object.fromEntries(Object.entries(this.records).flatMap(([key, r]) => {
+      const status = Object.values(r.sources).find(s => s.snapshot?.status)?.snapshot?.status
+      return status ? [[key, status] as const] : []
+    }))
   }
 
   view(project: string, sessionDir: string): UpdatesView {
@@ -582,7 +595,10 @@ export class SessionUpdates {
         if (!isObject(value) || !Array.isArray(value.items) || !isObject(value.sources)) continue
         const touched = Date.parse(str(value.touchedAt))
         if (Number.isFinite(touched) && touched < cutoff) continue
-        this.records[key] = value as unknown as SessionRecord
+        const record = value as unknown as SessionRecord
+        // earlier versions counted status changes as unread
+        for (const item of record.items) if (item.kind === 'status' && item.state === 'new') item.state = 'seen'
+        this.records[key] = record
       }
     } catch {
       // a broken file starts over; every source takes a new baseline

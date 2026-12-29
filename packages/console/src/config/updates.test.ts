@@ -57,7 +57,7 @@ describe('figureTone and summaryLine', () => {
     const c = { ...item('c', '1', 'new'), author: 'ci-bot' }
     expect(summaryLine({ sources: [], items: [a, b, c] })).toEqual({ lead: '3 new', rest: ' from Marta Ruiz and 2 others' })
     expect(summaryLine({ sources: [], items: [a] })).toEqual({ lead: '1 new', rest: ' from Marta Ruiz' })
-    expect(summaryLine({ sources: [], items: [{ ...a, kind: 'edit', author: 'Description' }, { ...b, kind: 'status', author: 'Status' }] }))
+    expect(summaryLine({ sources: [], items: [{ ...a, kind: 'edit', author: 'Description' }, { ...b, kind: 'title', author: 'Title' }] }))
       .toEqual({ lead: '2 new', rest: ' changes on the ticket' })
   })
 })

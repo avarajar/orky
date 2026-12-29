@@ -13,7 +13,7 @@ import { autoApproves } from '../hooks/useAutoApprove.js'
 import { useTaskReview } from '../hooks/useTaskReview.js'
 import { StateAge } from './StateAge.js'
 import { MemoryPill } from './MemoryPill.js'
-import { UpdatesPill } from './SessionUpdates.js'
+import { TicketStatus, UpdatesPill } from './SessionUpdates.js'
 
 /* ── Small pieces ── */
 
@@ -155,9 +155,10 @@ const RowView: FunctionComponent<TaskRowProps & { review: TaskReviewState | null
         <div class="flex items-center min-w-0" style={{ gap: '8px', fontSize: '11.5px', color: 'var(--ink-3)' }}>
           {projectNote && <span class="task-project truncate shrink-0" style={{ maxWidth: '40%', fontSize: '12px', color: 'var(--ink-2)' }}>{projectNote}</span>}
           <MemoryPill project={projectOf(session)} />
-          <UpdatesPill sessionKey={sessionKey(session)} />
+          <UpdatesPill sessionKey={key} />
           <ApprovalPill review={review} sessionKey={key} />
           <TicketTag session={session} />
+          <TicketStatus sessionKey={key} />
           <span class="task-git mono truncate" title={status}>{status}</span>
         </div>
       </div>

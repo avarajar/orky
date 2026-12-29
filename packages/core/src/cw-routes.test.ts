@@ -67,6 +67,7 @@ describe('CW Routes', () => {
     const calls: string[] = []
     const fake = {
       counts: () => ({ 'testproj::task-mytask': 1 }),
+      statuses: () => ({ 'testproj::task-mytask': 'In Progress' }),
       view: () => ({ sources: [], items: [{ id: 'linear:a', state: 'new' }] }),
       check: async () => { calls.push('check') },
       markSeen: (_p: string, _s: string, ids: string[] | 'all') => { calls.push(`seen:${String(ids)}`); return 1 },
@@ -74,7 +75,7 @@ describe('CW Routes', () => {
     }
     const uapp = new Hono()
     uapp.route('/api/cw', cwRoutes(new CWReader(TEST_CW), { updates: fake as unknown as SessionUpdates }))
-    expect(await (await uapp.request('/api/cw/updates')).json()).toEqual({ counts: { 'testproj::task-mytask': 1 } })
+    expect(await (await uapp.request('/api/cw/updates')).json()).toEqual({ counts: { 'testproj::task-mytask': 1 }, statuses: { 'testproj::task-mytask': 'In Progress' } })
     expect((await uapp.request('/api/cw/updates/testproj/nope')).status).toBe(404)
     expect(await (await uapp.request('/api/cw/updates/testproj/task-mytask?fresh=1')).json()).toEqual({ sources: [], items: [{ id: 'linear:a', state: 'new' }] })
     const post = (path: string, body: unknown) => uapp.request(`/api/cw/updates/testproj/task-mytask/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

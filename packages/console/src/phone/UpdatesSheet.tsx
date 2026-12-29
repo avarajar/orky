@@ -3,18 +3,15 @@ import type { StoredUpdate } from '@forge-dev/core'
 import { useEffect, useState } from 'preact/hooks'
 import { signal } from '@preact/signals'
 import { shortAgo } from '../config/types.js'
-import { SOURCE_NAMES, VERDICT_WORDS, groupUpdates, sourceProblem } from '../config/updates.js'
+import { SOURCE_NAMES, VERDICT_WORDS, groupUpdates, sourceProblem, updateTitle } from '../config/updates.js'
 import { loadSessionUpdates, markUpdatesSeen, phoneUpdates, sendUpdate } from './store.js'
 
 export const updatesSheetOpen = signal(false)
 
-const title = (item: StoredUpdate): string =>
-  item.kind === 'status' ? 'Status changed' : item.kind === 'edit' ? `${item.author} edited` : item.author
-
-// one comment, edit or status change: who or what, where, when, and its words (a changed description as its diff)
+// one comment or change: who or what, where, when, and its words (a changed description as its diff)
 const PhoneUpdate: FunctionComponent<{ item: StoredUpdate; quiet?: boolean; children?: ComponentChildren }> = ({ item, quiet, children }) => (
   <div class="ph-permcard" style={{ '--state-perm': quiet ? 'var(--hair-2)' : 'var(--state-wait)', opacity: quiet ? 0.85 : 1 }}>
-    <div class="ph-permcard-h">{title(item)} · {item.where}{item.at ? ` · ${shortAgo(item.at)}` : ''}{item.edited ? ' · edited' : ''}</div>
+    <div class="ph-permcard-h">{updateTitle(item)} · {item.where}{item.at ? ` · ${shortAgo(item.at)}` : ''}{item.edited ? ' · edited' : ''}</div>
     {item.excerpt && <pre>{`${item.excerpt.path}:${item.excerpt.line}\n${item.excerpt.lines.map(l => `${l.n}  ${l.text}`).join('\n')}`}</pre>}
     {item.context && !item.excerpt && <div class="ph-hint" style={{ margin: 0 }}>On {item.context}</div>}
     {item.kind === 'edit'
@@ -48,7 +45,7 @@ export const UpdatesSheet: FunctionComponent<{ project: string; sessionDir: stri
       <div class="ph-hint">Nothing reaches the agent until you send it. Send pastes it into the terminal on the Mac{live ? '' : ', once the session is resumed'}.</div>
       {(view?.sources ?? []).map(s => (
         <div key={s.key} class="ph-hint" style={{ margin: '0 0 4px' }}>
-          {SOURCE_NAMES[s.source]} {s.where}{s.title ? ` · ${s.title}` : ''}{s.verdict ? ` · ${VERDICT_WORDS[s.verdict]}` : ''}
+          {SOURCE_NAMES[s.source]} {s.where}{s.title ? ` · ${s.title}` : ''}{s.snapshot?.status ? ` · ${s.snapshot.status}` : ''}{s.verdict ? ` · ${VERDICT_WORDS[s.verdict]}` : ''}
           {s.state !== 'ok' && <span style={{ color: 'var(--state-err)' }}> · {sourceProblem(s)}</span>}
         </div>
       ))}

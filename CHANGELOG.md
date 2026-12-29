@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Linear issue that moves to another status no longer counts as a new update or sends a notification: its current status shows beside the session in the task list, in its Updates and on the phone, and the change stays under Earlier. A changed issue title now counts, like a changed description.
+
 ## 0.1.85 (2026-12-29)
 
 ### Added
