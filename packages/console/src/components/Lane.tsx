@@ -9,7 +9,7 @@ import { modalOpen, useShortcut } from '../hooks/useShortcut.js'
 import { StateAge } from './StateAge.js'
 import { Key } from './Key.js'
 import { StateSticker } from './StateSticker.js'
-import { UpdatesPill } from './SessionUpdates.js'
+import { TicketStatus, UpdatesPill } from './SessionUpdates.js'
 import { updateCounts, updatesDrawerFor } from '../hooks/useSessionUpdates.js'
 
 /* ── Cards ── */
@@ -73,7 +73,7 @@ const AskCard: FunctionComponent<{ session: CWSession; entry: SessionStateEntry;
           <span class="mono" style={{ marginLeft: 'auto', fontSize: '11.5px', color: 'var(--ink-3)' }}><StateAge entry={entry} /></span>
         </div>
         <h3 style={{ font: '600 17.5px/1.25 var(--serif)', letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{sessionLabel(session)}</h3>
-        <div class="truncate" style={{ fontSize: '12px', color: 'var(--ink-2)' }}>{where}</div>
+        <div class="flex items-center min-w-0" style={{ gap: '8px', fontSize: '12px', color: 'var(--ink-2)' }}><span class="truncate">{where}</span><TicketStatus sessionKey={sessionKey(session)} /></div>
         <p style={{ fontSize: '13px', lineHeight: 1.5, color: 'var(--ink-2)' }}>{BODY[entry.state] ?? 'Open it to see what happened'}</p>
         <div class="flex flex-wrap" style={{ gap: '8px', opacity: selected ? 1 : 0.75, transition: 'opacity .2s var(--ease)' }}>
           <LaneButton label={rowVerb(entry).label} keycap={KEYCAP[entry.state]} solid={entry.state === 'permission'} onClick={onOpen} />
@@ -95,7 +95,7 @@ const CommentCard: FunctionComponent<{ session: CWSession; count: number; onOpen
       <span class="led slot" style={{ '--lc': 'var(--state-wait)', height: '30px', fontSize: '20px' }} aria-hidden="true">{count > 9 ? '9+' : count}</span>
       <span class="min-w-0">
         <span class="block truncate" style={{ font: '600 15px/1.25 var(--serif)', letterSpacing: '-0.01em' }}>{sessionLabel(session)}</span>
-        <span class="block truncate" style={{ marginTop: '3px', fontSize: '12px', color: 'var(--ink-2)' }}>{count} new update{count === 1 ? '' : 's'} · {where}</span>
+        <span class="flex items-center min-w-0" style={{ gap: '8px', marginTop: '3px', fontSize: '12px', color: 'var(--ink-2)' }}><span class="truncate">{count} new update{count === 1 ? '' : 's'} · {where}</span><TicketStatus sessionKey={sessionKey(session)} /></span>
       </span>
       <LaneButton label="Read" onClick={onOpen} />
     </div>
@@ -171,7 +171,7 @@ export const Lane: FunctionComponent<{ spaces: CWSession[]; project: string | nu
         {commented.length > 0 && (
           <>
             <h3 class="flex items-baseline" style={{ gap: '8px', margin: asks.length ? '14px 4px 0' : '4px 4px 0', font: '600 15px/1.2 var(--serif)', color: 'var(--ink-2)' }}>
-              New on tickets<span style={{ font: '400 12px/1 var(--font)', color: 'var(--ink-3)' }}>comments, edits and status</span>
+              New on tickets<span style={{ font: '400 12px/1 var(--font)', color: 'var(--ink-3)' }}>comments and edits</span>
             </h3>
             {commented.map(s => <CommentCard key={sessionKey(s)} session={s} count={counts[sessionKey(s)] ?? 0} onOpen={() => readComments(s)} />)}
           </>

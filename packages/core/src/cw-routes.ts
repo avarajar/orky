@@ -434,7 +434,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
 
   const updates = options.updates
   if (updates) {
-    app.get('/updates', (c) => c.json({ counts: updates.counts() }))
+    app.get('/updates', (c) => c.json({ counts: updates.counts(), statuses: updates.statuses() }))
 
     app.get('/updates/:project/:sessionDir', async (c) => {
       const project = c.req.param('project')

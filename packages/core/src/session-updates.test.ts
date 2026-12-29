@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -134,16 +134,28 @@ describe('SessionUpdates', () => {
     expect(t.fresh.map(([, ids]) => ids)).toEqual([['linear:a']])
   })
 
-  it('tells when the ticket\'s description or status changes, after the first read', async () => {
+  it('counts a changed description or title, and shows a new status without counting it', async () => {
     let issue = { title: 'Keys', description: 'Rotate them', status: 'Todo' }
     const t = setup({ issue: () => ({ ok: true, texts: [JSON.stringify(issue)] }) })
     await t.updates.tick()
     expect(t.updates.view('app', 'task-abc').sources[0]).toMatchObject({ title: 'Keys', snapshot: { text: 'Rotate them', status: 'Todo' } })
-    issue = { title: 'Keys', description: 'Rotate them\nWith a grace window', status: 'In Progress' }
+    issue = { title: 'Keys', description: 'Rotate them', status: 'In Progress' }
+    await t.updates.check('app', 'task-abc')
+    expect(t.updates.counts()).toEqual({})
+    expect(t.fresh).toEqual([])
+    expect(t.updates.statuses()).toEqual({ 'app::task-abc': 'In Progress' })
+    issue = { title: 'API keys', description: 'Rotate them\nWith a grace window', status: 'In Progress' }
     await t.updates.check('app', 'task-abc')
     const items = t.updates.view('app', 'task-abc').items.filter(i => i.kind)
-    expect(items.map(i => [i.kind, i.body, i.state])).toEqual(expect.arrayContaining([['status', 'Todo → In Progress', 'new'], ['edit', '+ With a grace window', 'new']]))
+    expect(items.map(i => [i.kind, i.body, i.state])).toEqual(expect.arrayContaining([['status', 'Todo → In Progress', 'seen'], ['title', 'Keys → API keys', 'new'], ['edit', '+ With a grace window', 'new']]))
     expect(t.updates.counts()).toEqual({ 'app::task-abc': 2 })
+  })
+
+  it('stops counting status changes an earlier version saved as new', () => {
+    const t = setup()
+    const saved = { id: 's', source: 'linear', where: 'ABC-1', author: 'Status', body: 'Todo → Done', at: 'T', url: null, state: 'new' }
+    writeFileSync(t.file, JSON.stringify({ 'app::task-abc': { items: [{ ...saved, kind: 'status' }, { ...saved, id: 'e', kind: 'edit' }], sources: {}, touchedAt: '2026-12-16T12:00:00Z' } }))
+    expect(setup({ file: t.file }).updates.counts()).toEqual({ 'app::task-abc': 1 })
   })
 
   it('reads a closed session every 10 minutes, hourly once it has not been opened for 15 days, and says what is new', async () => {
@@ -280,7 +292,7 @@ describe('source details', () => {
 
   it('reads an issue\'s title, description and status from get_issue', () => {
     expect(issueFields(['nope', JSON.stringify({ id: 'X-1', title: ' Rotate keys ', description: 'Do it', status: 'In Progress' })]))
-      .toEqual({ title: 'Rotate keys', snapshot: { text: 'Do it', status: 'In Progress' } })
+      .toEqual({ title: 'Rotate keys', snapshot: { text: 'Do it', title: 'Rotate keys', status: 'In Progress' } })
     expect(issueFields([JSON.stringify({ id: 'X-1' })])).toBeNull()
   })
 
@@ -296,6 +308,8 @@ describe('source details', () => {
     const items = snapshotChanges(src, { text: 'one\ntwo', status: 'Todo' }, { text: 'one\nthree', status: 'In Progress' }, 'T')
     expect(items.map(i => [i.kind, i.author, i.body])).toEqual([['status', 'Status', 'Todo → In Progress'], ['edit', 'Description', '- two\n+ three']])
     expect(snapshotChanges(src, { text: 'same', status: 'Todo' }, { text: 'same ', status: 'Todo' }, 'T')).toEqual([])
+    // a copy saved before titles were kept says nothing about the title
+    expect(snapshotChanges(src, { text: 'same' }, { text: 'same', title: 'Keys' }, 'T')).toEqual([])
   })
 
   it('carries a pull request\'s title and verdict', () => {

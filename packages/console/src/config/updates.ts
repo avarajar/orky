@@ -19,6 +19,10 @@ export function groupUpdates(view: UpdatesView | null): UpdateGroups {
   }
 }
 
+// who or what an update is: a comment's author, or what changed on the ticket, page or pull request
+export const updateTitle = (item: StoredUpdate): string =>
+  item.kind === 'status' || item.kind === 'title' ? `${item.author} changed` : item.kind === 'edit' ? `${item.author} edited` : item.author
+
 // the last time any source was read, for the "checked" line
 export function lastChecked(view: UpdatesView | null): string | null {
   const times = (view?.sources ?? []).map(s => s.checkedAt).filter((t): t is string => !!t).sort()
@@ -39,7 +43,7 @@ export function sourceFacts(view: UpdatesView | null): SourceFacts[] {
   const items = view?.items ?? []
   return (view?.sources ?? []).map(source => {
     const mine = items.filter(i => belongsTo(i, source))
-    // total and last time count comments; an edit or a status change is not one
+    // total and last time count comments; a change to the ticket itself is not one
     const comments = mine.filter(i => !i.kind || i.kind === 'comment')
     return { source, unseen: mine.filter(i => i.state === 'new').length, total: comments.length, lastAt: comments.map(i => i.at).filter(Boolean).sort().at(-1) ?? null }
   })

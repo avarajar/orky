@@ -7,6 +7,9 @@ import { risenCounts } from '../config/updates.js'
 // unread updates per session key, shared by rows, lane cards and tabs
 export const updateCounts = signal<Record<string, number>>({})
 
+// each session's ticket status, shown beside it and never counted as unread
+export const ticketStatuses = signal<Record<string, string>>({})
+
 const COUNTS_MS = 30_000
 // sources are read every 2–3 minutes, so the open panel needs no faster poll
 const VIEW_MS = 60_000
@@ -25,8 +28,9 @@ export function onUpdateCountsRise(listener: (key: string, count: number) => voi
 }
 
 export function loadUpdateCounts(): Promise<void> {
-  inFlight ??= fetch('/api/cw/updates').then(res => readJson<{ counts?: Record<string, number> }>(res))
-    .then(({ counts = {} }) => {
+  inFlight ??= fetch('/api/cw/updates').then(res => readJson<{ counts?: Record<string, number>; statuses?: Record<string, string> }>(res))
+    .then(({ counts = {}, statuses = {} }) => {
+      if (JSON.stringify(statuses) !== JSON.stringify(ticketStatuses.value)) ticketStatuses.value = statuses
       // a new object only when a count moved, so every pill does not re-render each poll
       if (JSON.stringify(counts) === JSON.stringify(updateCounts.value)) { loaded = true; return }
       const risen = loaded ? risenCounts(updateCounts.value, counts) : []

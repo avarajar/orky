@@ -7,11 +7,11 @@ import { shortAgo } from '../config/types.js'
 import { isTypingTarget } from '../config/lane.js'
 import {
   SOURCE_CLASS, SOURCE_NAMES, VERDICT_WORDS, avatarHue, figureTone, groupUpdates, initials, lastChecked,
-  sourceFacts, sourceProblem, summaryLine, type SourceFacts,
+  sourceFacts, sourceProblem, summaryLine, updateTitle, type SourceFacts,
 } from '../config/updates.js'
 import { Side } from './Side.js'
 import { Key } from './Key.js'
-import { updateCounts, type SessionUpdatesState } from '../hooks/useSessionUpdates.js'
+import { ticketStatuses, updateCounts, type SessionUpdatesState } from '../hooks/useSessionUpdates.js'
 
 // the services' own marks, drawn in currentColor so the source block sets their colour
 export const SourceMark: FunctionComponent<{ source: UpdateSource }> = ({ source }) => {
@@ -49,6 +49,13 @@ export const UpdatesPill: FunctionComponent<{ sessionKey: string }> = ({ session
     </span>
   )
 }
+
+// a ticket's status in its service's words, plain: it is a fact, not something to read
+const StatusChip: FunctionComponent<{ status: string | undefined }> = ({ status }) =>
+  status ? <span class="upd-verdict shrink-0" style={{ paddingLeft: '7px', color: 'var(--ink-2)' }} title={`Ticket status: ${status}`}>{status}</span> : null
+
+// one session's ticket status, for rows and lane cards
+export const TicketStatus: FunctionComponent<{ sessionKey: string }> = ({ sessionKey }) => <StatusChip status={ticketStatuses.value[sessionKey]} />
 
 // a pull request's review decision in words, never in amber or red
 const VerdictChip: FunctionComponent<{ verdict: SourceStatus['verdict'] }> = ({ verdict }) => {
@@ -117,6 +124,7 @@ export const UpdatesSummary: FunctionComponent<{ view: UpdatesView | null; onOpe
             <li key={f.source.key} class="flex items-center min-w-0" style={{ gap: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
               <span class={`upd-mini ${SOURCE_CLASS[f.source.source]}`}><SourceMark source={f.source.source} /></span>
               <span class="truncate" style={{ color: 'var(--ink)' }}>{f.source.where}</span>
+              <StatusChip status={f.source.snapshot?.status} />
               <VerdictChip verdict={f.source.verdict} />
               <span class="flex-1" />
               <span class="shrink-0" style={{ color: 'var(--ink-3)' }}>{f.lastAt ? `${shortAgo(f.lastAt)} ago` : 'no comments yet'}</span>
@@ -146,6 +154,7 @@ const SourceRow: FunctionComponent<{ facts: SourceFacts; onCheck: () => void }> 
           </span>
         ) : (
           <span class="flex flex-wrap items-center" style={{ gap: '3px 8px', marginTop: '4px', fontSize: '12px', color: 'var(--ink-3)' }}>
+            <StatusChip status={f.source.snapshot?.status} />
             <VerdictChip verdict={f.source.verdict} />
             {f.total ? `${f.total} comment${f.total === 1 ? '' : 's'} · last ${f.lastAt ? shortAgo(f.lastAt) : '—'} ago` : 'No comments yet'}
           </span>
@@ -159,10 +168,6 @@ const SourceRow: FunctionComponent<{ facts: SourceFacts; onCheck: () => void }> 
     </li>
   )
 }
-
-// who or what an update is: a comment's author, or what changed on the ticket, page or pull request
-const changeTitle = (item: StoredUpdate): string =>
-  item.kind === 'status' ? 'Status changed' : item.kind === 'edit' ? `${item.author} edited` : item.author
 
 // a changed description or page: added lines in green, removed ones struck through, never red
 const DiffBlock: FunctionComponent<{ text: string }> = ({ text }) => (
@@ -197,7 +202,7 @@ const UpdateCard: FunctionComponent<{
 }> = ({ item, focused, busy, onFocus, onSend, onSeen }) => {
   const [open, setOpen] = useState(false)
   const fresh = item.state === 'new'
-  const change = item.kind === 'edit' || item.kind === 'status'
+  const change = Boolean(item.kind && item.kind !== 'comment')
   const ref = useRef<HTMLElement>(null)
   useEffect(() => { if (focused && !ref.current?.contains(document.activeElement)) ref.current?.focus() }, [focused])
   const quiet = { fontSize: '13px', color: 'var(--ink-2)' }
@@ -216,7 +221,7 @@ const UpdateCard: FunctionComponent<{
             ? <span class="upd-av" aria-hidden="true" style={{ background: 'var(--card-2)', color: 'var(--ink-2)', boxShadow: 'inset 0 0 0 1px var(--hair-2)' }}>{icon(item.kind === 'status' ? 'i-lucide-arrow-right-left' : 'i-lucide-pencil-line', 14)}</span>
             : <span class="upd-av" aria-hidden="true" style={{ background: avatarHue(item.author) }}>{initials(item.author)}</span>}
           <span class="min-w-0">
-            <span class="block truncate" style={{ font: '600 14px/1.15 var(--serif)', letterSpacing: '-0.01em' }}>{changeTitle(item)}</span>
+            <span class="block truncate" style={{ font: '600 14px/1.15 var(--serif)', letterSpacing: '-0.01em' }}>{updateTitle(item)}</span>
             <span class="flex items-center min-w-0" style={{ gap: '6px', marginTop: '3px', fontSize: '12px', color: 'var(--ink-3)' }}>
               <span class={`upd-mini ${SOURCE_CLASS[item.source]}`}><SourceMark source={item.source} /></span>
               <span class="truncate">{item.excerpt ? `Review on ${item.where}` : item.where}</span>
