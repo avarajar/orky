@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.85 (2026-12-29)
+
 ### Added
 
 - Approve when my changes are in: a switch on each review, off at first. When commits arrive after your GitHub comments and the checks pass, an agent without tools checks every comment against the new code; if all are done Orky approves that commit in your name, once, and says so in the list, the session and a notification. Anything missing or unclear is listed under the pull request and never approved. Only comments you wrote on GitHub count, and it works while Orky is open.
