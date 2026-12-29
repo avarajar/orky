@@ -48,6 +48,15 @@ describe('runAgent', () => {
     expect(opts.env.MCP_TIMEOUT).toBe('60000')
   })
 
+  it('loads no MCP server, setting or hook when isolated', async () => {
+    const child = new FakeChild()
+    const spawn = vi.fn(() => child)
+    const promise = runAgent({ account: 'mono', prompt: 'judge', allowedTools: [] }, { cwHome: home(), spawn: spawn as never, isolated: true })
+    child.finish(JSON.stringify({ result: 'done' }))
+    await promise
+    expect((spawn.mock.calls[0] as unknown as [string, string[]])[1]).toEqual(['-p', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--allowedTools', '', '--output-format', 'json'])
+  })
+
   it('never passes Forge secrets to the agent, its MCP servers or its hooks', async () => {
     const secrets = { FORGE_AUTH_TOKEN: 'remote-token', FORGE_DB_URL: 'postgres://x', TYPESAFE_API_KEY: 'ts-key' }
     Object.assign(process.env, secrets)

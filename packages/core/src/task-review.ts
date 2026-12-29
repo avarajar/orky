@@ -293,6 +293,33 @@ export async function readPullRequestByNumber(run: Runner, cwd: string, number: 
   }
 }
 
+const VIEWER_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    viewerDidAuthor
+    latestOpinionatedReviews(first: 100) { nodes { viewerDidAuthor state commit { oid } } }
+  } }
+}`
+
+interface RawViewer {
+  viewerDidAuthor: boolean
+  latestOpinionatedReviews?: { nodes?: Array<{ viewerDidAuthor: boolean; state: string; commit?: { oid?: string } | null }> } | null
+}
+
+// where the person stands on an open pull request; left out when GitHub does not say
+async function withViewer(run: Runner, cwd: string, repo: GitHubRepo, pr: FoundPullRequest): Promise<FoundPullRequest> {
+  const result = await run('gh', ['api', 'graphql', '-f', `owner=${repo.owner}`, '-f', `name=${repo.repo}`, '-F', `number=${pr.number}`, '-f', `query=${VIEWER_QUERY}`], cwd)
+  if (result.code !== 0) return pr
+  try {
+    const raw = (JSON.parse(result.stdout) as { data?: { repository?: { pullRequest?: RawViewer | null } | null } }).data?.repository?.pullRequest
+    if (!raw) return pr
+    const mine = (raw.latestOpinionatedReviews?.nodes ?? []).find(r => r.viewerDidAuthor && r.state === 'APPROVED')
+    const approval = !mine ? null : mine.commit?.oid === pr.headRefOid ? 'latest' : 'earlier'
+    return { ...pr, viewer: { author: raw.viewerDidAuthor === true, approval } }
+  } catch {
+    return pr
+  }
+}
+
 export interface ReviewDeps {
   run: Runner
   limitGh: <T>(fn: () => Promise<T>) => Promise<T>
@@ -316,7 +343,10 @@ async function buildReviewSessionState(session: CWSession, projectPath: string |
   const prNumber = session.pr && /^\d+$/.test(session.pr) ? session.pr : undefined
   const pr: PullRequestInfo = !prNumber ? { status: 'none' }
     : !repo ? NOT_GITHUB
-    : await deps.limitGh(() => readPullRequestByNumber(deps.run, projectPath, prNumber))
+    : await deps.limitGh(async () => {
+      const found = await readPullRequestByNumber(deps.run, projectPath, prNumber)
+      return found.status === 'found' && found.state === 'OPEN' ? withViewer(deps.run, projectPath, repo, found) : found
+    })
   const github = githubLink({ repo, kind: 'review', prNumber, pr, branch: null, base: null, upstream: null, commits: null, uncommitted: 0 })
   return { ...idleState('none'), pr, prs: pr.status === 'found' ? [pr] : [], github }
 }

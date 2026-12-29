@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { FoundPullRequest, TaskReviewState } from '@forge-dev/core'
-import { mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
+import type { AutoApproveView, FoundPullRequest, TaskReviewState } from '@forge-dev/core'
+import { approvalNote, approveBlocker, mergeBlocker, prFacts, prStatus, reviewNote, rowStatus, settledReviews, updatedText } from './review.js'
 
 const pr = (over: Partial<FoundPullRequest>): FoundPullRequest => ({
   status: 'found', number: 41, title: 'Fix auth', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN',
@@ -35,6 +35,48 @@ describe('prStatus', () => {
     [{ merge: 'checking' }, 'Open'],
   ])('%o reads %s', (over, label) => {
     expect(prStatus(pr(over)).label).toBe(label)
+  })
+})
+
+describe('approvalNote', () => {
+  it('says whether the approval covers the latest commit', () => {
+    expect(approvalNote(pr({}))).toBeNull()
+    expect(approvalNote(pr({ viewer: { author: false, approval: null } }))).toBeNull()
+    expect(approvalNote(pr({ viewer: { author: false, approval: 'latest' } }))?.label).toBe('Approved by you')
+    expect(approvalNote(pr({ viewer: { author: false, approval: 'earlier' } }))?.label).toContain('New commits')
+  })
+})
+
+const auto = (over: Partial<AutoApproveView>): AutoApproveView => ({ on: true, state: 'waiting', detail: '', at: '1', head: 'a'.repeat(40), verdicts: [], ...over })
+
+describe('reviewNote', () => {
+  const approved = pr({ viewer: { author: false, approval: 'latest' } })
+  it('says when the approval was automatic, only for the commit it approved', () => {
+    expect(reviewNote(approved, auto({ state: 'approved' }))?.label).toBe('Approved automatically')
+    expect(reviewNote(approved, auto({ state: 'approved', head: 'b' }))?.label).toBe('Approved by you')
+    expect(reviewNote(approved, undefined)?.label).toBe('Approved by you')
+  })
+  it('says when changes are missing, until a new commit arrives', () => {
+    expect(reviewNote(pr({}), auto({ state: 'missing' }))?.label).toBe('Changes missing')
+    expect(reviewNote(pr({}), auto({ state: 'missing', head: 'b' }))).toBeNull()
+    expect(reviewNote(pr({}), auto({}))).toBeNull()
+  })
+})
+
+describe('settledReviews', () => {
+  it('names only the checks that just ended', () => {
+    const before = { a: auto({}), b: auto({ state: 'missing', at: '2' }) }
+    const after = { a: auto({ state: 'approved', at: '3' }), b: before.b, c: auto({ at: '3' }) }
+    expect(settledReviews(before, after).map(([key]) => key)).toEqual(['a'])
+  })
+})
+
+describe('approveBlocker', () => {
+  it('stops only on your own pull request or one you already approved', () => {
+    expect(approveBlocker(pr({}))).toBeNull()
+    expect(approveBlocker(pr({ merge: 'conflicts', viewer: { author: false, approval: null } }))).toBeNull()
+    expect(approveBlocker(pr({ viewer: { author: true, approval: null } }))).toContain('your own')
+    expect(approveBlocker(pr({ viewer: { author: false, approval: 'latest' } }))).toContain('You approved')
   })
 })
 

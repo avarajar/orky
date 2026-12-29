@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Hono } from 'hono'
+import type { AutoApprove } from './auto-approve.js'
 import type { SessionUpdates } from './session-updates.js'
 import { cwRoutes, cwDoneTimeoutMessage } from './cw-routes.js'
 import { tailOutput } from './output.js'
@@ -948,6 +949,22 @@ describe('CW Routes', () => {
     })
   })
 
+  const pullRequestApp = (runner: Runner, localOnly: boolean) => {
+    const reader = new CWReader(TEST_CW)
+    reader.getProjects = () => ({ testproj: { path: tmpdir() } }) as unknown as ReturnType<CWReader['getProjects']>
+    const target = new Hono()
+    target.route('/api/cw', cwRoutes(reader, { runner, localOnly }))
+    return target
+  }
+  const postTo = (target: Hono, at: string, body: unknown) => target.request(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const writeReviewSession = (pr: string) => {
+    mkdirSync(join(TEST_CW, `sessions/testproj/review-pr-${pr}`), { recursive: true })
+    writeFileSync(join(TEST_CW, `sessions/testproj/review-pr-${pr}/session.json`), JSON.stringify({
+      project: 'testproj', pr, type: 'review', account: 'default', notes: '',
+      status: 'active', created: '2026-09-14T00:00:00Z', last_opened: '2026-09-14T00:00:00Z', opens: 1,
+    }))
+  }
+
   describe('/api/cw/pull-requests/…/merge', () => {
     const url = '/api/cw/pull-requests/testproj/review-pr-41/41/merge'
     const head = 'a'.repeat(40)
@@ -962,21 +979,11 @@ describe('CW Routes', () => {
       if (args[1] === 'merge') { merged = true; return { code: 0, stdout: '', stderr: '' } }
       return { code: 0, stdout: JSON.stringify(merged ? { ...raw, state: 'MERGED' } : raw), stderr: '' }
     }
-    const appWith = (localOnly: boolean) => {
-      const reader = new CWReader(TEST_CW)
-      reader.getProjects = () => ({ testproj: { path: tmpdir() } }) as unknown as ReturnType<CWReader['getProjects']>
-      const target = new Hono()
-      target.route('/api/cw', cwRoutes(reader, { runner, localOnly }))
-      return target
-    }
-    const post = (target: Hono, body: unknown, at = url) => target.request(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const appWith = (localOnly: boolean) => pullRequestApp(runner, localOnly)
+    const post = (target: Hono, body: unknown, at = url) => postTo(target, at, body)
 
     beforeAll(() => {
-      mkdirSync(join(TEST_CW, 'sessions/testproj/review-pr-41'), { recursive: true })
-      writeFileSync(join(TEST_CW, 'sessions/testproj/review-pr-41/session.json'), JSON.stringify({
-        project: 'testproj', pr: '41', type: 'review', account: 'default', notes: '',
-        status: 'active', created: '2026-09-14T00:00:00Z', last_opened: '2026-09-14T00:00:00Z', opens: 1,
-      }))
+      writeReviewSession('41')
     })
 
     it('is for the machine running Orky, a pull request of the session and a known method', async () => {
@@ -992,6 +999,75 @@ describe('CW Routes', () => {
       expect(await (await target.request(url)).json()).toEqual({ methods: ['merge'] })
       const res = await post(target, { method: 'merge', head })
       expect([res.status, await res.json()]).toEqual([200, { merged: true }])
+    })
+  })
+
+  describe('/api/cw/pull-requests/…/approve', () => {
+    const url = '/api/cw/pull-requests/testproj/review-pr-52/52/approve'
+    const head = 'a'.repeat(40)
+    const raw = {
+      number: 52, title: 'Fix', author: { login: 'ana' }, state: 'OPEN', url: 'https://github.com/o/r/pull/52', isDraft: false, baseRefName: 'dev',
+      headRefOid: head, reviewDecision: '', statusCheckRollup: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
+    }
+    let reviews: unknown[] = []
+    const writes: string[][] = []
+    const runner: Runner = async (bin, args) => {
+      if (bin === 'git') return { code: 0, stdout: 'https://github.com/o/r.git\n', stderr: '' }
+      if (args[1] === 'graphql') return { code: 0, stdout: JSON.stringify({ data: { repository: { pullRequest: { viewerDidAuthor: false, latestOpinionatedReviews: { nodes: reviews } } } } }), stderr: '' }
+      if (args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify(raw), stderr: '' }
+      writes.push(args)
+      reviews = [{ viewerDidAuthor: true, state: 'APPROVED', commit: { oid: head } }]
+      return { code: 0, stdout: '{}', stderr: '' }
+    }
+    const appWith = (localOnly: boolean) => pullRequestApp(runner, localOnly)
+    const post = (target: Hono, body: unknown, at = url) => postTo(target, at, body)
+    const viewer = async (target: Hono) => {
+      const state = await (await target.request('/api/cw/review-state/testproj/review-pr-52?fresh=1')).json() as TaskReviewState
+      return state.prs[0].viewer
+    }
+
+    beforeAll(() => {
+      writeReviewSession('52')
+    })
+
+    it('is for the machine running Orky and a pull request of the session', async () => {
+      expect((await post(appWith(false), { head })).status).toBe(403)
+      expect((await post(appWith(true), {})).status).toBe(400)
+      expect((await post(appWith(true), { head }, url.replace('/52/', '/53/'))).status).toBe(409)
+      expect((await post(appWith(true), { head }, url.replace('review-pr-52', 'task-nope'))).status).toBe(404)
+      expect(writes).toEqual([])
+    })
+
+    it('approves once, and the review state then says so', async () => {
+      const target = appWith(true)
+      expect(await viewer(target)).toEqual({ author: false, approval: null })
+      const res = await post(target, { head })
+      expect([res.status, await res.json()]).toEqual([200, { approved: true }])
+      expect(writes).toHaveLength(1)
+      expect(await viewer(target)).toEqual({ author: false, approval: 'latest' })
+    })
+
+    it('tells an approval of an earlier commit from the latest, and ignores other approvers', async () => {
+      reviews = [{ viewerDidAuthor: true, state: 'APPROVED', commit: { oid: 'b'.repeat(40) } }, { viewerDidAuthor: false, state: 'APPROVED', commit: { oid: head } }]
+      expect(await viewer(appWith(true))).toEqual({ author: false, approval: 'earlier' })
+    })
+  })
+
+  describe('/api/cw/auto-approve', () => {
+    it('switches one pull request review on and off, and nothing else', async () => {
+      const calls: Array<[string, boolean]> = []
+      const autoApprove = { views: () => ({}), set: (key: string, on: boolean) => { calls.push([key, on]); return { on } } } as unknown as AutoApprove
+      writeReviewSession('61')
+      const target = new Hono()
+      target.route('/api/cw', cwRoutes(new CWReader(TEST_CW), { autoApprove }))
+      const put = async (dir: string, body: unknown) => (await target.request(`/api/cw/auto-approve/testproj/${dir}`, { method: 'PUT', body: JSON.stringify(body) })).status
+      expect(await put('review-pr-61', { on: 'yes' })).toBe(400)
+      expect(await put('task-reviewed', { on: true })).toBe(400)
+      expect(await put('review-pr-999', { on: true })).toBe(404)
+      expect(calls).toEqual([])
+      expect(await put('review-pr-61', { on: true })).toBe(200)
+      expect(calls).toEqual([['testproj::review-pr-61', true]])
+      expect(await (await target.request('/api/cw/auto-approve')).json()).toEqual({ reviews: {} })
     })
   })
 
