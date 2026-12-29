@@ -3,11 +3,11 @@ import { useState } from 'preact/hooks'
 import type { CWSession, SessionStateEntry, TaskReviewState } from '@forge-dev/core'
 import { StateGlyph } from '@forge-dev/ui'
 import {
-  getHarnessStyle, getTypeStyle, needsYou, projectOf, sessionKey, sessionLabel, shortAgo,
+  getHarnessStyle, getTypeStyle, inkOf, needsYou, projectOf, sessionKey, sessionLabel, shortAgo, soft,
   stateShape, stateToken, ticketId, ticketLink,
 } from '../config/types.js'
 import { rowVerb } from '../config/lane.js'
-import { rowStatus } from '../config/review.js'
+import { approvalNote, rowStatus } from '../config/review.js'
 import { sessionStates } from '../hooks/useSessionStates.js'
 import { useTaskReview } from '../hooks/useTaskReview.js'
 import { StateAge } from './StateAge.js'
@@ -58,6 +58,17 @@ const TicketTag: FunctionComponent<{ session: CWSession }> = ({ session }) => {
     >
       {id}
     </a>
+  )
+}
+
+// a review whose pull request the person approved, by hand or automatically
+const ApprovalPill: FunctionComponent<{ review: TaskReviewState | null }> = ({ review }) => {
+  const note = review?.pr.status === 'found' ? approvalNote(review.pr) : null
+  if (!note) return null
+  return (
+    <span class="shrink-0 inline-flex items-center" style={{ gap: '4px', height: '18px', padding: '0 7px', borderRadius: 'var(--r-pill)', fontSize: '11px', fontWeight: 600, color: inkOf(note.token), background: soft(note.token, 18) }}>
+      <span class={note.token === '--green' ? 'i-lucide-check' : 'i-lucide-git-commit-horizontal'} aria-hidden="true" style={{ width: '11px', height: '11px' }} />{note.label}
+    </span>
   )
 }
 
@@ -144,6 +155,7 @@ const RowView: FunctionComponent<TaskRowProps & { review: TaskReviewState | null
           {projectNote && <span class="task-project truncate shrink-0" style={{ maxWidth: '40%', fontSize: '12px', color: 'var(--ink-2)' }}>{projectNote}</span>}
           <MemoryPill project={projectOf(session)} />
           <UpdatesPill sessionKey={sessionKey(session)} />
+          <ApprovalPill review={review} />
           <TicketTag session={session} />
           <span class="task-git mono truncate" title={status}>{status}</span>
         </div>

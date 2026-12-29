@@ -312,8 +312,9 @@ async function withViewer(run: Runner, cwd: string, repo: GitHubRepo, pr: FoundP
   try {
     const raw = (JSON.parse(result.stdout) as { data?: { repository?: { pullRequest?: RawViewer | null } | null } }).data?.repository?.pullRequest
     if (!raw) return pr
-    const approved = (raw.latestOpinionatedReviews?.nodes ?? []).some(r => r.viewerDidAuthor && r.state === 'APPROVED' && r.commit?.oid === pr.headRefOid)
-    return { ...pr, viewer: { author: raw.viewerDidAuthor === true, approved } }
+    const mine = (raw.latestOpinionatedReviews?.nodes ?? []).find(r => r.viewerDidAuthor && r.state === 'APPROVED')
+    const approval = !mine ? null : mine.commit?.oid === pr.headRefOid ? 'latest' : 'earlier'
+    return { ...pr, viewer: { author: raw.viewerDidAuthor === true, approval } }
   } catch {
     return pr
   }

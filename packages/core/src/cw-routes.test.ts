@@ -1039,16 +1039,16 @@ describe('CW Routes', () => {
 
     it('approves once, and the review state then says so', async () => {
       const target = appWith(true)
-      expect(await viewer(target)).toEqual({ author: false, approved: false })
+      expect(await viewer(target)).toEqual({ author: false, approval: null })
       const res = await post(target, { head })
       expect([res.status, await res.json()]).toEqual([200, { approved: true }])
       expect(writes).toHaveLength(1)
-      expect(await viewer(target)).toEqual({ author: false, approved: true })
+      expect(await viewer(target)).toEqual({ author: false, approval: 'latest' })
     })
 
-    it('does not count an approval of an earlier commit', async () => {
+    it('tells an approval of an earlier commit from the latest, and ignores other approvers', async () => {
       reviews = [{ viewerDidAuthor: true, state: 'APPROVED', commit: { oid: 'b'.repeat(40) } }, { viewerDidAuthor: false, state: 'APPROVED', commit: { oid: head } }]
-      expect(await viewer(appWith(true))).toEqual({ author: false, approved: false })
+      expect(await viewer(appWith(true))).toEqual({ author: false, approval: 'earlier' })
     })
   })
 

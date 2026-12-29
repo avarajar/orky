@@ -4,7 +4,7 @@
 
 ### Changed
 
-- A review session's pull request has an Approve button instead of Merge: it approves on GitHub the commit you saw and does nothing else. It reads Approved once you approved the latest commit, and is off on a pull request you opened.
+- A review session's pull request has an Approve button instead of Merge: it approves on GitHub the commit you saw and does nothing else. It reads Approved once you approved the latest commit, and is off on a pull request you opened. The task list and the session say Approved by you, or New commits since your approval.
 
 ## 0.1.84 (2026-12-21)
 

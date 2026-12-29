@@ -4,7 +4,7 @@ import { ActionButton, showToast } from '@forge-dev/ui'
 import type { CWSession, FoundPullRequest } from '@forge-dev/core'
 import { inkOf, soft } from '../config/types.js'
 import { errorText, postJson } from '../config/api.js'
-import { approveBlocker, mergeBlocker, prFacts, prStateColor, prStatus, pullRequestUrl, updatedText } from '../config/review.js'
+import { approvalNote, approveBlocker, mergeBlocker, prFacts, prStateColor, prStatus, pullRequestUrl, updatedText } from '../config/review.js'
 import { loadReviewState, reviewKeyOf, reviewLoading } from '../hooks/useTaskReview.js'
 import { useNow } from '../hooks/useNow.js'
 import { MergeDialog } from './MergeDialog.js'
@@ -40,7 +40,7 @@ const ApproveButton: FunctionComponent<{ session: CWSession; pr: FoundPullReques
     }
     await loadReviewState(session, true)
   }
-  return <ActionButton size="sm" label={pr.viewer?.approved ? 'Approved' : 'Approve'} icon="i-lucide-check" disabled={blocker !== null} title={blocker ?? 'Approve on GitHub, without merging'} onClick={approve} />
+  return <ActionButton size="sm" label={pr.viewer?.approval === 'latest' ? 'Approved' : 'Approve'} icon="i-lucide-check" disabled={blocker !== null} title={blocker ?? 'Approve on GitHub, without merging'} onClick={approve} />
 }
 
 // a task's or a review's pull requests: number and title linked to GitHub, their status and facts, and on the open ones Merge, or Approve in a review
@@ -51,6 +51,7 @@ export const PullRequests: FunctionComponent<{ session: CWSession; prs: FoundPul
       {prs.map(p => {
         const status = prStatus(p)
         const blocker = mergeBlocker(p)
+        const approval = approvalNote(p)
         return (
           <div key={p.number} class="flex flex-col min-w-0" style={{ gap: '5px' }}>
             <a href={p.url} target="_blank" rel="noopener noreferrer" class="flex items-baseline min-w-0 hover:opacity-80" style={{ gap: '6px', fontSize: '12.5px', color: 'var(--ink)', textDecoration: 'none' }}>
@@ -64,6 +65,7 @@ export const PullRequests: FunctionComponent<{ session: CWSession; prs: FoundPul
               {p.state === 'OPEN' && session.type !== 'review' && <ActionButton size="sm" label="Merge" icon="i-lucide-git-merge" disabled={blocker !== null} title={blocker ?? `Merge into ${p.baseRefName}`} onClick={() => setMerging(p)} />}
             </div>
             <span style={{ fontSize: '11.5px', lineHeight: 1.4, color: 'var(--ink-2)' }}>{prFacts(p)}</span>
+            {approval && <span style={{ fontSize: '11.5px', fontWeight: 600, color: inkOf(approval.token) }}>{approval.label}</span>}
           </div>
         )
       })}

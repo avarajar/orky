@@ -6,7 +6,7 @@ import type { Runner, RunResult } from './task-review.js'
 const HEAD = 'a'.repeat(40)
 const pr = (over: Partial<FoundPullRequest> = {}): FoundPullRequest => ({
   status: 'found', number: 41, title: 'Fix auth', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN',
-  isDraft: false, baseRefName: 'dev', headRefOid: HEAD, checks: 'passing', review: null, merge: 'blocked', viewer: { author: false, approved: false }, ...over,
+  isDraft: false, baseRefName: 'dev', headRefOid: HEAD, checks: 'passing', review: null, merge: 'blocked', viewer: { author: false, approval: null }, ...over,
 })
 const recorder = (result: RunResult = { code: 0, stdout: '{}', stderr: '' }) => {
   const calls: string[][] = []
@@ -25,7 +25,7 @@ describe('approvePullRequest', () => {
 
   it('refuses one that is closed, has new commits, is your own or is gone, without calling gh', async () => {
     const { run, calls } = recorder()
-    for (const read of [reads(pr({ state: 'MERGED' })), reads(pr({ headRefOid: 'b'.repeat(40) })), reads(pr({ viewer: { author: true, approved: false } })), reads(null)]) {
+    for (const read of [reads(pr({ state: 'MERGED' })), reads(pr({ headRefOid: 'b'.repeat(40) })), reads(pr({ viewer: { author: true, approval: null } })), reads(null)]) {
       expect(await approvePullRequest(run, '/repo', HEAD, read)).toMatchObject({ ok: false, status: 409 })
     }
     expect(calls).toEqual([])
@@ -33,13 +33,13 @@ describe('approvePullRequest', () => {
 
   it('does not approve the same commit twice', async () => {
     const { run, calls } = recorder()
-    expect(await approvePullRequest(run, '/repo', HEAD, reads(pr({ viewer: { author: false, approved: true } })))).toEqual({ ok: true })
+    expect(await approvePullRequest(run, '/repo', HEAD, reads(pr({ viewer: { author: false, approval: 'latest' } })))).toEqual({ ok: true })
     expect(calls).toEqual([])
   })
 
   it('trusts GitHub over a gh that failed after approving', async () => {
     const { run } = recorder({ code: 1, stdout: '', stderr: 'timed out' })
-    expect(await approvePullRequest(run, '/repo', HEAD, reads(pr(), pr({ viewer: { author: false, approved: true } })))).toEqual({ ok: true })
+    expect(await approvePullRequest(run, '/repo', HEAD, reads(pr(), pr({ viewer: { author: false, approval: 'latest' } })))).toEqual({ ok: true })
     expect(await approvePullRequest(run, '/repo', HEAD, reads(pr(), pr()))).toEqual({ ok: false, status: 502, error: 'timed out' })
   })
 })

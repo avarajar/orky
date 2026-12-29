@@ -46,7 +46,13 @@ export function mergeBlocker(p: FoundPullRequest): string | null {
 // why the Approve button is off, or null when the person can approve
 export function approveBlocker(p: FoundPullRequest): string | null {
   if (p.viewer?.author) return 'You opened this pull request, and GitHub does not let you approve your own'
-  return p.viewer?.approved ? 'You approved its latest commit' : null
+  return p.viewer?.approval === 'latest' ? 'You approved its latest commit' : null
+}
+
+// the person's own approval in words, or null without one
+export function approvalNote(p: FoundPullRequest): { label: string; token: string } | null {
+  if (!p.viewer?.approval) return null
+  return p.viewer.approval === 'latest' ? { label: 'Approved by you', token: '--green' } : { label: 'New commits since your approval', token: '--orange' }
 }
 
 // GitHub knows of no conflicts

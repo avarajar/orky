@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FoundPullRequest, TaskReviewState } from '@forge-dev/core'
-import { approveBlocker, mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
+import { approvalNote, approveBlocker, mergeBlocker, prFacts, prStatus, rowStatus, updatedText } from './review.js'
 
 const pr = (over: Partial<FoundPullRequest>): FoundPullRequest => ({
   status: 'found', number: 41, title: 'Fix auth', author: 'ana', url: 'https://github.com/o/r/pull/41', state: 'OPEN',
@@ -38,12 +38,21 @@ describe('prStatus', () => {
   })
 })
 
+describe('approvalNote', () => {
+  it('says whether the approval covers the latest commit', () => {
+    expect(approvalNote(pr({}))).toBeNull()
+    expect(approvalNote(pr({ viewer: { author: false, approval: null } }))).toBeNull()
+    expect(approvalNote(pr({ viewer: { author: false, approval: 'latest' } }))?.label).toBe('Approved by you')
+    expect(approvalNote(pr({ viewer: { author: false, approval: 'earlier' } }))?.label).toContain('New commits')
+  })
+})
+
 describe('approveBlocker', () => {
   it('stops only on your own pull request or one you already approved', () => {
     expect(approveBlocker(pr({}))).toBeNull()
-    expect(approveBlocker(pr({ merge: 'conflicts', viewer: { author: false, approved: false } }))).toBeNull()
-    expect(approveBlocker(pr({ viewer: { author: true, approved: false } }))).toContain('your own')
-    expect(approveBlocker(pr({ viewer: { author: false, approved: true } }))).toContain('You approved')
+    expect(approveBlocker(pr({ merge: 'conflicts', viewer: { author: false, approval: null } }))).toBeNull()
+    expect(approveBlocker(pr({ viewer: { author: true, approval: null } }))).toContain('your own')
+    expect(approveBlocker(pr({ viewer: { author: false, approval: 'latest' } }))).toContain('You approved')
   })
 })
 

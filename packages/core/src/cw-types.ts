@@ -267,8 +267,8 @@ export type PullRequestInfo =
       review: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
       // null once it is not open
       merge: MergeReadiness | null
-      // a review's open pull request only: whether the person opened it, and whether they approved its latest commit
-      viewer?: { author: boolean; approved: boolean }
+      // a review's open pull request only: whether the person opened it, and whether they approved its latest commit or an earlier one
+      viewer?: { author: boolean; approval: 'latest' | 'earlier' | null }
     }
   | { status: 'none' }
   | { status: 'unavailable'; reason: string }
