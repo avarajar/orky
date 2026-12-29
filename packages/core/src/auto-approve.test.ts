@@ -75,6 +75,13 @@ describe('AutoApprove', () => {
     expect(approvals).toHaveLength(1)
   })
 
+  it('reads the pull request again before saying it approved', async () => {
+    const seen: number[] = []
+    onRead = () => { seen.push(approvals.length) }
+    await once()
+    expect(seen.at(-1)).toBe(1)
+  })
+
   it('does nothing until it is switched on, and keeps the switch across restarts', async () => {
     await make().tick()
     expect(prompts).toEqual([])
@@ -164,7 +171,11 @@ describe('AutoApprove', () => {
 
   it('tries a failing agent three times, then tells', async () => {
     reply = () => Promise.reject(new Error('not signed in'))
-    const target = await once()
+    const target = make()
+    target.set(KEY, true)
+    await Promise.resolve()
+    await target.check(KEY)
+    expect(view(target)).toMatchObject({ state: 'waiting', detail: 'not signed in; Orky will try again' })
     for (let i = 0; i < 4; i++) await target.tick()
     expect(prompts).toHaveLength(3)
     expect(view(target)).toMatchObject({ on: true, state: 'error', detail: 'not signed in' })

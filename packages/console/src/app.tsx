@@ -40,6 +40,8 @@ import { setStartInput, startAccount, startProject, typeOverride } from './state
 import { useTabManager } from './hooks/useTabManager.js'
 import { useTaskFilters } from './hooks/useTaskFilters.js'
 import { loadReviewState, refreshReviewStates } from './hooks/useTaskReview.js'
+import { watchAutoApproves } from './hooks/useAutoApprove.js'
+import { settledText } from './config/review.js'
 import { pageRequest, sessionRequest, startRequest } from './state/moduleNav.js'
 import { quickStart } from './config/quickStart.js'
 import './styles/theme.css'
@@ -365,6 +367,16 @@ function App() {
       updatesDrawerFor.value = key
       open(session)
     })
+  }), [])
+
+  // an automatic approval, or a check that found something missing, open or not; its row and page read GitHub again
+  useEffect(() => watchAutoApproves((key, view) => {
+    const { openTabs, spaces: all, openSession: open } = sessionsRef.current
+    const session = openTabs.find(s => sessionKey(s) === key) ?? all.find(s => sessionKey(s) === key)
+    if (!session) return
+    if (view.state === 'approved') void loadReviewState(session, true)
+    if (document.visibilityState === 'visible') showToast(`${sessionLabel(session)}: ${settledText(view)}`, view.state === 'approved' ? 'success' : 'info')
+    else notify(`${sessionLabel(session)}: ${settledText(view)}`, projectOf(session) || session.account, `auto-approve:${key}`, () => open(session))
   }), [])
 
   useEffect(() => watchModules(), [])

@@ -120,7 +120,7 @@ export class AutoApprove {
 
   private fail(key: string, record: AutoApproveRecord, reason: string): void {
     const tries = (record.tries ?? 0) + 1
-    this.say(key, record, { state: 'error', detail: tries < MAX_TRIES ? `${reason}; Orky will try again` : reason, tries })
+    this.say(key, record, tries < MAX_TRIES ? { state: 'waiting', detail: `${reason}; Orky will try again`, tries } : { state: 'error', detail: reason, tries })
     if (tries === MAX_TRIES) this.tell(key, record)
   }
 
@@ -176,6 +176,8 @@ export class AutoApprove {
     const approved = await approvePullRequest(this.deps.run, this.deps.cwd(session), pr.headRefOid, latest)
     if (!this.current(key, record)) return
     if (!approved.ok) return this.fail(key, record, approved.error)
+    // the list and the session share this reading, so it must know of the approval before they hear of it
+    await this.deps.pullRequest(key, session).catch(() => null)
     this.say(key, record, { on: false, state: 'approved', detail: 'Approved automatically: your changes are in' })
     this.tell(key, record)
   }

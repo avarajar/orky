@@ -1,4 +1,4 @@
-import type { CWSession, FoundPullRequest, TaskReviewState } from '@forge-dev/core'
+import type { AutoApproveView, CWSession, FoundPullRequest, TaskReviewState } from '@forge-dev/core'
 import { sessionDirOf } from './types.js'
 
 export const pullRequestUrl = (s: CWSession, number: number, action: 'merge' | 'approve'): string =>
@@ -54,6 +54,27 @@ export function approvalNote(p: FoundPullRequest): { label: string; token: strin
   if (!p.viewer?.approval) return null
   return p.viewer.approval === 'latest' ? { label: 'Approved by you', token: '--green' } : { label: 'New commits since your approval', token: '--orange' }
 }
+
+export const AUTO_TONE: Record<AutoApproveView['state'], string> = {
+  off: '--ink-3', waiting: '--ink-3', checking: '--blue', missing: '--orange', approved: '--green', error: '--red',
+}
+
+// a review's tag in the list: the approval, saying when it was automatic, or that the last check found something missing
+export function reviewNote(p: FoundPullRequest, auto: AutoApproveView | undefined): { label: string; token: string } | null {
+  if (p.viewer?.approval === 'latest' && auto?.state === 'approved' && auto.head === p.headRefOid) return { label: 'Approved automatically', token: '--green' }
+  if (p.state === 'OPEN' && auto?.state === 'missing' && auto.head === p.headRefOid) return { label: 'Changes missing', token: '--orange' }
+  return approvalNote(p)
+}
+
+const SETTLED: ReadonlySet<AutoApproveView['state']> = new Set(['approved', 'missing', 'error'])
+
+// the reviews whose automatic check has just ended, one way or another
+export function settledReviews(before: Record<string, AutoApproveView>, after: Record<string, AutoApproveView>): Array<[string, AutoApproveView]> {
+  return Object.entries(after).filter(([key, v]) => SETTLED.has(v.state) && before[key]?.at !== v.at)
+}
+
+export const settledText = (v: AutoApproveView): string =>
+  v.state === 'approved' ? 'approved, your changes are in' : v.state === 'missing' ? 'some of your changes are missing' : 'Orky could not check your changes'
 
 // GitHub knows of no conflicts
 const conflictFree = (p: FoundPullRequest) => p.merge !== null && p.merge !== 'conflicts' && p.merge !== 'checking'

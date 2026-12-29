@@ -7,6 +7,7 @@ import { errorText, postJson } from '../config/api.js'
 import { approvalNote, approveBlocker, mergeBlocker, prFacts, prStateColor, prStatus, pullRequestUrl, updatedText } from '../config/review.js'
 import { loadReviewState, reviewKeyOf, reviewLoading } from '../hooks/useTaskReview.js'
 import { useNow } from '../hooks/useNow.js'
+import { AutoApprove } from './AutoApprove.js'
 import { MergeDialog } from './MergeDialog.js'
 
 // when GitHub was last read, and a click to read it again; it is read every minute while the tab is open
@@ -69,6 +70,7 @@ export const PullRequests: FunctionComponent<{ session: CWSession; prs: FoundPul
           </div>
         )
       })}
+      {session.type === 'review' && prs[0] && <AutoApprove session={session} pr={prs[0]} />}
       {merging && <MergeDialog session={session} pr={merging} onClose={() => setMerging(null)} />}
     </div>
   )

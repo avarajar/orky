@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Approve when my changes are in: a switch on each review, off at first. When commits arrive after your GitHub comments and the checks pass, an agent without tools checks every comment against the new code; if all are done Orky approves that commit in your name, once, and says so in the list, the session and a notification. Anything missing or unclear is listed under the pull request and never approved. Only comments you wrote on GitHub count, and it works while Orky is open.
+
 ### Changed
 
 - A review session's pull request has an Approve button instead of Merge: it approves on GitHub the commit you saw and does nothing else. It reads Approved once you approved the latest commit, and is off on a pull request you opened. The task list and the session say Approved by you, or New commits since your approval.
