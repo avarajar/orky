@@ -168,7 +168,12 @@ export class AutoApprove {
     const again = await this.read(key, session)
     if (!again.pr || !again.feedback || again.pr.viewer?.approval === 'latest' || signatureOf(again.pr, again.feedback) !== signature || waitingFor(again.pr, again.feedback)) return wait('It changed during the check; Orky will look again')
     if (!this.current(key, record)) return
-    const approved = await approvePullRequest(this.deps.run, this.deps.cwd(session), pr.headRefOid, async () => this.current(key, record) ? this.deps.pullRequest(key, session) : null)
+    // the switch is read last, after GitHub answered
+    const latest = async () => {
+      const found = await this.deps.pullRequest(key, session)
+      return this.current(key, record) ? found : null
+    }
+    const approved = await approvePullRequest(this.deps.run, this.deps.cwd(session), pr.headRefOid, latest)
     if (!this.current(key, record)) return
     if (!approved.ok) return this.fail(key, record, approved.error)
     this.say(key, record, { on: false, state: 'approved', detail: 'Approved automatically: your changes are in' })

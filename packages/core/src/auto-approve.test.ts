@@ -34,6 +34,7 @@ describe('AutoApprove', () => {
   let reply: () => string | Promise<string>
   let results: Array<[string, AutoApproveView['state']]>
   let status: string
+  let onRead: () => void
 
   const run: Runner = async (_bin, args) => {
     if (args[1] === 'graphql') return { code: 0, stdout: JSON.stringify({ data: { viewer: { login: 'me' }, repository: { pullRequest: feedback } } }), stderr: '' }
@@ -44,7 +45,7 @@ describe('AutoApprove', () => {
   const make = () => new AutoApprove({
     file: join(dir, 'auto-approve.json'), run, cwd: () => '/repo',
     getSession: () => ({ project: 'proj', type: 'review', pr: '41', account: 'mono', status }) as unknown as CWSession,
-    pullRequest: async () => pr,
+    pullRequest: async () => { onRead(); return pr },
     ask: async (_account, prompt) => { prompts.push(prompt); return reply() },
     onResult: (key, view) => { results.push([key, view.state]) },
   })
@@ -60,6 +61,7 @@ describe('AutoApprove', () => {
     approvals = []; compared = []; prompts = []; results = []
     reply = () => answer('done')
     status = 'active'
+    onRead = () => {}
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -148,6 +150,16 @@ describe('AutoApprove', () => {
     expect(prompts).toHaveLength(1)
     expect(approvals).toEqual([])
     expect(results).toEqual([])
+  })
+
+  it.each([2, 3])('does not approve when it is switched off after the answer, at read %i', async (at) => {
+    const target = make()
+    let reads = 0
+    onRead = () => { if (++reads === at) target.set(KEY, false) }
+    target.set(KEY, true)
+    await Promise.resolve()
+    await target.check(KEY)
+    expect([prompts.length, approvals.length, view(target).state]).toEqual([1, 0, 'off'])
   })
 
   it('tries a failing agent three times, then tells', async () => {
