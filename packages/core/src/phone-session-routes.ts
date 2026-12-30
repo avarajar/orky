@@ -101,9 +101,11 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     const gone = () => c.json({ error: 'The session has no live terminal' }, 409)
     if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'Only Claude Code sessions are stopped from here' }, 400)
     if (!deps.hasTerminal(key)) return gone()
-    // Esc would answer a prompt, and at rest a second one opens the rewind menu
-    if (deps.state(key)?.state !== 'working') return c.json({ error: 'The session is not working' }, 409)
+    // Esc would answer the prompt
+    if (deps.state(key)?.state === 'permission') return c.json({ error: 'The session is asking something. Answer it first' }, 409)
     const before = (await deps.readScreen(key)) ?? ''
+    // the turn ended before the press arrived; at rest Esc could open the rewind menu
+    if (deps.state(key)?.state !== 'working' && !isBusyScreen(before)) return c.json({ ok: true, restored: null })
     if (!deps.write(key, '\x1b')) return gone()
     const deadline = Date.now() + interruptTimeoutMs
     let screen = before

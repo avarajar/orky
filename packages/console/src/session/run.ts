@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals'
 import type { CWSession, FoundPullRequest } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { postJson } from '../config/api.js'
@@ -14,13 +15,29 @@ import { closeTerm, reconnect, termOf } from './terminals.js'
 // What the session page can do to its session, besides replying.
 
 export const runKey = (id: string): string => `run ${id}`
-export const isRunning = (id: string): boolean => isBusy(runKey(id))
+const arriving = signal<string | null>(null)
+export const isRunning = (id: string): boolean => arriving.value === id || isBusy(runKey(id))
 
 export const startAgent = (s: SessionView): Promise<unknown> => act(runKey(s.id), async () => {
   await launch(s.id)
   if (termOf(s.id, 'agent')?.state.value === 'over') reconnect(s.id, 'agent')
   if (s.archived) await loadSpaces()
 })
+
+// opening a paused session starts it, once per visit; one passed on the way with the arrows stays paused
+const PASSING_MS = 400
+export function arrive(id: string): (() => void) | undefined {
+  const paused = () => { const s = sessionOf(id); return s && !s.live && !s.archived && s.kind !== 'login' ? s : null }
+  if (!paused()) return undefined
+  arriving.value = id
+  const leave = () => { if (arriving.peek() === id) arriving.value = null }
+  const timer = setTimeout(() => {
+    const s = paused()
+    if (s) void startAgent(s)
+    leave()
+  }, PASSING_MS)
+  return () => { clearTimeout(timer); leave() }
+}
 
 // its screen is closed first, or it would keep a socket to a terminal that is gone
 export const stopAgent = (s: SessionView): Promise<unknown> => act(runKey(s.id), async () => {

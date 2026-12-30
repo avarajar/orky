@@ -105,7 +105,7 @@ export const Talk: FunctionComponent<{ s: SessionView }> = ({ s }) => {
       {waiting.map(p => <div key={p.at} class="o-m-you o-sent"><span class="o-sr">Sending: </span>{p.text}</div>)}
       {working && (last?.kind !== 'steps' || waiting.length > 0) && <div class="o-m-tools"><Icon name="spin" class="o-spin" /><span class="o-one">{s.says}</span></div>}
       {s.state === 'error' && <div class="o-m-tools o-stopped"><Glyph state="error" /><span class="o-one">It stopped on an error</span><AgentScreenButton s={s} label="Show its screen" /></div>}
-      {rows.length > 0 && !s.live && <div class="o-again"><p>{s.archived ? 'This session is done.' : 'It is paused. A reply picks it up again.'}</p><StartAgain s={s} /></div>}
+      {rows.length > 0 && !s.live && <div class="o-again"><p>{s.archived ? 'This session is done.' : isRunning(s.id) ? 'Picking it up where it was.' : 'It is paused. A reply picks it up again.'}</p><StartAgain s={s} /></div>}
       <Ask s={s} />
     </div>
   )

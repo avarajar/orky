@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- Opening a paused session starts it where it was, with no "Open it again" to press. One marked as done still asks first.
+
+### Fixed
+
+- Stop no longer says "The session is not working" when the turn ended just before you pressed it.
+
 ## 0.1.89 (2026-12-30)
 
 ### Added

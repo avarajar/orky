@@ -305,8 +305,7 @@ export function createCw(world, { calm = false } = {}) {
       return { ok: true }
     }))
     r.post('/api/cw/interrupt/:project/:dir', withSession((_, s, key) => {
-      if (s.state?.state !== 'working') return refuse(409, 'The session is not working')
-      type(key, '\x1b')
+      if (s.state?.state === 'working') type(key, '\x1b')
       return { ok: true, restored: null }
     }))
     r.get('/api/cw/screen/:project/:dir', ({ params }) => {
