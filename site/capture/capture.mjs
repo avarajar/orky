@@ -43,6 +43,8 @@ async function open(browser, scene, theme) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: theme, isMobile: Boolean(scene.phone), hasTouch: Boolean(scene.phone), locale: 'en-US', timezoneId: 'America/New_York' })
   await context.addInitScript(({ theme, hues }) => {
     localStorage.setItem('forge-theme', theme)
+    // the opening would hide the first seconds
+    sessionStorage.setItem('orky.intro', '1')
     if (!localStorage.getItem('orky.hues')) localStorage.setItem('orky.hues', JSON.stringify(hues))
   }, { theme, hues: HUES })
   const page = await context.newPage()

@@ -3,11 +3,13 @@ import { useEffect, useRef } from 'preact/hooks'
 import { ActionButton, Modal, showToast } from '@forge-dev/ui'
 import { errorText, postJson } from '../config/api.js'
 import { VOICE_LANGUAGES, appendText, languageLabel, loadVoiceStatus, setVoiceLanguage, voiceLanguage, voiceStatus } from '../config/voice.js'
-import { useDictation, useRightOption } from '../hooks/useDictation.js'
+import { takesKey, useDictation, useRightOption } from '../hooks/useDictation.js'
 import type { VoiceStatus } from '@forge-dev/core'
 import { Command } from './Command.js'
 import { IconButton } from '../shell/pieces.js'
 import { inputValue } from './Field.js'
+
+const RIGHT_OPTION = /Mac/.test(navigator.platform) ? 'Right ⌥' : 'Right Alt'
 
 const formatMb = (bytes: number) => `${Math.round(bytes / 1048576)} MB`
 
@@ -34,7 +36,7 @@ export const VoiceButton: FunctionComponent<VoiceButtonProps> = ({ onText, disab
   const { phase, phaseRef, seconds, setupOpen, closeSetup, start, stop } = useDictation(onText)
 
   // with Shift, right Option is the spoken start (VoiceCommand), not dictation
-  useRightOption(active && !disabled, { accepts: (e) => !e.shiftKey, phaseRef, start, stop, element: () => button.current })
+  useRightOption(active && !disabled, { accepts: (e) => !e.shiftKey && takesKey(button.current), phaseRef, start, stop, element: () => button.current })
 
   const recording = phase === 'recording'
   const waiting = phase === 'opening' || phase === 'transcribing'
@@ -44,9 +46,10 @@ export const VoiceButton: FunctionComponent<VoiceButtonProps> = ({ onText, disab
     : label === 'Speak instead of typing' ? `Dictate into ${target}. Hold right Option to talk, or tap it to start and stop` : label
 
   return (
-    <span class="o-voice" ref={button}>
+    <span class="o-voice" ref={button} data-dictates={active && !disabled ? '' : undefined}>
       {recording && <span class="o-rec">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
       {tone === 'terminal' && <VoiceLanguage />}
+      {phase === 'idle' && voiceStatus.value?.ready && <kbd class="o-vkey" aria-hidden="true">{RIGHT_OPTION}</kbd>}
       <IconButton class={`o-mic ${recording ? 'o-on' : ''} ${waiting ? 'o-wait' : ''}`} icon={waiting ? 'spin' : 'mic'} label={label} hint={hint} aria-pressed={recording} aria-busy={waiting} disabled={disabled || waiting} onClick={() => (recording ? stop() : void start())} />
       {setupOpen && <VoiceSetup onClose={closeSetup} />}
     </span>

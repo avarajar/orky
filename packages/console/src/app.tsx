@@ -11,6 +11,7 @@ import { Home } from './pages/Home.js'
 import { Project } from './pages/Project.js'
 import { Session } from './pages/Session.js'
 import { Dialogs } from './shell/Dialogs.js'
+import { Intro } from './shell/Intro.js'
 import { Dock } from './shell/Dock.js'
 import { PageView } from './shell/PageView.js'
 import { Sidebar } from './shell/Sidebar.js'
@@ -23,6 +24,7 @@ import './styles/home.css'
 import './styles/project.css'
 import './styles/session.css'
 import './styles/pages.css'
+import './styles/intro.css'
 import 'virtual:uno.css'
 
 const View: FunctionComponent<{ r: Route }> = ({ r }) => {
@@ -63,6 +65,7 @@ const App: FunctionComponent = () => {
         <AddModule onClose={() => { addModuleOpen.value = false }} onInstalled={(m) => { if (m.view) go(toPage(modulePage(m.id))) }} />
       )}
       <ToastContainer />
+      <Intro />
     </div>
   )
 }

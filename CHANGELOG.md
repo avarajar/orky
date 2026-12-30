@@ -7,6 +7,8 @@
 - Home shows what waits on you: the most urgent session, permissions first, is in front with its exact command or question, and 1, 2 or 3 answers it and brings the next one.
 - Each project has its own page with a goal, a brief, decisions and material (notes, links and images), next to its sessions, pull requests, base branch and start instructions.
 - A session opens on its conversation, with the reply box and the agent's questions in place, and has a plain terminal in the same folder beside it. The agent's own screen is one click away.
+- Orky opens with a short animation, once per window. Any key or click skips it, and it stays off with reduced motion.
+- The key that dictates, right ⌥, shows beside the microphone and in the list of keys.
 - All sessions, with search and filters by state, project, account, kind and agent.
 - Pasting the link of a pull request picks the project it belongs to.
 - Copy a project's repository link from its page and its menu.

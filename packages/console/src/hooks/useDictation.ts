@@ -102,6 +102,13 @@ export const behindModal = (el: HTMLElement | null) => {
   return !!modal && !modal.contains(el)
 }
 
+// with several microphones on screen the key belongs to the one you are writing beside, else to the first
+export const takesKey = (el: HTMLElement | null): boolean => {
+  const shown = [...document.querySelectorAll<HTMLElement>('[data-dictates]')].filter(x => !behindModal(x) && x.getClientRects().length > 0)
+  const beside = shown.find(x => x.closest('.o-comp, .o-termbox, .o-voiced, .relative')?.contains(document.activeElement))
+  return (beside ?? shown[0]) === el
+}
+
 interface HoldKeyOptions {
   // whether this listener owns the key press (e.g. only with Shift held)
   accepts: (e: KeyboardEvent) => boolean

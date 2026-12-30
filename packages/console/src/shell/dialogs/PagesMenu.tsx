@@ -18,7 +18,7 @@ import { ModuleMarks, moduleNote, moduleOff } from '../ModuleMarks.js'
 const KEYS: Array<[string, string]> = [
   ['Answer what waits', '1 2 3'], ['Previous or next open session', '⌘← ⌘→'], ['Go to an open session', '⌘1-9'], ['Take it off the bar', '⌘W W'],
   ['Home', '⌘L 0'], ['Day or night', '⌘J'], ['Next one that waits', 'Space'], ['Back to where you were', 'Esc'], ['Move and open', 'J K ↵'],
-  ['Project page', 'B'], ['New session', 'N'], ['Add a project', 'P'], ['Start by voice', 'V'], ['Pages', 'M'], ['Changes', 'D'], ['Terminal', 'T'], ['Updates', 'U'],
+  ['Project page', 'B'], ['New session', 'N'], ['Add a project', 'P'], ['Dictate: hold, or tap to start and stop', 'Right⌥'], ['Start by voice', 'V ⇧Right⌥'], ['Pages', 'M'], ['Changes', 'D'], ['Terminal', 'T'], ['Updates', 'U'],
   ['Session details', 'I'], ['Whole width', 'F'], ['Open or close the pane', '\\'], ['Write a reply', 'R'], ['Search', '⌘K /'], ['Sidebar', '['],
 ]
 

@@ -260,6 +260,8 @@ Design tokens (colours, shadows, motion) live in `styles/theme.css` for both the
 | `⌘W` | Close the session's tab |
 | `⌘L` | Home |
 | `⌘J` | Switch light and dark |
+| Right `⌥` | Dictate where you are writing: hold it, or tap to start and stop |
+| `V` or `⇧` right `⌥` | Start a session by voice |
 | Hold `⌥` | Show each key where it works |
 
 <br />

@@ -1,0 +1,20 @@
+/* the opening: a fin crosses the water, Orky surfaces and looks */
+.o-intro { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; }
+.o-iback { position: absolute; inset: 0; background: var(--desk); background-color: var(--bg); }
+.o-intro svg { position: relative; width: 208px; height: 208px; animation: o-iin .32s var(--ease) both; }
+.o-iswim { animation: o-iswim .95s cubic-bezier(.22,.7,.3,1) .1s both; }
+.o-irise { animation: o-irise .5s cubic-bezier(.2,.8,.2,1) .95s both; }
+.o-iwater { animation: o-isink .6s cubic-bezier(.5,0,.3,1) 1.05s both; }
+.o-iwave { animation: o-iwave 1.5s linear infinite; }
+.o-inear { animation-duration: 1.1s; animation-direction: reverse; }
+.o-ieye { transform-box: fill-box; transform-origin: center; animation: o-ieye .62s ease-out 1.25s both; }
+.o-idrops circle { animation: o-idrop .5s cubic-bezier(.2,.7,.4,1) 1s both; }
+.o-idrops circle:nth-child(2) { animation-delay: 1.04s; }
+.o-idrops circle:nth-child(3) { animation-delay: 1.09s; }
+@keyframes o-iin { from { opacity: 0; transform: scale(.96); } }
+@keyframes o-iswim { from { transform: translate(-46px, 0) rotate(-5deg); } }
+@keyframes o-irise { from { transform: translateY(24px); } }
+@keyframes o-isink { to { transform: translateY(30px); } }
+@keyframes o-iwave { to { transform: translateX(32px); } }
+@keyframes o-ieye { 0% { transform: scaleY(0); } 40%, 66% { transform: scaleY(1); } 82% { transform: scaleY(.1); } 100% { transform: scaleY(1); } }
+@keyframes o-idrop { 0% { opacity: 0; transform: translateY(4px); } 45% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(2px); } }
