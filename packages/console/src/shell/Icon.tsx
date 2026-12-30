@@ -1,0 +1,61 @@
+import { type FunctionComponent } from 'preact'
+
+// 24 × 24 line drawings with one stroke, constants only
+const PATHS = {
+  accounts: '<circle cx="9" cy="9" r="3.200"/><path d="M3.500 19c.500-3.200 2.600-5 5.500-5s5 1.800 5.500 5M15.500 6.200a3 3 0 0 1 0 5.700M17 14.300c2 .600 3.200 2.200 3.500 4.700"/>',
+  agents: '<rect x="5" y="8.500" width="14" height="10.500" rx="3"/><path d="M12 8.500V5M9.500 13v1.500M14.500 13v1.500"/>',
+  skills: '<path d="m12 4.500 2.300 4.800 5.200.700-3.800 3.600.900 5.200-4.600-2.500-4.600 2.500.900-5.200L4.500 10l5.200-.700z"/>',
+  prototypes: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 19.500h6M12 16v3.500"/>',
+  qa: '<path d="M12 4.500 18.500 7v5c0 3.800-2.600 6.300-6.500 7.500-3.900-1.200-6.500-3.700-6.500-7.500V7zM9.300 12l2 2 3.500-3.700"/>',
+  memory: '<ellipse cx="12" cy="6.500" rx="6.500" ry="2.500"/><path d="M5.500 6.500v11c0 1.400 2.900 2.500 6.500 2.500s6.500-1.100 6.500-2.500v-11M5.500 12c0 1.400 2.900 2.500 6.500 2.500s6.500-1.100 6.500-2.500"/>',
+  infra: '<rect x="4.500" y="5" width="15" height="6" rx="1.800"/><rect x="4.500" y="13" width="15" height="6" rx="1.800"/><path d="M8 8h.010M8 16h.010"/>',
+  phone: '<rect x="7.500" y="4" width="9" height="16" rx="2.200"/><path d="M11 17.300h2"/>',
+  module: '<path d="M12 4 19 8v8l-7 4-7-4V8zM5 8l7 4 7-4M12 12v8"/>',
+  dots: '<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>',
+  copy: '<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M15.500 5.500a1.500 1.500 0 0 0-1.500-1H7A2.500 2.500 0 0 0 4.500 7v7a1.500 1.500 0 0 0 1 1.500"/>',
+  bolt: '<path d="M12.800 4 6 13.500h5L10.500 20 18 10.500h-5.200z"/>',
+  dev: '<path d="m8.500 8-4.500 4 4.500 4M15.500 8l4.500 4-4.500 4M13.300 6l-2.600 12"/>',
+  review: '<path d="M3.500 12S6.500 6.500 12 6.500 20.500 12 20.500 12 17.500 17.500 12 17.500 3.500 12 3.500 12z"/><circle cx="12" cy="12" r="2.400"/>',
+  loop: '<path d="M18.500 8.500A7.500 7.500 0 0 0 5 10M5.500 15.500A7.500 7.500 0 0 0 19 14M18.800 4.800v3.900h-3.900M5.200 19.200v-3.900h3.900"/>',
+  general: '<path d="M4.500 6h15v10h-8.200L7.500 19v-3h-3zM8 9.700h8M8 12.500h5"/>',
+  up: '<path d="M12 19V6M6.500 11 12 5.500 17.500 11"/>',
+  home: '<path d="M4.500 11 12 4.500 19.500 11v8.500h-5.300v-5.300H9.800v5.300H4.500z"/>',
+  menu: '<path d="M4 5h16v14H4zM9.500 5v14"/>',
+  ret: '<path d="M9 7 4.500 11.500 9 16M5 11.500h9a5.500 5.500 0 0 1 5.500 5.500v1"/>',
+  bell: '<path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4"/>',
+  mic: '<path d="M9.500 6.500a2.500 2.500 0 0 1 5 0v5a2.500 2.500 0 0 1-5 0zM6 11.500a6 6 0 0 0 12 0M12 17.500V20.500"/>',
+  gear: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
+  all: '<path d="M4 6h5v5H4zM4 14h5v5H4zM12.5 7.5H20M12.5 16.5H20"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.6-4.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  sun: '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
+  moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
+  note: '<path d="M5 6h14M5 11h14M5 16h8"/>',
+  file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+  figma: '<path d="M4 4h7v16H4zM14 4h6v9h-6zM14 16h6v4h-6z"/>',
+  notion: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>',
+  branch: '<circle cx="7" cy="5.500" r="2"/><circle cx="7" cy="18.500" r="2"/><circle cx="17" cy="8.500" r="2"/><path d="M7 7.500v9M17 10.500c0 3.500-10 2-10 6"/>',
+  pr: '<circle cx="7" cy="5.500" r="2"/><circle cx="7" cy="18.500" r="2"/><circle cx="17" cy="18.500" r="2"/><path d="M7 7.500v9M17 16.500V9a3.500 3.500 0 0 0-3.500-3.500H11M13 3l-2.500 2.500L13 8"/>',
+  db: '<ellipse cx="12" cy="6" rx="7" ry="2.800"/><path d="M5 6v12c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800V6M5 12c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800"/>',
+  term: '<path d="m5 7 5 5-5 5M12.500 17H19"/>',
+  diff: '<path d="M12 4v9M7.500 8.500h9M7.500 18h9"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  again: '<path d="M19 12a7 7 0 1 1-2.100-5M19 4v4h-4"/>',
+  back: '<path d="m14.500 6-6 6 6 6"/>',
+  down: '<path d="m6 9.500 6 6 6-6"/>',
+  talk: '<path d="M4 5h16v11H11l-4.500 4v-4H4z"/>',
+  brief: '<path d="M6 3h12v18H6zM9.500 8h5M9.500 12h5"/>',
+  spin: '<path d="M12 4a8 8 0 1 0 8 8"/>',
+  full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
+  info: '<path d="M4 7h6M14 7h6M4 12h10M18 12h2M4 17h3M11 17h9"/>',
+  pages: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+  open: '<path d="M5 12h13M13 7l5 5-5 5"/>',
+}
+
+export type IconName = keyof typeof PATHS
+
+export const Icon: FunctionComponent<{ name: IconName; class?: string }> = ({ name, class: cls = '' }) => (
+  <svg class={`o-i ${cls}`} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />
+)

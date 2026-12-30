@@ -10,11 +10,10 @@ import { casillaLabel, overdue, words } from './labels'
 
 export interface StateReply { reading: Reading | null; lastError: ReadError | null; inFlight: boolean; projectsFor: Record<string, string[]>; mode: string }
 
-export const soft = (token: string, pct = 18) => `color-mix(in srgb, var(${token}) ${pct}%, transparent)`
-const base = { font: 'inherit', fontSize: '12px', fontWeight: 550, borderRadius: '8px', padding: '4px 10px', border: '1px solid var(--hair-2)', background: 'var(--card-2, var(--elev))', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' as const }
-export const ghost = { ...base, border: '1px solid transparent', background: 'transparent', color: 'var(--ink-2)' }
-export const primary = { ...base, background: 'var(--blue)', borderColor: 'transparent', color: '#fff' }
-export const muted = { fontSize: '11.5px', color: 'var(--ink-3)' }
+const base = { font: 'inherit', fontSize: '13px', fontWeight: 500, lineHeight: '18px', borderRadius: '99px', padding: '5px 13px', border: 0, background: 'var(--fill)', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' as const }
+export const ghost = { ...base, background: 'transparent', color: 'var(--ink-2)' }
+export const primary = { ...base, fontWeight: 600, background: 'var(--btn-b)', color: 'var(--btn-ink)' }
+export const muted = { fontSize: '12px', color: 'var(--ink-3)' }
 export const link = { font: 'inherit', fontSize: 'inherit', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--blue)', fontWeight: 600 }
 
 export function Btn({ label, style = base, disabled, onClick, title }: { label: string; style?: Record<string, string | number>; disabled?: boolean; onClick: () => void; title?: string }) {
@@ -24,7 +23,7 @@ export function Btn({ label, style = base, disabled, onClick, title }: { label: 
 const COLOR: Record<string, string> = { rojo: '--red', ambar: '--orange', verde: '--green' }
 export function Dot({ color }: { color?: string }) {
   const token = color ? COLOR[color] : undefined
-  return <i title={color ? `color ${color}` : undefined} style={{ flexShrink: 0, width: '7px', height: '7px', borderRadius: '50%', background: token ? `var(${token})` : 'var(--hair-2)', boxShadow: token ? `0 0 0 3px ${soft(token, 22)}` : 'none' }} />
+  return <i title={color ? `color ${color}` : undefined} style={{ flexShrink: 0, width: '7px', height: '7px', borderRadius: '50%', background: token ? `var(${token})` : 'var(--hair-2)' }} />
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -112,7 +111,7 @@ export function PickProject({ ticket, start }: { ticket: Ticket; start: ReturnTy
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '6px 0 2px 17px', fontSize: '12px', color: 'var(--ink-2)' }}>
       <span>¿En qué proyecto de CW?</span>
-      <select aria-label="Proyecto de CW" value={p.value} onChange={e => start.setPicking({ ...p, value: (e.target as HTMLSelectElement).value })} style={{ font: 'inherit', fontSize: '12px', padding: '3px 6px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'var(--card)', color: 'var(--ink)' }}>
+      <select aria-label="Proyecto de CW" value={p.value} onChange={e => start.setPicking({ ...p, value: (e.target as HTMLSelectElement).value })} style={{ font: 'inherit', fontSize: '12px', padding: '3px 6px', borderRadius: '8px', border: 0, boxShadow: 'var(--well-in)', background: 'var(--well)', color: 'var(--ink)' }}>
         <option value="">Proyecto…</option>
         {p.options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -135,11 +134,11 @@ export function TicketRow({ ticket, start, detail, following }: { ticket: Ticket
     : [ticket.siguientePaso && `te toca: ${words(ticket.siguientePaso)}`]
   const where = [ticket.proyecto ?? ticket.cliente, ...turn].filter(Boolean).join(' · ')
   return (
-    <div style={{ padding: '4px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', minWidth: 0 }}>
+    <div style={{ padding: '5px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px 10px', flexWrap: 'wrap', fontSize: '13px', minWidth: 0 }}>
         <Dot color={ticket.color} />
-        <b style={{ color: 'var(--ink-3)', fontWeight: 550, fontVariantNumeric: 'tabular-nums' }}>#{ticket.numero}</b>
-        <span style={{ color: 'var(--ink)', fontWeight: 550, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.titulo}</span>
+        <b style={{ color: 'var(--ink-3)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>#{ticket.numero}</b>
+        <span title={ticket.titulo} style={{ color: 'var(--ink)', fontWeight: 500, flex: '0 1 auto', minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.titulo}</span>
         <span style={{ ...muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{where}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexShrink: 0 }}>
           <Btn label={start.busy === ticket.numero ? 'Abriendo…' : 'Empezar'} disabled={start.busy !== null} onClick={() => start.run(ticket)} />
@@ -154,7 +153,7 @@ export function TicketRow({ ticket, start, detail, following }: { ticket: Ticket
           {ticket.fechaPrometida && <span>prometido para el {ticket.fechaPrometida}</span>}
         </div>
       )}
-      {start.failure?.numero === ticket.numero && <div role="alert" style={{ fontSize: '11.5px', color: 'var(--red)', padding: '2px 0 0 17px' }}>{start.failure.text}</div>}
+      {start.failure?.numero === ticket.numero && <div role="alert" style={{ fontSize: '12px', color: 'var(--red)', padding: '2px 0 0 17px' }}>{start.failure.text}</div>}
       <PickProject ticket={ticket} start={start} />
     </div>
   )
@@ -185,11 +184,11 @@ export function SolicitudRow({ s, tickets, forge, onAnswered, detail }: { s: Sol
   }
   const meta = [s.autor && `de ${s.autor}`, !s.paraMi && s.destinatario && `para ${s.destinatario}`, s.bloquea && 'bloquea el trabajo', overdue(s) && 'vencida'].filter(Boolean).join(' · ')
   return (
-    <div style={{ padding: '4px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', minWidth: 0 }}>
+    <div style={{ padding: '5px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px 10px', flexWrap: 'wrap', fontSize: '13px', minWidth: 0 }}>
         <i style={{ flexShrink: 0, width: '7px', height: '7px', borderRadius: '50%', border: `1.5px solid var(${red ? '--red' : '--ink-3'})` }} />
-        <b style={{ color: 'var(--ink-3)', fontWeight: 550, whiteSpace: 'nowrap' }}>{words(s.tipo) || 'solicitud'}{s.ticket ? ` · #${s.ticket}` : ''}</b>
-        <span title={s.queSePide} style={{ color: 'var(--ink)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: detail ? 'normal' : 'nowrap' }}>“{s.queSePide}”</span>
+        <b style={{ color: 'var(--ink-3)', fontWeight: 500, whiteSpace: 'nowrap' }}>{words(s.tipo) || 'solicitud'}{s.ticket ? ` · #${s.ticket}` : ''}</b>
+        <span title={s.queSePide} style={{ color: 'var(--ink)', minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: detail ? 'normal' : 'nowrap' }}>“{s.queSePide}”</span>
         <span style={{ ...muted, whiteSpace: 'nowrap', color: red ? 'var(--red)' : 'var(--ink-3)' }}>{meta}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexShrink: 0 }}>
           {canAnswer && !open && <Btn label="Responder…" onClick={() => setOpen(true)} />}
@@ -198,13 +197,13 @@ export function SolicitudRow({ s, tickets, forge, onAnswered, detail }: { s: Sol
       </div>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '6px 0 2px 17px' }}>
-          <textarea aria-label="Tu respuesta" value={text} maxLength={MAX_ANSWER} rows={3} onInput={e => setText((e.target as HTMLTextAreaElement).value)} style={{ font: 'inherit', fontSize: '12.5px', padding: '8px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'var(--card)', color: 'var(--ink)', resize: 'vertical' }} />
+          <textarea aria-label="Tu respuesta" value={text} maxLength={MAX_ANSWER} rows={3} onInput={e => setText((e.target as HTMLTextAreaElement).value)} style={{ font: 'inherit', fontSize: '13px', padding: '8px', borderRadius: '8px', border: 0, boxShadow: 'var(--well-in)', background: 'var(--well)', color: 'var(--ink)', resize: 'vertical' }} />
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
             <Btn label={busy ? 'Enviando…' : 'Responder'} style={primary} disabled={busy || !text.trim()} onClick={send} />
             <Btn label="Cancelar" style={ghost} disabled={busy} onClick={() => setOpen(false)} />
             <span style={muted}>Verás exactamente qué se escribe antes de enviarlo.</span>
           </div>
-          {failure && <div role="alert" style={{ fontSize: '11.5px', color: 'var(--red)' }}>{failure}</div>}
+          {failure && <div role="alert" style={{ fontSize: '12px', color: 'var(--red)' }}>{failure}</div>}
         </div>
       )}
     </div>
@@ -213,8 +212,6 @@ export function SolicitudRow({ s, tickets, forge, onAnswered, detail }: { s: Sol
 
 export function Frame({ children }: { children: ComponentChildren }) {
   return (
-    <div style={{ borderRadius: '14px', border: '1px solid var(--hair)', background: `radial-gradient(120% 140% at 0% 0%, ${soft('--purple', 10)} 0%, var(--card) 55%)` }}>
-      {children}
-    </div>
+    <div class="ui-group">{children}</div>
   )
 }

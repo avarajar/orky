@@ -160,7 +160,7 @@ const IMAGE_PATH = /^artifacts\/[A-Za-z0-9._-]+\.png$/
 function summaryOf(img: Record<string, unknown>): string | undefined {
   const c = img.change
   if (!isObject(c) || !isCount(c.pixels) || !isCount(c.percent) || !isString(c.zone)) return undefined
-  const amount = `${c.percent < 0.1 ? 'menos de 0,1 %' : `${String(c.percent).replace('.', ',')} %`} de la captura`
+  const amount = `${c.percent < 0.1 ? 'less than 0.1%' : `${c.percent}%`} of the picture`
   const elements = Array.isArray(img.elements) && img.elements.every(isString) && img.elements.length ? `${img.elements.join(', ')} · ` : ''
   return `${elements}${amount} · ${c.zone}`
 }

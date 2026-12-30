@@ -1,6 +1,9 @@
 import { type FunctionComponent } from 'preact'
-import type { CWDoctor, CWDoctorCell } from '@forge-dev/core'
-import { soft, findCell, getHarnessStyle } from '../config/types.js'
+import type { AgentProfile, CWDoctorCell } from '@forge-dev/core'
+import { defaultProfile, readyProfiles } from '../config/models.js'
+import { findCell, getHarnessStyle, type QuickType } from '../config/types.js'
+import { harnesses } from '../hooks/useHarnesses.js'
+import { agentConfig } from '../hooks/useModels.js'
 
 export const harnessUnavailableReason = (harness: string, cell: CWDoctorCell | undefined, isLoop: boolean): string | null => {
   if (isLoop && harness !== 'claude') return "Loop uses Claude Code's /loop"
@@ -8,76 +11,48 @@ export const harnessUnavailableReason = (harness: string, cell: CWDoctorCell | u
   return null
 }
 
+const NOT_READY: Record<string, string> = { not_installed: 'not installed', not_logged_in: 'not signed in' }
+
 interface HarnessPickerProps {
-  doctor: CWDoctor
+  kind: QuickType
   account: string
-  value: string
-  defaultHarness: string
-  isLoop: boolean
-  onChange: (harness: string) => void
-  onOpenAccounts?: () => void
+  // what the session would run on now
+  harness: string
+  model: string
+  // the saved agent picked, and whether anything was picked by hand
+  agent?: string
+  picked: boolean
+  onHarness: (harness: string) => void
+  onAgent: (agent: AgentProfile) => void
 }
 
-const cellDetail = (doctor: CWDoctor, name: string, cell: CWDoctorCell | undefined, isDefault: boolean, reason: string | null): string => {
-  if (reason) return reason
-  if (cell?.status === 'not_logged_in') return 'Not logged in'
-  if (cell?.status === 'error' && typeof cell.detail === 'string') return cell.detail
-  const version = doctor.harnesses.find(h => h.name === name)?.version
-  const model = cell?.model
-  return [isDefault ? 'Default' : version, model].filter(Boolean).join(' · ') || (isDefault ? 'Default' : '')
+// an agent you saved sets the model too; one that is not ready can be picked, and the composer says what it needs
+export const HarnessPicker: FunctionComponent<HarnessPickerProps> = ({ kind, account, harness, model, agent, picked, onHarness, onAgent }) => {
+  const doctor = harnesses.value?.available ? harnesses.value.doctor : null
+  const config = agentConfig.value
+  const saved = readyProfiles(kind, account, doctor, config)
+  const fits = (p: AgentProfile | undefined) => p && p.harness === harness && (p.model ?? '') === model
+  const current = picked ? saved.find(p => p.id === agent && fits(p)) : saved.find(p => p.id === defaultProfile(kind, config)?.id && fits(p))
+  const names = doctor?.harnesses.map(h => h.name) ?? [harness]
+  const pick = (value: string) => {
+    const profile = saved.find(p => `p:${p.id}` === value)
+    if (profile) onAgent(profile)
+    else onHarness(value)
+  }
+  const version = doctor?.harnesses.find(h => h.name === harness)?.version
+  return (
+    <select class={`o-pick ${picked ? 'o-set' : ''}`} aria-label="Agent" title={version ? `Agent, ${getHarnessStyle(harness).label} ${version}` : 'Agent'} value={current ? `p:${current.id}` : harness} onChange={e => pick(e.currentTarget.value)}>
+      <optgroup label="Agent">
+        {names.map((name) => {
+          const reason = kind === 'loop' && name !== 'claude' ? 'not for loops' : NOT_READY[doctor ? findCell(doctor, account, name)?.status ?? '' : '']
+          return <option key={name} value={name}>{getHarnessStyle(name).label}{reason ? `, ${reason}` : ''}</option>
+        })}
+      </optgroup>
+      {saved.length > 0 && (
+        <optgroup label="Saved agents">
+          {saved.map(p => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}
+        </optgroup>
+      )}
+    </select>
+  )
 }
-
-export const HarnessPicker: FunctionComponent<HarnessPickerProps> = ({
-  doctor, account, value, defaultHarness, isLoop, onChange, onOpenAccounts,
-}) => (
-  <div class="flex flex-col" style={{ gap: '6px' }} role="radiogroup" aria-label="Harness">
-    <span style={{ fontSize: '12px', color: 'var(--ink-2)' }}>Harness · this task only</span>
-    <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-      {doctor.harnesses.map(h => {
-        const cell = findCell(doctor, account, h.name)
-        const reason = harnessUnavailableReason(h.name, cell, isLoop)
-        const style = getHarnessStyle(h.name)
-        const selected = value === h.name
-        const notLoggedIn = cell?.status === 'not_logged_in'
-        const detail = cellDetail(doctor, h.name, cell, h.name === defaultHarness, reason)
-        return (
-          <div
-            key={h.name}
-            role="radio"
-            aria-checked={selected}
-            tabIndex={reason ? -1 : 0}
-            aria-disabled={Boolean(reason)}
-            title={reason ?? undefined}
-            class={`flex items-start transition-all duration-180 ease-spring ${reason ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-elev'}`}
-            style={{
-              gap: '9px', padding: '10px 11px', borderRadius: '12px',
-              border: `1px solid ${selected ? 'var(--ink)' : 'var(--hair)'}`,
-              background: selected ? 'var(--elev)' : 'var(--card)',
-              boxShadow: selected ? 'var(--shadow-s)' : 'none',
-              opacity: reason ? 0.45 : 1,
-            }}
-            onClick={() => { if (!reason) onChange(h.name) }}
-            onKeyDown={(e: KeyboardEvent) => { if (!reason && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onChange(h.name) } }}
-          >
-            <span class="shrink-0" style={{ width: '8px', height: '8px', borderRadius: '50%', marginTop: '5px', background: style.color, boxShadow: selected ? `0 0 8px ${style.color}` : 'none' }} />
-            <span class="flex flex-col min-w-0">
-              <span style={{ fontSize: '12.5px', fontWeight: 600 }}>{style.label}</span>
-              <span class="truncate" style={{ fontSize: '11.5px', color: 'var(--ink-2)' }} title={detail}>{detail}</span>
-              {notLoggedIn && onOpenAccounts && (
-                <button
-                  type="button"
-                  class="self-start cursor-pointer"
-                  style={{ border: 0, background: 'none', padding: 0, color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: '2px', fontSize: '11.5px', fontWeight: 600 }}
-                  onClick={(e: Event) => { e.stopPropagation(); onOpenAccounts() }}
-                  onKeyDown={(e: KeyboardEvent) => e.stopPropagation()}
-                >
-                  Connect
-                </button>
-              )}
-            </span>
-          </div>
-        )
-      })}
-    </div>
-  </div>
-)

@@ -7,13 +7,13 @@ import { Field, inputValue } from '../components/Field.js'
 import { Dot } from '../components/Dot.js'
 import { ModelPicker } from '../components/ModelPicker.js'
 import { errorText } from '../config/api.js'
-import { findCell, getHarnessStyle, pageCard as card, pageNote as note, soft } from '../config/types.js'
+import { findCell, getHarnessStyle } from '../config/types.js'
 import { harnessReady, profileFits, profileId, profileSummary } from '../config/models.js'
 import { harnesses, loadHarnesses } from '../hooks/useHarnesses.js'
 import { agentConfig, loadAgents, saveAgents } from '../hooks/useModels.js'
 
 const TYPES: Array<{ type: StartType; label: string; hint: string }> = [
-  { type: 'task', label: 'Tasks', hint: 'Dev tasks from the start card, New task, voice and modules' },
+  { type: 'task', label: 'Tasks', hint: 'Dev sessions, from the composer, voice and modules' },
   { type: 'review', label: 'Reviews', hint: 'Pull request reviews, and Second opinion first' },
   { type: 'loop', label: 'Loops', hint: 'Runs on Claude Code only' },
   { type: 'general', label: 'General sessions', hint: 'Plain sessions; other harnesses keep their account model' },
@@ -33,12 +33,12 @@ const ProfileForm: FunctionComponent<{ draft: Draft; accounts: string[]; onChang
   const harnessNames = doctor?.harnesses.map(h => h.name) ?? ['claude']
   const cell = doctor ? findCell(doctor, draft.account, draft.harness) : undefined
   return (
-    <div class="flex flex-col" style={{ ...card, padding: '16px 18px', gap: '12px' }}>
-      <h2 style={{ fontSize: '14.5px', fontWeight: 600 }}>{draft.id ? 'Edit profile' : 'New profile'}</h2>
+    <div class="o-pg-set flex flex-col" style={{ gap: '14px' }}>
+      <h2 class="o-pg-h">{draft.id ? 'Edit profile' : 'New profile'}</h2>
       <Field label="Name">
         <input class="field" value={draft.name} maxLength={40} placeholder="Codex reviewer" onInput={(e) => onChange({ ...draft, name: inputValue(e) })} />
       </Field>
-      <div class="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
         <Field label="Harness">
           <select class="field" value={draft.harness} onChange={(e) => onChange({ ...draft, harness: inputValue(e), model: '' })}>
             {harnessNames.map(h => <option key={h} value={h}>{getHarnessStyle(h).label}{doctor && !harnessReady(doctor, draft.account, h) ? ' · not ready here' : ''}</option>)}
@@ -115,22 +115,19 @@ export const Agents: FunctionComponent<{ accounts: string[] }> = ({ accounts }) 
         {!draft && <ActionButton label="New profile" onClick={() => setDraft(blank())} />}
       </PageHeader>
 
-      <div class="flex flex-col w-full" style={{ padding: '18px 22px 40px', gap: '14px', maxWidth: '1180px' }}>
-        <section class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px', alignItems: 'start' }}>
-          <div class="flex flex-col" style={{ ...card, padding: '16px 18px', gap: '10px' }}>
-            <div>
-              <h2 style={{ fontSize: '14.5px', fontWeight: 600 }}>Starts on</h2>
-              <p style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>What a new session uses unless you pick another on the start card or in New task.</p>
+      <div class="o-pg-col">
+        <section class="o-pg-two">
+          <div class="o-pg-set">
+            <div style={{ paddingBottom: '10px' }}>
+              <h2 class="o-pg-h">Starts on</h2>
+              <p class="o-pg-p">What a new session uses unless you pick another while you write it.</p>
             </div>
             {TYPES.map(({ type, label, hint }) => {
               const options = config.profiles.filter(p => profileFits(type, p.harness))
               return (
-                <label key={type} class="grid items-center" style={{ gridTemplateColumns: '1fr minmax(150px, 220px)', gap: '10px' }}>
-                  <span class="flex flex-col min-w-0">
-                    <span style={{ fontSize: '13px', fontWeight: 600 }}>{label}</span>
-                    <span style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>{hint}</span>
-                  </span>
-                  <select class="field" aria-label={`${label} start on`} value={config.defaults[type] ?? ''} disabled={saving} onChange={(e) => setDefault(type, inputValue(e))}>
+                <label key={type} class="o-pg-row">
+                  <span class="o-pg-t"><b>{label}</b><small>{hint}</small></span>
+                  <select class="field" style={{ flex: '0 1 232px' }} aria-label={`${label} start on`} value={config.defaults[type] ?? ''} disabled={saving} onChange={(e) => setDefault(type, inputValue(e))}>
                     <option value="">Project or account default</option>
                     {options.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
@@ -139,30 +136,28 @@ export const Agents: FunctionComponent<{ accounts: string[] }> = ({ accounts }) 
             })}
           </div>
 
-          <div class="flex flex-col" style={{ gap: '14px' }}>
+          <div class="o-pg-stack">
             {draft && <ProfileForm draft={draft} accounts={accounts} saving={saving} onChange={setDraft} onSave={() => void saveDraft()} onCancel={() => setDraft(null)} />}
 
-            <div class="flex flex-col" style={{ ...card, padding: '16px 18px', gap: '8px' }}>
-              <h2 style={{ fontSize: '14.5px', fontWeight: 600 }}>Profiles</h2>
+            <div class="o-pg-set">
+              <h2 class="o-pg-h" style={{ paddingBottom: '8px' }}>Profiles</h2>
               {config.profiles.length === 0 && (
-                <div class="flex flex-col" style={{ gap: '10px' }}>
-                  <p style={{ ...note, background: soft('--ink-3') }}>No profiles yet. A profile names a harness and a model, like Codex reviewer or Opus thinker.</p>
+                <div class="flex flex-col" style={{ gap: '14px' }}>
+                  <p class="o-pg-p">No profiles yet. A profile names a harness and a model, like Codex reviewer or Opus thinker.</p>
                   <div><ActionButton label="Add the suggested ones" variant="secondary" loading={saving} onClick={addSuggested} /></div>
                 </div>
               )}
               {config.profiles.map(p => {
                 const usedBy = TYPES.filter(t => config.defaults[t.type] === p.id).map(t => t.label.toLowerCase())
                 return (
-                  <div key={p.id} class="flex items-center" style={{ gap: '10px', padding: '8px 0', borderTop: '1px solid var(--hair)' }}>
+                  <div key={p.id} class="o-pg-row">
                     <Dot color={getHarnessStyle(p.harness).color} />
-                    <span class="flex flex-col min-w-0 flex-1">
-                      <span style={{ fontSize: '13px', fontWeight: 600 }}>{p.name}</span>
-                      <span class="truncate" style={{ fontSize: '11.5px', color: 'var(--ink-2)' }}>
-                        {profileSummary(p)}{usedBy.length > 0 ? ` · starts ${usedBy.join(', ')}` : ''}
-                      </span>
+                    <span class="o-pg-t">
+                      <b>{p.name}</b>
+                      <small>{profileSummary(p)}{usedBy.length > 0 ? ` · starts ${usedBy.join(', ')}` : ''}</small>
                     </span>
                     <ActionButton label="Edit" variant="secondary" size="sm" onClick={() => setDraft(edit(p))} />
-                    <ActionButton label="Remove" variant="secondary" size="sm" onClick={() => remove(p)} />
+                    <ActionButton label="Remove" variant="danger" size="sm" onClick={() => remove(p)} />
                   </div>
                 )
               })}

@@ -28,7 +28,7 @@ export function useDictation(onText: (text: string) => void) {
     if (phase !== 'recording') return
     setSeconds(0)
     const timer = setInterval(() => setSeconds(s => s + 1), 1000)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(true) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); stop(true) } }
     window.addEventListener('keydown', onKey, true)
     return () => { clearInterval(timer); window.removeEventListener('keydown', onKey, true) }
   }, [phase])
@@ -100,6 +100,13 @@ export const HOLD_MS = 200
 export const behindModal = (el: HTMLElement | null) => {
   const modal = [...document.querySelectorAll('[aria-modal="true"]')].pop()
   return !!modal && !modal.contains(el)
+}
+
+// with several microphones on screen the key belongs to the one you are writing beside, else to the first
+export const takesKey = (el: HTMLElement | null): boolean => {
+  const shown = [...document.querySelectorAll<HTMLElement>('[data-dictates]')].filter(x => !behindModal(x) && x.getClientRects().length > 0)
+  const beside = shown.find(x => x.closest('.o-comp, .o-termbox, .o-voiced, .relative')?.contains(document.activeElement))
+  return (beside ?? shown[0]) === el
 }
 
 interface HoldKeyOptions {

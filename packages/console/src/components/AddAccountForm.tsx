@@ -11,7 +11,7 @@ interface AddAccountFormProps {
   onCreated: () => void
 }
 
-const labelStyle = { display: 'block', fontSize: '12px', color: 'var(--ink-2)', marginBottom: '5px' }
+const labelStyle = { display: 'block', fontSize: '13px', color: 'var(--ink-2)', marginBottom: '5px' }
 
 export const AddAccountForm: FunctionComponent<AddAccountFormProps> = ({ response, onCancel, onCreated }) => {
   const [name, setName] = useState('')
@@ -55,8 +55,8 @@ export const AddAccountForm: FunctionComponent<AddAccountFormProps> = ({ respons
   }
 
   return (
-    <section class="flex flex-col" style={{ gap: '14px', padding: '16px 18px', borderRadius: '16px', background: 'var(--card)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-m)', animation: 'riseIn .3s var(--ease) both' }} aria-label="Add account">
-      <h2 style={{ font: '400 22px/1.2 var(--serif)', letterSpacing: '-0.01em' }}>Add an account</h2>
+    <section class="o-pg-set flex flex-col" style={{ gap: '16px' }} aria-label="Add account">
+      <h2 class="o-pg-h" style={{ fontSize: '17px' }}>Add an account</h2>
       <div style={{ maxWidth: '360px' }}>
         <label style={labelStyle} for="new-account-name">Account name</label>
         <input
@@ -70,7 +70,7 @@ export const AddAccountForm: FunctionComponent<AddAccountFormProps> = ({ respons
           ref={nameRef}
         />
         {trimmed && !valid && (
-          <p style={{ fontSize: '12px', color: 'var(--red)', marginTop: '5px' }}>
+          <p style={{ fontSize: '13px', color: 'var(--red)', marginTop: '5px' }}>
             Must start with a letter or number. Only letters, numbers, hyphens, and underscores allowed.
           </p>
         )}
@@ -85,12 +85,12 @@ export const AddAccountForm: FunctionComponent<AddAccountFormProps> = ({ respons
             active={harness}
             onChange={setHarness}
           />
-          <p style={{ fontSize: '12px', color: 'var(--ink-3)', marginTop: '5px' }}>The default harness cannot be changed later.</p>
+          <p class="o-pg-sm" style={{ marginTop: '6px' }}>The default harness cannot be changed later.</p>
         </div>
       )}
 
       {acceptsProvider && (
-        <div class="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '10px', maxWidth: '520px' }}>
+        <div class="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', maxWidth: '520px' }}>
           <div>
             <label style={labelStyle}>Provider · optional</label>
             <input type="text" value={provider} onInput={(e) => setProvider((e.target as HTMLInputElement).value)} placeholder="zai, ollama, openrouter" class="field" />
@@ -103,7 +103,7 @@ export const AddAccountForm: FunctionComponent<AddAccountFormProps> = ({ respons
       )}
 
       <div class="flex" style={{ gap: '8px' }}>
-        <ActionButton label={creating ? 'Creating…' : 'Add account'} variant="primary" loading={creating} disabled={!valid} onClick={create} />
+        <ActionButton label={creating ? 'Creating' : 'Add account'} variant="primary" loading={creating} disabled={!valid} onClick={create} />
         <ActionButton label="Cancel" variant="secondary" onClick={onCancel} />
       </div>
     </section>

@@ -3,10 +3,6 @@ import type { UsageBar } from '@forge-dev/ui'
 import type { JSX } from 'preact'
 import { windowPace } from './limits.js'
 
-// avatar gradients, cycled per account
-const AVATAR_PAIRS: Array<[string, string]> = [['--orange', '--red'], ['--green', '--teal'], ['--blue', '--purple'], ['--teal', '--blue']]
-export const avatarPair = (index: number): [string, string] => AVATAR_PAIRS[index % AVATAR_PAIRS.length]
-
 /* ── Type visual config ── */
 
 export const soft = (token: string, pct?: number): string =>
@@ -14,13 +10,6 @@ export const soft = (token: string, pct?: number): string =>
 
 // text colour for a hue token: its AA ink where one exists, else the token itself
 export const inkOf = (token: string): string => `var(${token}-ink, var(${token}))`
-
-// the selected row of a nav list: a lit card with a faint ring
-export const navOn = { background: 'var(--card-2)', boxShadow: 'var(--lit), 0 0 0 1px var(--ring)' }
-
-// a page's card and its inline notice
-export const pageCard = { borderRadius: 'var(--r-lg)', background: 'var(--card)', boxShadow: 'var(--shadow-card)' }
-export const pageNote = { padding: '10px 14px', borderRadius: 'var(--r-md)', fontSize: '12.5px' }
 
 // kioku brain tiers and page kinds, one token each
 const TIER_TOKEN: Record<string, string> = { personal: '--blue', project: '--green', client: '--green', team: '--purple' }
@@ -46,7 +35,7 @@ export interface TypeStyle {
   ink: string
   solid: string
   on: string
-  // --t, --to and --ti, which .tblk, .tchip, .type-chip and .start-card read
+  // --t, --to and --ti, which .tchip reads
   vars: JSX.CSSProperties
 }
 
@@ -63,14 +52,6 @@ export const TYPE_STYLES: Record<string, TypeStyle> = {
   loop: typeStyle('Loop', 'L', 'i-lucide-repeat', 'loop'),
   general: typeStyle('General', 'G', 'i-lucide-text', 'general'),
 }
-
-const OTHER_TYPES: Record<string, TypeStyle> = {
-  create: typeStyle('Create', 'C', 'i-lucide-sparkles', 'create'),
-  login: typeStyle('Login', 'A', 'i-lucide-key-round', 'general'),
-}
-
-export const getTypeStyle = (type: string): TypeStyle =>
-  TYPE_STYLES[type] ?? OTHER_TYPES[type] ?? TYPE_STYLES.task
 
 /* ── Quick-launch types ── */
 
@@ -90,18 +71,16 @@ export const sessionTypeOf = (key: QuickType): CWSession['type'] => QUICK_TYPES.
 
 /* ── Session states ── */
 
-export type DotShape = 'solid' | 'ring' | 'diamond' | 'cross' | 'hollow' | 'exit'
-
-export interface StateStyle { label: string; token: string; attention: boolean; shape: DotShape }
+export interface StateStyle { label: string; attention: boolean }
 
 // what a live terminal is doing; attention states are the ones that notify
 export const STATE_STYLES: Record<SessionState, StateStyle> = {
-  working: { label: 'Working', token: '--state-work', attention: false, shape: 'solid' },
-  waiting: { label: 'Waiting for you', token: '--state-wait', attention: true, shape: 'ring' },
-  permission: { label: 'Needs approval', token: '--state-perm', attention: true, shape: 'diamond' },
-  error: { label: 'Stopped on an error', token: '--state-err', attention: true, shape: 'cross' },
-  exited: { label: 'Exited', token: '--state-idle', attention: false, shape: 'exit' },
-  idle: { label: 'Idle', token: '--state-idle', attention: false, shape: 'hollow' },
+  working: { label: 'Working', attention: false },
+  waiting: { label: 'Waiting for you', attention: true },
+  permission: { label: 'Needs approval', attention: true },
+  error: { label: 'Stopped on an error', attention: true },
+  exited: { label: 'Exited', attention: false },
+  idle: { label: 'Idle', attention: false },
 }
 
 // a crash is worth a look, a clean exit is not
@@ -110,13 +89,6 @@ export const needsYou = (entry: SessionStateEntry | undefined): boolean =>
 
 export const stateLabel = (entry: SessionStateEntry): string =>
   entry.state === 'exited' && entry.exitCode ? `Exited with code ${entry.exitCode}` : STATE_STYLES[entry.state].label
-
-export const stateToken = (entry: SessionStateEntry): string =>
-  entry.state === 'exited' && entry.exitCode ? '--state-err' : STATE_STYLES[entry.state].token
-
-// the dot's shape, so state does not rest on hue alone; a crash reads like an error
-export const stateShape = (entry: SessionStateEntry): DotShape =>
-  entry.state === 'exited' && entry.exitCode ? 'cross' : STATE_STYLES[entry.state].shape
 
 /* ── Shared helpers ── */
 
@@ -138,6 +110,9 @@ export const projectHue = (name: string): string => `var(${projectToken(name)})`
 export const sessionDirOf = (s: CWSession): string =>
   s.sessionDir ?? (s.type === 'review' ? `review-pr-${s.pr}` : s.type === 'loop' ? `loop-${s.task}` : `task-${s.task}`)
 
+// the key the server files a session's terminal, state and updates under
+export const keyOf = (s: CWSession): string => `${s.project}::${sessionDirOf(s)}`
+
 export const sessionLabel = (s: CWSession) =>
   s.type === 'review' ? `PR #${s.pr}`
   // a general session without a name reads by what it was first asked, so several stay apart
@@ -153,13 +128,6 @@ const TICKET_SOURCES: Record<string, string> = { linear: 'Linear', notion: 'Noti
 export const ticketLink = (s: CWSession): { label: string; url: string } | null => {
   const label = s.source ? TICKET_SOURCES[s.source] : undefined
   return label && s.source_url?.startsWith('https://') ? { label, url: s.source_url } : null
-}
-
-// a short ticket name for rows and cards: the Linear id when the URL carries one, else the source
-export const ticketId = (s: CWSession): string | null => {
-  const ticket = ticketLink(s)
-  if (!ticket) return null
-  return ticket.url.match(/linear\.app\/[^/]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)/)?.[1]?.toUpperCase() ?? ticket.label
 }
 
 // compact form for fixed-width columns
@@ -194,11 +162,6 @@ export const HARNESS_STYLES: Record<string, HarnessStyle> = {
 
 export const getHarnessStyle = (harness?: string): HarnessStyle =>
   HARNESS_STYLES[harness ?? 'claude'] ?? { label: harness ?? 'claude', color: 'var(--ink-3)', ink: 'var(--ink-2)', bg: 'var(--elev)' }
-
-export const harnessLabel = (s: Pick<CWSession, 'harness' | 'provider' | 'model'>): string => {
-  const label = getHarnessStyle(s.harness).label
-  return s.provider && s.provider !== 'native' ? `${label} · ${s.model || s.provider}` : label
-}
 
 // Same order CW uses for a new work, review, loop or create session
 export const resolveHarness = (

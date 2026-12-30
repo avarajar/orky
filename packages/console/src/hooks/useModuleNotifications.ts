@@ -46,7 +46,7 @@ async function load(): Promise<void> {
     if (!res.ok) return
     const { items } = await res.json() as { items: ModuleNotification[] }
     const before = new Set(moduleNotifications.value.map(idOf))
-    moduleNotifications.value = items
+    if (JSON.stringify(items) !== JSON.stringify(moduleNotifications.value)) moduleNotifications.value = items
     // what was already there when the page opened is not news
     if (loaded) {
       for (const n of items) if (n.kind === 'attention' && !n.seen && !before.has(idOf(n))) for (const l of listeners) l(n)
@@ -58,8 +58,6 @@ async function load(): Promise<void> {
     inFlight = false
   }
 }
-
-export const refreshModuleNotifications = load
 
 const tick = () => {
   const every = document.visibilityState === 'visible' ? VISIBLE_MS : HIDDEN_MS

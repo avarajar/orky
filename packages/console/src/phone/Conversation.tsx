@@ -1,104 +1,90 @@
 import type { FunctionComponent } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { getHarnessStyle, getTypeStyle, projectOf, sessionKey, sessionLabel, stateLabel } from '../config/types.js'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { signal } from '@preact/signals'
+import type { CWSession, SessionStateEntry } from '@forge-dev/core'
+import { getHarnessStyle, sessionKey } from '../config/types.js'
+import { STATE_WORD } from '../config/words.js'
 import { useNow } from '../hooks/useNow.js'
-import { useDictation } from '../hooks/useDictation.js'
-import { appendText } from '../config/voice.js'
-import { phoneFetch, screenPath } from './phoneApi.js'
-import { goBack, navigate } from './nav.js'
-import { composerMode, mergeConversation, phoneSections, shortWait, type ConversationItem, type PhoneCard } from './config.js'
-import { answerPermission, conversationUrl, openRemoteControl, phoneSpaces, phoneStates, resumeSession, sendReply, watchPhoneData } from './store.js'
-import { MicIcon } from './NewTaskSheet.js'
+import { Icon } from '../shell/Icon.js'
+import { Glyph, KindIcon, kindLabel } from '../shell/marks.js'
+import { Prose } from '../session/Prose.js'
+import { rowsOf, stepsLine, stepText } from '../session/conversation.js'
+import { PromptAnswers, PromptWell, promptTitle, usePrompt } from './AskCard.js'
+import { PhoneSheet, Place, projectName, ProjectTile, ReplyBox, Row } from './bits.js'
 import { CloseButton } from './CloseButton.js'
-import { MenuChoices } from './MenuChoices.js'
+import { blockText, composerMode, phoneSections, phoneTitle, shortWait, toolBlock, viewState, type PhoneCard } from './config.js'
+import { goBack, navigate } from './nav.js'
+import { phoneFetch, screenPath } from './phoneApi.js'
+import { conversationUrl, loadSessionUpdates, loadTools, openRemoteControl, phonePrompts, phoneSpaces, phoneStates, phoneTools, phoneUpdateCounts, phoneUpdates, resumeSession, watchPhoneData } from './store.js'
 import { ToolsSheet, toolsSheetOpen } from './ToolsSheet.js'
-import { blockText, permissionView, toolBlock, type PromptAnswer } from './config.js'
-import { loadPrompt, loadSessionUpdates, loadTools, phonePrompts, phoneTools, phoneUpdateCounts, phoneUpdates } from './store.js'
 import { UpdatesSheet, updatesSheetOpen } from './UpdatesSheet.js'
+import { mergeConversation, type ConversationItem } from '../config/conversation.js'
 
 const POLL_MS = 2000
 
 type Loaded = { kind: 'loading' } | { kind: 'items' } | { kind: 'none'; error: string }
 
-const Bubble: FunctionComponent<{ item: ConversationItem }> = ({ item }) => {
-  if (item.role === 'tool') return <div class="ph-toolline">{item.tool} <b>{item.target ?? ''}</b></div>
-  return <div class={item.role === 'user' ? 'ph-msg u' : 'ph-msg a'}>{item.text}</div>
-}
+const moreOpen = signal(false)
 
-const ANSWER_LABEL: Record<PromptAnswer, string> = { allow: 'Allow', deny: 'Deny', 'allow-session': "Allow and don't ask again" }
-
-const PermissionCard: FunctionComponent<{ project: string; sessionDir: string; since: number; tool?: string; target?: string }> = ({ project, sessionDir, since, tool, target }) => {
-  const [busy, setBusy] = useState(false)
-  const key = `${project}::${sessionDir}`
-  useEffect(() => { void loadPrompt(key, project, sessionDir, since) }, [key, since])
-  const view = permissionView(phonePrompts.value[key])
-  const answer = async (a: PromptAnswer) => {
-    setBusy(true)
-    try { await answerPermission(project, sessionDir, a) } finally { setBusy(false) }
-  }
+const Steps: FunctionComponent<{ items: ConversationItem[]; live: boolean }> = ({ items, live }) => {
+  const line = stepsLine(items, live)
+  const spin = live && <Icon name="spin" class="o-spin" />
+  if (items.length === 1) return <p class="ph-steps">{spin}{line}</p>
   return (
-    <div class="ph-permcard">
-      <div class="ph-permcard-h">{view.kind === 'menu' ? view.question || 'Asks you to pick one' : `Wants to use ${tool ?? 'a tool'}`}</div>
-      {target && view.kind !== 'menu' && <pre>{target}</pre>}
-      {view.kind === 'loading' ? <div class="ph-hint" style={{ margin: 0 }}>Reading the prompt…</div>
-        : view.kind === 'menu' ? <MenuChoices view={view} project={project} sessionDir={sessionDir} since={since} showQuestion={false} />
-        : view.kind === 'elsewhere' ? <div class="ph-hint" style={{ margin: 0 }}>The phone cannot answer this kind of prompt. Answer it on the Mac; Screen shows what it asks.</div>
-        : (
-          <div class="ph-acts" style={{ flexWrap: 'wrap' }}>
-            {view.answers.map(a => (
-              <button key={a} class={a === 'allow' ? 'ph-btn ok' : a === 'deny' ? 'ph-btn' : 'ph-btn ghost'}
-                style={a === 'allow-session' ? { flexBasis: '100%', height: '36px', lineHeight: '36px', fontSize: '12.5px' } : undefined}
-                disabled={busy} onClick={() => answer(a)}>{ANSWER_LABEL[a]}</button>
-            ))}
-          </div>
-        )}
-    </div>
+    <details class="ph-steps">
+      <summary>{spin}<span>{line}</span></summary>
+      <ol>{items.map(i => <li key={i.id}>{stepText(i.tool, i.target)}</li>)}</ol>
+    </details>
   )
 }
 
-const Composer: FunctionComponent<{ project: string; sessionDir: string; blocked: boolean }> = ({ project, sessionDir, blocked }) => {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const dictation = useDictation((heard) => setText(t => appendText(t, heard)))
-  const send = async () => {
-    const value = text.trim()
-    if (!value) return
-    setBusy(true)
-    try { if (await sendReply(project, sessionDir, value)) setText('') } finally { setBusy(false) }
-  }
-  const { phase } = dictation
+const PromptCard: FunctionComponent<{ project: string; sessionDir: string; entry: SessionStateEntry }> = ({ project, sessionDir, entry }) => {
+  const view = usePrompt(`${project}::${sessionDir}`, project, sessionDir, entry)
   return (
-    <div class="ph-composer">
-      <textarea
-        class="ph-input"
-        rows={1}
-        placeholder={blocked ? 'Answer the permission first' : 'Reply to the agent…'}
-        disabled={blocked}
-        value={text}
-        onInput={e => setText((e.currentTarget as HTMLTextAreaElement).value)}
-      />
-      <button
-        class={phase === 'recording' ? 'ph-mic sm rec' : 'ph-mic sm'}
-        aria-label={phase === 'recording' ? 'Stop' : 'Dictate'}
-        disabled={blocked || phase === 'opening' || phase === 'transcribing'}
-        onClick={() => phase === 'recording' ? dictation.stop() : void dictation.start()}
-      ><MicIcon /></button>
-      <button class="ph-send" aria-label="Send" disabled={blocked || busy || !text.trim()} onClick={send}>➤</button>
-    </div>
+    <section class="ph-card" aria-label={view.kind === 'menu' ? 'Question' : 'Permission'}>
+      <h2 class="ph-ask-h"><Glyph state={viewState(entry, view.kind === 'menu')} said />{promptTitle(view, entry)}</h2>
+      <PromptWell view={view} entry={entry} />
+      <PromptAnswers view={view} project={project} sessionDir={sessionDir} since={entry.since} />
+    </section>
+  )
+}
+
+// everything else about the session, one tap away from its bar
+const MoreSheet: FunctionComponent<{ project: string; sessionDir: string; session?: CWSession; canReply: boolean; live: boolean; watched: boolean; unread: number }> = ({ project, sessionDir, session, canReply, live, watched, unread }) => {
+  const [handing, setHanding] = useState(false)
+  const close = () => { moreOpen.value = false }
+  const then = (go: () => void) => () => { close(); go() }
+  const handOff = async () => {
+    setHanding(true)
+    try {
+      const rc = await openRemoteControl(project, sessionDir)
+      if (rc) { window.open(rc.url, '_blank', 'noopener'); close() }
+    } finally { setHanding(false) }
+  }
+  const facts = session ? [kindLabel(session.type), getHarnessStyle(session.harness ?? 'claude').label, session.account].filter(Boolean).join(', ') : ''
+  return (
+    <PhoneSheet open={moreOpen.value} title={session ? phoneTitle(session) : sessionDir} onClose={close}>
+      <div class="ph-about"><ProjectTile project={projectName({ project })} /><span><b>{projectName({ project })}</b><small>{facts}</small></span></div>
+      <div class="ph-group">
+        {(watched || unread > 0) && <Row icon="bell" label="Updates" detail="Comments on its ticket and pull requests" value={unread > 0 && <span class="ph-new-n">{unread}</span>} onClick={then(() => { updatesSheetOpen.value = true })} />}
+        {canReply && <Row icon="gear" label="Tools" detail="What this session can use" onClick={then(() => { toolsSheetOpen.value = true })} />}
+        <Row icon="term" label="Screen" detail="Its terminal on the Mac, read only" onClick={then(() => navigate(screenPath(project, sessionDir)))} />
+        {canReply && <Row icon="open" disabled={handing} label={handing ? 'Opening' : 'Open in the Claude app'} detail={session?.account ? `The whole terminal, signed in as ${session.account}` : 'The whole terminal'} onClick={() => void handOff()} />}
+      </div>
+      {live && <div class="ph-group"><CloseButton row project={project} sessionDir={sessionDir} onClosed={then(goBack)} /></div>}
+    </PhoneSheet>
   )
 }
 
 // One session on the phone: its Claude Code conversation, what it asks, and a box to answer it
 export const Conversation: FunctionComponent<{ project: string; sessionDir: string }> = ({ project, sessionDir }) => {
   useEffect(() => watchPhoneData(), [])
+  useEffect(() => () => { moreOpen.value = false; updatesSheetOpen.value = false }, [])
   const now = useNow()
   const [items, setItems] = useState<ConversationItem[]>([])
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
-  const [handing, setHanding] = useState(false)
   const [resuming, setResuming] = useState(false)
   const cursor = useRef<string | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
 
   const session = (phoneSpaces.value ?? []).find(s => s.project === project && s.sessionDir === sessionDir)
   const key = session ? sessionKey(session) : `${project}::${sessionDir}`
@@ -132,7 +118,6 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
   useEffect(() => {
     if (!claude) return
     cursor.current = null
-    pinned.current = true
     setItems([])
     setLoaded({ kind: 'loading' })
     void load()
@@ -140,35 +125,21 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
     return () => clearInterval(timer)
   }, [project, sessionDir, claude])
 
-  useEffect(() => {
-    const el = box.current
-    if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [items, entry?.state])
-
   const card: PhoneCard | null = session ? (() => {
     const { needs, working, idleToday } = phoneSections([session], phoneStates.value, now)
     return needs[0] ?? working[0] ?? idleToday[0] ?? null
   })() : null
   const mode = card ? composerMode(card, harness) : entry && entry.state !== 'exited' ? (claude ? 'reply' : 'readonly') : (claude ? 'resume' : 'readonly')
-
-  const facts = [
-    session ? getTypeStyle(session.type).label : null,
-    session ? projectOf(session) : project,
-    harness ? getHarnessStyle(harness).label : null,
-    entry ? `${stateLabel(entry)} ${shortWait(now - entry.since)}` : null,
-  ].filter(Boolean).join(' · ')
+  const state = viewState(entry, Boolean(phonePrompts.value[key]?.menu))
+  const asking = entry?.state === 'permission'
 
   useEffect(() => { if (session && claude && entry?.state === 'waiting') void loadTools(session) }, [key, entry?.since])
   const loadedTools = phoneTools.value[key]
   const block = loadedTools ? toolBlock(loadedTools.tools, loadedTools.mcps) : null
 
-  const handOff = async () => {
-    setHanding(true)
-    try {
-      const rc = await openRemoteControl(project, sessionDir)
-      if (rc) window.open(rc.url, '_blank', 'noopener')
-    } finally { setHanding(false) }
-  }
+  // the step that waits for an answer has not run: the card below shows it
+  const shown = asking && items[items.length - 1]?.role === 'tool' ? items.slice(0, -1) : items
+  const rows = useMemo(() => rowsOf(shown, Date.now()), [items, asking])
 
   const resume = async () => {
     setResuming(true)
@@ -177,55 +148,49 @@ export const Conversation: FunctionComponent<{ project: string; sessionDir: stri
 
   return (
     <div class="ph-view">
-      <header class="ph-chathdr">
-        <button class="ph-back" aria-label="Back" onClick={goBack}>‹</button>
-        <div class="ph-ti">
-          <b>{session ? sessionLabel(session) : sessionDir}</b>
-          <span>{facts}</span>
-        </div>
-        {(unread > 0 || watched) && <button class="ph-more" style={unread > 0 ? { color: 'var(--state-wait)' } : undefined} onClick={() => { updatesSheetOpen.value = true }}>{unread > 0 ? `Updates ${unread}` : 'Updates'}</button>}
-        {claude && mode === 'reply' && <button class="ph-more" onClick={() => { toolsSheetOpen.value = true }}>Tools</button>}
-        <button class="ph-more" onClick={() => navigate(screenPath(project, sessionDir))}>Screen</button>
-        {entry && <CloseButton class="ph-more" project={project} sessionDir={sessionDir} onClosed={goBack} />}
-      </header>
-      {claude && mode === 'reply' && (
-        <div class="ph-handoff">
-          <span>Need the whole terminal? Continue it in the Claude app{session?.account ? ` signed in as ${session.account}` : ''}.</span>
-          <button class="ph-btn" style={{ flex: 'none', padding: '0 12px', height: '34px', lineHeight: '34px', fontSize: '13px' }} disabled={handing} onClick={handOff}>{handing ? 'Opening…' : 'Open in Claude'}</button>
-        </div>
-      )}
-      <div class="ph-scroll" ref={box} onScroll={e => {
-        const el = e.currentTarget as HTMLDivElement
-        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-      }}>
-        {!claude ? (
-          <div class="ph-screen-note"><p>The conversation is shown for Claude Code sessions. The Screen button shows this one's terminal.</p></div>
-        ) : loaded.kind === 'loading' ? (
-          <div class="ph-empty">Reading the conversation…</div>
-        ) : loaded.kind === 'none' ? (
-          <div class="ph-screen-note"><p>{loaded.error}</p></div>
-        ) : (
-          <div class="ph-msgs">
-            {items.map(item => <Bubble key={item.id} item={item} />)}
-            {entry?.state === 'working' && <div class="ph-typing" aria-label="Working"><i /><i /><i /></div>}
-            {block && entry?.state === 'waiting' && (
-              <div class="ph-permcard" style={{ '--state-perm': 'var(--purple)' }}>
-                <div class="ph-permcard-h">{blockText(block)}</div>
-                <div class="ph-acts"><button class="ph-btn" onClick={() => { toolsSheetOpen.value = true }}>Tools</button></div>
-              </div>
-            )}
-            {entry?.state === 'permission' && <PermissionCard project={project} sessionDir={sessionDir} since={entry.since} tool={entry.permission?.tool} target={entry.permission?.target} />}
+      <Place
+        end={`${loaded.kind} ${items.length} ${state}`}
+        bar={<>
+          <button type="button" class="ph-round bare" aria-label="Back" onClick={goBack}><Icon name="back" /></button>
+          <div class="ph-ti">
+            <h1>{session ? phoneTitle(session) : sessionDir}</h1>
+            <p><Glyph state={state} /><span>{STATE_WORD[state]}{entry ? ` ${shortWait(now - entry.since)}` : ''}</span>{session && <KindIcon kind={session.type} />}<span>{projectName({ project })}</span></p>
           </div>
-        )}
-      </div>
-      {mode === 'reply' && <Composer project={project} sessionDir={sessionDir} blocked={entry?.state === 'permission'} />}
+          {(unread > 0 || watched) && (
+            <button type="button" class="ph-round" aria-label={unread > 0 ? `Updates, ${unread} new` : 'Updates'} onClick={() => { updatesSheetOpen.value = true }}>
+              <Icon name="bell" />{unread > 0 && <span class="ph-new-n">{unread > 9 ? '9+' : unread}</span>}
+            </button>
+          )}
+          <button type="button" class="ph-round" aria-label="More" onClick={() => { moreOpen.value = true }}><Icon name="dots" /></button>
+        </>}
+        float={mode === 'reply' ? <ReplyBox project={project} sessionDir={sessionDir} blocked={asking} placeholder={asking ? 'Answer it first' : 'Reply'} />
+          : mode === 'resume' ? <button type="button" class="ph-btn main ph-resume" disabled={resuming} onClick={() => void resume()}>{resuming ? 'Resuming' : 'Resume on the Mac'}</button>
+          : undefined}
+      >
+        <main class="ph-talk">
+          {!claude ? (
+            <div class="ph-none">
+              <p>The conversation is shown for Claude Code sessions. This one has its terminal.</p>
+              <button type="button" class="ph-btn" onClick={() => navigate(screenPath(project, sessionDir))}>Show its screen</button>
+            </div>
+          ) : loaded.kind === 'loading' ? <p class="ph-none">Reading the conversation</p>
+          : loaded.kind === 'none' ? <p class="ph-none">{loaded.error}</p>
+          : <>
+            {rows.map((t, i) => t.kind === 'mark' ? <p key={t.id} class="ph-mark">{t.text}</p>
+              : t.kind === 'steps' ? <Steps key={t.id} items={t.items} live={state === 'working' && i === rows.length - 1} />
+              : t.item.role === 'user' ? <div key={t.id} class="ph-you">{t.item.text}</div>
+              : <div key={t.id} class="o-m-agent ph-agent"><Prose text={t.item.text ?? ''} /></div>)}
+            {state === 'working' && rows[rows.length - 1]?.kind !== 'steps' && <p class="ph-steps"><Icon name="spin" class="o-spin" />Working</p>}
+            {block && entry?.state === 'waiting' && (
+              <div class="ph-block"><Icon name="info" /><span>{blockText(block)}</span><button type="button" class="ph-txt" onClick={() => { toolsSheetOpen.value = true }}>Tools</button></div>
+            )}
+            {entry && asking && <PromptCard project={project} sessionDir={sessionDir} entry={entry} />}
+          </>}
+        </main>
+      </Place>
+      <MoreSheet project={project} sessionDir={sessionDir} session={session} canReply={claude && mode === 'reply'} live={Boolean(entry)} watched={watched} unread={unread} />
       {claude && session && <ToolsSheet session={session} state={entry?.state ?? null} />}
       <UpdatesSheet project={project} sessionDir={sessionDir} live={!!entry && entry.state !== 'exited'} />
-      {mode === 'resume' && (
-        <div class="ph-composer" style={{ justifyContent: 'center' }}>
-          <button class="ph-btn primary" disabled={resuming} onClick={resume}>{resuming ? 'Resuming…' : 'Resume on the Mac'}</button>
-        </div>
-      )}
     </div>
   )
 }

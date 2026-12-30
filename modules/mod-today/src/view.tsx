@@ -55,12 +55,12 @@ function View({ forge }: PanelProps) {
   return (
     <div style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '1280px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <b style={{ fontSize: '14px', fontWeight: 650, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <b style={{ fontSize: '14px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
           Today
           {digest && days.length > 0 ? (
             <>
               <span style={{ color: 'var(--ink-3)', fontWeight: 400 }}>·</span>
-              <select aria-label="Day" value={digest.date} onChange={e => setDay((e.target as HTMLSelectElement).value)} style={{ font: 'inherit', fontSize: '13px', fontWeight: 600, padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'var(--card)', color: 'var(--ink)' }}>
+              <select aria-label="Day" value={digest.date} onChange={e => setDay((e.target as HTMLSelectElement).value)} style={{ font: 'inherit', fontSize: '13px', fontWeight: 600, height: '32px', padding: '0 10px', borderRadius: '10px', border: 0, boxShadow: 'var(--well-in)', background: 'var(--well)', color: 'var(--ink)' }}>
                 {days.map(d => <option key={d} value={d}>{dayName(d)}</option>)}
               </select>
             </>
@@ -68,7 +68,7 @@ function View({ forge }: PanelProps) {
         </b>
         <span style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
           {enabled && digest && toSort > 0 && isToday(digest.date, new Date()) && <ActionButton label="Start the day" variant="secondary" size="sm" onClick={() => setTriage(true)} />}
-          {enabled && <ActionButton label={isReading ? 'Reading…' : 'Refresh'} variant="primary" size="sm" disabled={isReading} loading={isReading} onClick={acting.refresh} />}
+          {enabled && <ActionButton label={isReading ? 'Reading' : 'Refresh'} variant="primary" size="sm" disabled={isReading} loading={isReading} onClick={acting.refresh} />}
           {reply && <ActionButton label={enabled ? 'Turn off' : 'Turn on'} variant={enabled ? 'secondary' : 'primary'} size="sm" disabled={acting.busy} onClick={async () => { await acting.run(() => forge.action(enabled ? 'disable' : 'enable')) }} />}
         </span>
       </div>
@@ -78,13 +78,13 @@ function View({ forge }: PanelProps) {
       </div>
 
       {reply && !enabled && (
-        <div style={{ padding: '12px 14px', borderRadius: '10px', fontSize: '12.5px', lineHeight: 1.5, color: 'var(--ink-2)', background: 'var(--card)', border: '1px solid var(--hair)', maxWidth: '640px' }}>
+        <div style={{ padding: '14px 18px', borderRadius: 'var(--r-lg)', fontSize: '14px', lineHeight: 1.45, color: 'var(--ink-2)', background: 'var(--raise)', boxShadow: 'var(--sh-back)', maxWidth: '640px' }}>
           Today is off. Turned on, it reads your Linear, Slack and GitHub each morning and whenever you press Refresh. Each reading spends your account's usage. Research it proposes can start sessions on its own, a few a day.
         </div>
       )}
 
       {(error || digest?.error) && (
-        <div style={{ padding: '8px 12px', borderRadius: '10px', fontSize: '12px', color: 'var(--red)', background: 'var(--card)', border: '1px solid color-mix(in srgb, var(--red) 45%, var(--hair))' }}>
+        <div style={{ padding: '10px 14px', borderRadius: '12px', fontSize: '13px', color: 'var(--ink)', background: 'color-mix(in oklab, var(--red) 12%, transparent)' }}>
           {error ? loadFailedLine(error) : failedLine(digest!.error!)}
         </div>
       )}
@@ -92,7 +92,7 @@ function View({ forge }: PanelProps) {
       {problems.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           {problems.map(g => <ProblemRow key={g.account} group={g} acting={acting} details={details} />)}
-          <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} style={{ alignSelf: 'flex-start', font: 'inherit', fontSize: '11.5px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)' }}>{details ? 'Hide details' : 'Details'}</button>
+          <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} style={{ alignSelf: 'flex-start', font: 'inherit', fontSize: '12px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)' }}>{details ? 'Hide details' : 'Details'}</button>
         </div>
       )}
 
@@ -117,10 +117,10 @@ function View({ forge }: PanelProps) {
             focusSearch={() => search.current?.focus()}
             clearSearch={() => { set({ query: '' }); search.current?.blur() }}
             empty={filtered && everything.length > 0 ? 'Nothing matches.' : reply?.firstReading ? FIRST_READING_NOTE : PENDING_EMPTY}
-            footer={reply?.pendingCapped ? <div style={{ fontSize: '11.5px', color: 'var(--ink-3)', padding: '8px 12px' }}>{CAPPED_NOTE} — <a href={GITHUB_SEARCH} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>see GitHub</a></div> : null}
+            footer={reply?.pendingCapped ? <div style={{ fontSize: '12px', color: 'var(--ink-3)', padding: '8px 12px' }}>{CAPPED_NOTE}: <a href={GITHUB_SEARCH} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>see GitHub</a></div> : null}
             header={
               <>
-                <input ref={search} type="search" aria-label="Search" placeholder="Search…  ⌘F" value={filters.query} onInput={e => set({ query: (e.target as HTMLInputElement).value })} style={{ font: 'inherit', fontSize: '12.5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'var(--elev)', color: 'var(--ink)', width: '100%', boxSizing: 'border-box' }} />
+                <input ref={search} type="search" aria-label="Search" placeholder="Search" value={filters.query} onInput={e => set({ query: (e.target as HTMLInputElement).value })} style={{ font: 'inherit', fontSize: '13px', height: '32px', padding: '0 10px', borderRadius: '10px', boxShadow: 'var(--well-in)', border: 0, background: 'var(--elev)', color: 'var(--ink)', width: '100%', boxSizing: 'border-box' }} />
                 {(accounts.length > 1 || (accounts.length > 0 && hasNone)) && (
                   <div role="group" aria-label="Account" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                     <Pill label="All" n={counts.total} on={!active.account} onClick={() => set({ account: '' })} />
@@ -131,9 +131,9 @@ function View({ forge }: PanelProps) {
                 <div role="group" aria-label="Source" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                   <Pill label="All" n={counts.sources.linear + counts.sources.slack + counts.sources.github} on={!active.source} onClick={() => set({ source: '' })} />
                   {present.map(s => <Pill key={s.id} label={s.label} n={counts.sources[s.id]} on={active.source === s.id} onClick={() => set({ source: s.id })} />)}
-                  {filtered && <button type="button" onClick={() => setFilters(NO_FILTERS)} style={{ font: 'inherit', fontSize: '11.5px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)' }}>Clear</button>}
+                  {filtered && <button type="button" onClick={() => setFilters(NO_FILTERS)} style={{ font: 'inherit', fontSize: '12px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)' }}>Clear</button>}
                 </div>
-                {ready.length > 0 && digest && <Btn label={`Accept ${ready.length === 1 ? 'it' : `the ${ready.length}`}`} style={primaryStyle} disabled={acting.busy} onClick={() => acting.run(() => forge.action('accept-all', { date: digest.date, ids: ready.map(i => i.id).join(',') }))} />}
+                {ready.length > 0 && digest && <Btn label={`Accept ${ready.length === 1 ? 'it' : `the ${ready.length}`}`} style={{ ...primaryStyle, alignSelf: 'flex-start' }} disabled={acting.busy} onClick={() => acting.run(() => forge.action('accept-all', { date: digest.date, ids: ready.map(i => i.id).join(',') }))} />}
               </>
             }
           />

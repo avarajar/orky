@@ -18,7 +18,7 @@ interface Props {
   onSaved: () => void
 }
 
-const errorStyle = { fontSize: '11.5px', color: 'var(--red)' }
+const errorStyle = { fontSize: '13px', color: 'var(--red)' }
 
 // controls that are not a single native input cannot sit inside a <label>
 const plainControl = (d: ScalarSettingDef) => d.type === 'boolean' || (d.type === 'string' && d.format === 'path')
@@ -43,11 +43,20 @@ const ScalarInput: FunctionComponent<{ def: ScalarSettingDef; value: unknown; pr
       </select>
     )
   }
-  if (def.format === 'path') return <DirectoryPicker value={typeof value === 'string' ? value : ''} onChange={(path) => onChange(path)} requireGit={false} />
+  if (def.format === 'path') return <DirectoryPicker value={typeof value === 'string' ? value : ''} onChange={(path) => onChange(path)} />
   return <input type={def.format === 'url' ? 'url' : 'text'} class="field" value={typeof value === 'string' ? value : ''} onInput={(e) => onChange(inputValue(e))} />
 }
 
-const Labeled: FunctionComponent<{ def: SettingDef; error?: string; plain?: boolean }> = ({ def, error, plain, children }) => (
+const Labeled: FunctionComponent<{ def: SettingDef; error?: string; plain?: boolean }> = ({ def, error, plain, children }) => def.type === 'boolean' ? (
+  <div class="flex items-center" style={{ gap: '12px' }}>
+    <div class="flex flex-col flex-1 min-w-0">
+      <span style={{ fontSize: '14px' }}>{def.label ?? ''}{def.required ? ' *' : ''}</span>
+      {def.help && <span style={labelStyle}>{def.help}</span>}
+      {error && <span style={errorStyle}>{error}</span>}
+    </div>
+    {children}
+  </div>
+) : (
   <Field plain={plain} label={<>{def.label ?? ''}{def.required ? ' *' : ''}</>}>
     {children}
     {def.help && <span style={labelStyle}>{def.help}</span>}
@@ -108,9 +117,14 @@ export const ModuleSettings: FunctionComponent<Props> = ({ moduleId, displayName
 
   return (
     <Drawer title={`${displayName} settings`} onClose={onClose}>
-      {!values ? <div class="text-ink2" style={{ fontSize: '13px' }}>Loading…</div> : (
+      {!values ? <div class="text-ink2" style={{ fontSize: '13px' }}>Loading</div> : (
         <div class="flex flex-col" style={{ gap: '14px' }}>
-          {banner && <ToggleSwitch checked={showBanner} onChange={setShowBanner} label="Show on task list" />}
+          {banner && (
+            <div class="flex items-center" style={{ gap: '12px' }}>
+              <span class="flex-1" style={{ fontSize: '14px' }}>Show on Home</span>
+              <ToggleSwitch checked={showBanner} onChange={setShowBanner} label="Show on Home" />
+            </div>
+          )}
           {Object.entries(schema).map(([key, def]) => {
             if (def.type !== 'list') {
               return (
@@ -126,7 +140,7 @@ export const ModuleSettings: FunctionComponent<Props> = ({ moduleId, displayName
                 {def.help && <span style={labelStyle}>{def.help}</span>}
                 {errors[key] && <span style={errorStyle}>{errors[key]}</span>}
                 {items.map((item, i) => (
-                  <div key={i} class="flex flex-col" style={{ gap: '10px', padding: '12px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--hair)' }}>
+                  <div key={i} class="ui-group flex flex-col" style={{ gap: '12px', padding: '14px 16px' }}>
                     {Object.entries(def.item).map(([field, sub]) => (
                       <Labeled key={field} def={{ ...sub, label: sub.label ?? field }} error={errors[`${key}[${i}].${field}`]} plain={plainControl(sub)}>
                         <ScalarInput def={sub} value={item[field]} projects={projects} onChange={(v) => setItem(key, i, field, v)} />

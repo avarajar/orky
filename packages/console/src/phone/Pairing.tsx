@@ -1,5 +1,6 @@
 import type { FunctionComponent } from 'preact'
 import { useRef, useState } from 'preact/hooks'
+import { OrkyMark } from '../components/OrkyMark.js'
 import { pairMessage, phonePost } from './phoneApi.js'
 
 const LENGTH = 6
@@ -53,10 +54,10 @@ export const Pairing: FunctionComponent = () => {
   }
 
   return (
-    <div class="ph-pair">
-      <div class="ph-aurora" />
-      <h1 style={{ position: 'relative' }}>Pair this phone</h1>
-      <p style={{ position: 'relative' }}>On the Mac, open Orky › Phone › Pair a phone, then type the 6 digits it shows.</p>
+    <main class="ph-pair">
+      <OrkyMark size={56} />
+      <h1>Pair this phone</h1>
+      <p>On the Mac, open Phone in Orky, choose Pair a phone, then type the 6 digits it shows.</p>
       <div class="ph-digits" role="group" aria-label="Pairing code">
         {digits.map((d, i) => (
           <input
@@ -82,7 +83,7 @@ export const Pairing: FunctionComponent = () => {
         ))}
       </div>
       <div class="ph-error" role="alert">{busy ? '' : error}</div>
-      <p class="ph-hint">Each code works once, for 5 minutes. Pair inside the installed app if you want notifications.</p>
-    </div>
+      <p class="ph-note">Each code works once, for 5 minutes. Pair inside the installed app if you want notifications.</p>
+    </main>
   )
 }

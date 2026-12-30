@@ -1,154 +1,86 @@
 import { type FunctionComponent } from 'preact'
-import { useState, useEffect } from 'preact/hooks'
-import { soft } from '../config/types.js'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { errorText, requestJson } from '../config/api.js'
+import { Icon } from '../shell/Icon.js'
+import { IconButton, Tag } from '../shell/pieces.js'
+import { inputValue } from './Field.js'
 
-interface DirEntry {
-  name: string
+interface Folder {
   path: string
+  parent: string | null
+  home: string
   isGitRepo: boolean
-}
-
-interface BrowseResponse {
-  ok: boolean
-  error?: string
-  path?: string
-  parent?: string | null
-  home?: string
-  isGitRepo?: boolean
-  entries?: DirEntry[]
+  entries: Array<{ name: string; path: string; isGitRepo: boolean }>
 }
 
 interface DirectoryPickerProps {
+  // the folder picked, empty for none
   value: string
   onChange: (path: string, isGitRepo: boolean) => void
+  // the folder it opens at when none is picked
   initialPath?: string
-  // Only allow picking git repos; off when picking a parent folder for a new project
-  requireGit?: boolean
 }
 
-export const DirectoryPicker: FunctionComponent<DirectoryPickerProps> = ({
-  value, onChange, initialPath, requireGit = true
-}) => {
-  const [cwd, setCwd] = useState(initialPath ?? '~')
-  const [draft, setDraft] = useState(cwd)
-  const [entries, setEntries] = useState<DirEntry[]>([])
-  const [parent, setParent] = useState<string | null>(null)
-  const [home, setHome] = useState<string | null>(null)
-  const [resolvedPath, setResolvedPath] = useState<string>('')
-  const [isCwdGitRepo, setIsCwdGitRepo] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+const short = (path: string, home: string) => (path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
 
-  useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const res = await fetch(`/api/cw/browse-dirs?path=${encodeURIComponent(cwd)}`)
-        const body = await res.json() as BrowseResponse
-        if (cancelled) return
-        if (!body.ok) {
-          setError(body.error ?? 'Failed to load directory')
-          setEntries([])
-          return
-        }
-        setEntries(body.entries ?? [])
-        setParent(body.parent ?? null)
-        setHome(body.home ?? null)
-        setResolvedPath(body.path ?? cwd)
-        setIsCwdGitRepo(!!body.isGitRepo)
-      } catch {
-        if (!cancelled) {
-          setError('Network error')
-          setEntries([])
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+// walk the folders of this Mac or type a path; the one you open is the one you pick
+export const DirectoryPicker: FunctionComponent<DirectoryPickerProps> = ({ value, onChange, initialPath = '~' }) => {
+  const [at, setAt] = useState<Folder | null>(null)
+  const [typed, setTyped] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [reading, setReading] = useState(false)
+  const asked = useRef(0)
+  const list = useRef<HTMLUListElement>(null)
+
+  const open = async (path: string, pick = true) => {
+    const ticket = ++asked.current
+    const fromList = Boolean(list.current?.contains(document.activeElement))
+    setReading(true)
+    try {
+      const next = await requestJson<Folder>('GET', `/api/cw/browse-dirs?path=${encodeURIComponent(path.trim() || '~')}`)
+      if (ticket !== asked.current) return
+      setAt(next)
+      setTyped(null)
+      setError('')
+      list.current?.scrollTo(0, 0)
+      // the folder you pressed is gone from the list, so the keys go to the first of the new ones
+      if (fromList) setTimeout(() => (list.current?.querySelector('button') ?? list.current)?.focus())
+      if (pick) onChange(next.path, next.isGitRepo)
+    } catch (err) {
+      if (ticket === asked.current) setError(errorText(err))
+    } finally {
+      if (ticket === asked.current) setReading(false)
     }
-    load()
-    return () => { cancelled = true }
-  }, [cwd])
+  }
+  useEffect(() => {
+    void open(value || initialPath, false)
+    return () => { asked.current++ }
+  }, [])
 
-  const navigate = (path: string) => { setCwd(path); setDraft(path) }
-
-  const isSelected = value === resolvedPath
-  const blockedByGit = requireGit && !isCwdGitRepo
-
-  const breadcrumb = (() => {
-    if (!resolvedPath) return cwd
-    if (home && resolvedPath === home) return '~'
-    if (home && resolvedPath.startsWith(home + '/')) return '~' + resolvedPath.slice(home.length)
-    return resolvedPath
-  })()
-
-  const toolBtn = { width: '24px', height: '24px', borderRadius: '7px', border: 0, background: 'var(--card)', color: 'var(--ink-2)', boxShadow: 'var(--shadow-s)' }
-  const row = 'flex items-center w-full text-left cursor-pointer transition-colors duration-140 hover:bg-elev disabled:cursor-not-allowed disabled:opacity-60'
-  const rowStyle = { gap: '8px', padding: '7px 11px', border: 0, borderBottom: '1px solid var(--hair)', background: 'none', color: 'var(--ink)', fontSize: '12.5px' }
-  const gitPill = { padding: '1px 7px', borderRadius: '99px', background: soft('--green'), color: 'var(--green)', fontSize: '10.5px', fontWeight: 600 }
-
+  const here = at ? short(at.path, at.home) : ''
+  const picked = Boolean(at && value === at.path)
+  const go = () => { if (typed !== null && typed !== here) void open(typed) }
   return (
-    <div style={{ borderRadius: '12px', border: '1px solid var(--hair)', background: 'var(--card)', boxShadow: 'var(--shadow-s)', overflow: 'hidden' }}>
-      <div class="flex items-center" style={{ gap: '6px', padding: '7px 9px', borderBottom: '1px solid var(--hair)', background: 'var(--elev)' }}>
-        <button type="button" class="grid place-items-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed" style={toolBtn} onClick={() => parent && navigate(parent)} disabled={!parent || loading} title="Parent folder" aria-label="Parent folder">←</button>
-        <button type="button" class="grid place-items-center cursor-pointer" style={toolBtn} onClick={() => navigate('~')} title="Home" aria-label="Home">~</button>
-        <input
-          type="text"
-          value={draft}
-          aria-label="Path"
-          onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
-          onBlur={() => setCwd(draft)}
-          onKeyDown={(e) => { if (e.key === 'Enter') setCwd(draft) }}
-          class="field mono flex-1 min-w-0"
-          style={{ height: '26px', padding: '0 9px', borderRadius: '7px', border: '1px solid var(--hair)', background: 'var(--bg-2)', color: 'var(--ink)', fontSize: '11.5px', outline: 'none' }}
-          placeholder="~/workspace"
-        />
+    <div class="o-walk" aria-busy={reading}>
+      <div class="o-wh">
+        <IconButton icon="up" label="Up one folder" disabled={!at?.parent || reading} onClick={() => { if (at?.parent) void open(at.parent) }} />
+        <input class="o-mono o-path" aria-label="Folder path" spellcheck={false} autocomplete="off" value={typed ?? here} placeholder={reading ? 'Reading' : '~/'}
+          onInput={e => setTyped(inputValue(e))} onBlur={go}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go() } }} />
+        {at?.isGitRepo && <Tag token="--green">Git</Tag>}
+        {picked
+          ? <span class="o-picked"><Icon name="check" /><span class="o-sr">This folder is picked</span></span>
+          : at && <button type="button" class="o-txt" disabled={reading} onClick={() => onChange(at.path, at.isGitRepo)}>Pick</button>}
       </div>
-
-      {value && (
-        <div class="flex items-center" style={{ gap: '8px', padding: '7px 11px', borderBottom: '1px solid var(--hair)', background: 'var(--elev)', fontSize: '12px' }}>
-          <span class="i-lucide-check shrink-0" style={{ width: '13px', height: '13px', color: 'var(--ink)' }} />
-          <span class="mono flex-1 truncate">{value}</span>
-          <button type="button" class="grid place-items-center cursor-pointer text-ink3 hover:text-ink" style={{ border: 0, background: 'none' }} onClick={() => onChange('', false)} title="Clear selection" aria-label="Clear selection">
-            <span class="i-lucide-x" style={{ width: '13px', height: '13px' }} />
-          </button>
-        </div>
-      )}
-
-      <div class="overflow-y-auto" style={{ maxHeight: '220px' }}>
-        {loading ? (
-          <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-2)' }}>Loading…</p>
-        ) : error ? (
-          <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--red)' }}>{error}</p>
-        ) : (
-          <>
-            <button
-              type="button"
-              class={row}
-              style={{ ...rowStyle, background: isSelected ? 'var(--elev)' : 'none', fontWeight: 600 }}
-              onClick={() => onChange(resolvedPath, isCwdGitRepo)}
-              disabled={blockedByGit}
-              title={blockedByGit ? 'Not a git repository' : 'Pick this folder'}
-            >
-              <span class="i-lucide-check shrink-0" style={{ width: '12px', height: '12px', color: 'var(--ink)' }} />
-              <span class="flex-1 truncate">Pick <span class="mono">{breadcrumb}</span></span>
-              {isCwdGitRepo ? <span style={gitPill}>git</span> : blockedByGit ? <span style={{ fontSize: '11px', color: 'var(--ink-3)' }}>no .git</span> : null}
-            </button>
-            {entries.length === 0 ? (
-              <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-3)' }}>No subfolders</p>
-            ) : (
-              entries.map(entry => (
-                <button key={entry.path} type="button" class={row} style={rowStyle} onClick={() => navigate(entry.path)}>
-                  <span class="i-lucide-chevron-right shrink-0" style={{ width: '12px', height: '12px', color: 'var(--ink-3)' }} />
-                  <span class="mono flex-1 truncate">{entry.name}</span>
-                  {entry.isGitRepo && <span style={gitPill}>git</span>}
-                </button>
-              ))
-            )}
-          </>
-        )}
-      </div>
+      {error && <p class="o-sub o-bad" role="alert">{error}</p>}
+      <ul class="o-wl" ref={list} tabIndex={-1}>
+        {at?.entries.map(e => (
+          <li key={e.path}><button type="button" onClick={() => { void open(e.path) }}><span class="o-cut">{e.name}</span>{e.isGitRepo && <Tag token="--green">Git</Tag>}</button></li>
+        ))}
+        {at && !at.entries.length && <li class="o-sub">No folders inside</li>}
+      </ul>
+      {value && !picked && <p class="o-sub o-mono o-chosen">Picked: {at ? short(value, at.home) : value}</p>}
+      {value && <button type="button" class="o-txt o-clear" onClick={() => onChange('', false)}>Pick none</button>}
     </div>
   )
 }

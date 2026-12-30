@@ -1,25 +1,29 @@
 import type { FunctionComponent } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { SessionStateEntry } from '@forge-dev/core'
-import { getTypeStyle, projectOf, stateToken } from '../config/types.js'
-import { useNow } from '../hooks/useNow.js'
-import { StateSticker } from '../components/StateSticker.js'
-import { ageText, allTasks, awakeLine, blockText, permissionView, phoneSections, shortWait, toolBlock, type PhoneCard } from './config.js'
-import { answerPermission, loadAsk, loadPrompt, phonePrompts, loadTools, phoneTools, phoneAsks, phoneMe, phoneSpaces, phoneStates, phoneUpdateCounts, resumeSession, sendReply, watchPhoneData } from './store.js'
 import { commentSessions } from '../config/lane.js'
-import { sessionKey, sessionLabel } from '../config/types.js'
-import { updatesSheetOpen } from './UpdatesSheet.js'
-import { useDictation } from '../hooks/useDictation.js'
-import { enablePush, phonePush, refreshPush } from './push.js'
-import { MicIcon, NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
-import { sessionPath } from './phoneApi.js'
-import { navigate } from './nav.js'
+import { needsYou, sessionKey } from '../config/types.js'
+import { plural, STATE_WORD } from '../config/words.js'
+import { OrkyMark } from '../components/OrkyMark.js'
+import { useNow } from '../hooks/useNow.js'
+import { Icon } from '../shell/Icon.js'
+import { Glyph, KindIcon } from '../shell/marks.js'
+import { PromptAnswers, PromptWell, promptTitle, usePrompt } from './AskCard.js'
+import { Place, projectName, ProjectTile, ReplyBox, Row } from './bits.js'
 import { CloseButton } from './CloseButton.js'
-import { MenuChoices } from './MenuChoices.js'
+import { ageText, allTasks, awakeLine, blockText, phoneSections, phoneTitle, shortWait, toolBlock, viewState, type PhoneCard } from './config.js'
+import { navigate } from './nav.js'
+import { NewTaskSheet, newTaskSheet } from './NewTaskSheet.js'
+import { sessionPath } from './phoneApi.js'
+import { enablePush, phonePush, refreshPush } from './push.js'
+import { loadAsk, loadTools, phoneAsks, phoneMe, phonePrompts, phoneSpaces, phoneStates, phoneTools, phoneUpdateCounts, resumeSession, watchPhoneData } from './store.js'
+import { updatesSheetOpen } from './UpdatesSheet.js'
 
 const open = (card: PhoneCard) => {
   if (card.session.sessionDir) navigate(sessionPath(card.session.project, card.session.sessionDir))
 }
+
+const stateOf = (card: PhoneCard) => viewState(phoneStates.value[card.key], Boolean(phonePrompts.value[card.key]?.menu) || phoneAsks.value[card.key]?.asks)
 
 const ResumeButton: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
   const [busy, setBusy] = useState(false)
@@ -29,144 +33,113 @@ const ResumeButton: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
     setBusy(true)
     try { await resumeSession(card.session.project, dir) } finally { setBusy(false) }
   }
-  return <button class="ph-btn" disabled={busy} onClick={resume}>{busy ? 'Resuming…' : 'Resume'}</button>
+  return <button type="button" class="ph-btn main" disabled={busy} onClick={() => void resume()}>{busy ? 'Resuming' : 'Resume'}</button>
 }
 
-const TypeBlock: FunctionComponent<{ type: string }> = ({ type }) => {
-  const style = getTypeStyle(type)
-  return <span class="ph-tblk" style={style.vars}>{style.label}</span>
-}
-
-// hold the answer in your voice: what Whisper hears goes straight to the session
-const VoiceReply: FunctionComponent<{ card: PhoneCard }> = ({ card }) => {
-  const dir = card.session.sessionDir
-  const dictation = useDictation((text) => { if (dir) void sendReply(card.session.project, dir, text) })
-  const { phase } = dictation
-  if (!dir) return null
-  return (
-    <button
-      class={phase === 'recording' ? 'ph-btn rec' : 'ph-btn'}
-      style={{ flex: '.6' }}
-      aria-label={phase === 'recording' ? 'Stop and send' : 'Reply by voice'}
-      disabled={phase === 'opening' || phase === 'transcribing'}
-      onClick={() => phase === 'recording' ? dictation.stop() : void dictation.start()}
-    >{phase === 'recording' ? `■ ${dictation.seconds} s` : phase === 'transcribing' ? '…' : '🎤'}</button>
-  )
-}
-
-const PermissionButtons: FunctionComponent<{ card: PhoneCard; since: number }> = ({ card, since }) => {
-  const [busy, setBusy] = useState(false)
-  const dir = card.session.sessionDir
-  useEffect(() => { if (dir) void loadPrompt(card.key, card.session.project, dir, since) }, [card.key, since])
-  const view = permissionView(phonePrompts.value[card.key])
-  const answer = async (a: 'allow' | 'deny') => {
-    if (!dir) return
-    setBusy(true)
-    try { await answerPermission(card.session.project, dir, a) } finally { setBusy(false) }
-  }
-  if (view.kind === 'elsewhere') return <button class="ph-btn" onClick={() => open(card)}>Answer on the Mac</button>
-  if (view.kind === 'menu' && dir) return <MenuChoices view={view} project={card.session.project} sessionDir={dir} since={since} />
-  const can = (a: 'allow' | 'deny') => view.kind === 'answer' && view.answers.includes(a)
-  return <>
-    <button class="ph-btn ok" disabled={busy || !can('allow')} onClick={() => answer('allow')}>Allow</button>
-    <button class="ph-btn" disabled={busy || !can('deny')} onClick={() => answer('deny')}>Deny</button>
-  </>
-}
-
-const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }> = ({ card, entry }) => {
-  const project = projectOf(card.session)
-  const dir = card.session.sessionDir
+// what waiting sessions said is read for every one of them, so each row says why it waits
+function useAsk(card: PhoneCard, entry: SessionStateEntry | undefined) {
+  const { project, sessionDir } = card.session
   useEffect(() => {
-    if (card.action === 'reply' && dir) {
-      void loadAsk(card.key, card.session.project, dir, entry.since)
-      if ((card.session.harness ?? 'claude') === 'claude') void loadTools(card.session)
-    }
+    if (card.action === 'reply' && sessionDir && entry) void loadAsk(card.key, project, sessionDir, entry.since)
+  }, [card.key, card.action, entry?.since])
+}
+
+// the front one: what it asks, answered here
+const NeedCard: FunctionComponent<{ card: PhoneCard; entry: SessionStateEntry }> = ({ card, entry }) => {
+  const { project, sessionDir: dir } = card.session
+  useAsk(card, entry)
+  useEffect(() => {
+    if (card.action === 'reply' && dir && (card.session.harness ?? 'claude') === 'claude') void loadTools(card.session)
   }, [card.key, card.action, entry.since])
+  const prompt = usePrompt(card.key, project, dir, entry)
   const tools = card.action === 'reply' ? phoneTools.value[card.key] : undefined
   const block = tools ? toolBlock(tools.tools, tools.mcps) : null
-  const ask = card.ask ?? (card.action === 'reply' ? phoneAsks.value[card.key] ?? null : null)
+  const state = stateOf(card)
+  const title = phoneTitle(card.session)
+  const says = card.action === 'permission' ? promptTitle(prompt, entry)
+    : card.action === 'reply' ? phoneAsks.value[card.key]?.text || 'Waiting for you'
+    : entry.exitCode ? `Stopped with code ${entry.exitCode}` : STATE_WORD[state]
   return (
-    <div class="ph-card need" style={{ '--c': `var(${stateToken(entry)})` }}>
-      <div class="ph-row1">
-        <TypeBlock type={card.session.type} />
-        {project && <span class="ph-proj">{project}</span>}
-        <StateSticker entry={entry} />
-        {card.waitMs != null && <span class="ph-wait">{shortWait(card.waitMs)}</span>}
+    <section class="ph-card" aria-label={`${title}. ${STATE_WORD[state]}`}>
+      <button type="button" class="ph-card-top" onClick={() => open(card)}>
+        <span class="ph-ct"><Glyph state={state} said /><b>{projectName(card.session)}</b>{card.waitMs != null && <span class="ph-age">{shortWait(card.waitMs)}</span>}</span>
+        <span class="ph-big">{says}</span>
+        <span class="ph-ctx"><KindIcon kind={card.session.type} /><span>{title}</span></span>
+      </button>
+      {card.action === 'permission' && <PromptWell view={prompt} entry={entry} />}
+      {block && <p class="ph-block"><Icon name="info" />{blockText(block)}</p>}
+      {card.action === 'permission' && dir && <PromptAnswers view={prompt} project={project} sessionDir={dir} since={entry.since} brief />}
+      {card.action === 'reply' && dir && <ReplyBox class="in-card" project={project} sessionDir={dir} placeholder="Reply" direct />}
+      {card.action === 'resume' && <div class="ph-acts"><ResumeButton card={card} /></div>}
+      <div class="ph-card-end">
+        <button type="button" class="ph-txt" onClick={() => open(card)}>Open</button>
+        <CloseButton project={project} sessionDir={dir} />
       </div>
-      <button class="ph-title" onClick={() => open(card)}>{card.label}</button>
-      {block && <div class="ph-block">{blockText(block)}</div>}
-      {card.ask ? <div class="ph-ask"><code>{card.ask}</code></div> : ask && <div class="ph-ask">“{ask}”</div>}
-      <div class="ph-acts">
-        {card.action === 'permission' ? (
-          <PermissionButtons card={card} since={entry.since} />
-        ) : card.action === 'reply' ? (
-          <>
-            <button class="ph-btn primary" onClick={() => open(card)}>Reply</button>
-            <VoiceReply card={card} />
-          </>
-        ) : card.action === 'resume' ? (
-          <ResumeButton card={card} />
-        ) : (
-          <button class="ph-btn" onClick={() => open(card)}>Open</button>
-        )}
-        <CloseButton project={card.session.project} sessionDir={dir} />
-      </div>
-    </div>
+    </section>
   )
 }
 
-// `old`: a row of All tasks, which runs back weeks, so it names the project and counts days
-const MiniRow: FunctionComponent<{ card: PhoneCard; now: number; idle?: boolean; old?: boolean }> = ({ card, now, idle, old }) => {
+const CardRow: FunctionComponent<{ card: PhoneCard; now: number; old?: boolean; needs?: boolean; onClick?: () => void }> = ({ card, now, old, needs, onClick }) => {
+  const entry = phoneStates.value[card.key]
+  useAsk(card, needs ? entry : undefined)
   const opened = Date.parse(card.session.last_opened)
-  const ms = !idle && !old && card.waitMs != null ? card.waitMs : Number.isFinite(opened) ? now - opened : null
+  const state = stateOf(card)
+  const ms = !old && card.waitMs != null && state !== 'idle' ? card.waitMs : Number.isFinite(opened) ? now - opened : null
+  const title = phoneTitle(card.session)
   return (
-    <button class={idle || old ? 'ph-mini idle' : 'ph-mini'} onClick={() => open(card)}>
-      <span class="ph-dot" />
-      <TypeBlock type={card.session.type} />
-      <span class="ph-mini-t">{card.label}{old && <span class="ph-mini-p">{card.session.project}</span>}</span>
-      {ms != null && <span class="ph-mini-m">{old ? ageText(ms) : shortWait(ms)}</span>}
+    <button type="button" class="ph-row" aria-label={needs ? `${title}, ${projectName(card.session)}. ${STATE_WORD[state]}. Bring it to the front` : undefined} onClick={onClick ?? (() => open(card))}>
+      <ProjectTile project={projectName(card.session)} />
+      <span class="ph-row-t"><b>{title}</b><small><KindIcon kind={card.session.type} />{projectName(card.session)}{needs && `, ${STATE_WORD[state].toLowerCase()}`}</small></span>
+      <span class="ph-row-r">{ms != null && <span class="ph-age">{old ? ageText(ms) : shortWait(ms)}</span>}<Glyph state={state} said /></span>
     </button>
   )
 }
 
-// a session with unread comments on its ticket or pull requests; opening it shows them
-const CommentRow: FunctionComponent<{ project: string; sessionDir: string; label: string; count: number }> = ({ project, sessionDir, label, count }) => (
-  <button class="ph-mini" onClick={() => { updatesSheetOpen.value = true; navigate(sessionPath(project, sessionDir)) }}>
-    <span class="led" style={{ '--lc': 'var(--state-wait)', minWidth: '24px', height: '22px', fontSize: '15px' }}>{count > 9 ? '9+' : count}</span>
-    <span class="ph-mini-t">{label}<span class="ph-mini-p">{project}</span></span>
-    <span class="ph-mini-m">new update{count === 1 ? '' : 's'}</span>
-  </button>
+const Group: FunctionComponent<{ title: string; count?: number }> = ({ title, count, children }) => (
+  <section class="ph-sec">
+    <h2>{title}{count !== undefined && <span>{count}</span>}</h2>
+    <div class="ph-group">{children}</div>
+  </section>
 )
 
 const ALL_PAGE = 30
 
-// every open task, folded until asked for, with a search: to pick an old one back up from the phone
-const AllTasks: FunctionComponent<{ cards: (query: string) => PhoneCard[]; now: number }> = ({ cards, now }) => {
+// every open session, folded until asked for, with a search: to pick an old one back up from the phone
+const AllSessions: FunctionComponent<{ cards: (query: string) => PhoneCard[]; now: number }> = ({ cards, now }) => {
   const [shown, setShown] = useState(false)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(ALL_PAGE)
   const all = cards('')
   const list = query.trim() ? cards(query) : all
   if (all.length === 0) return null
-  return <>
-    <button class="ph-sec ph-sec-btn" aria-expanded={shown} onClick={() => setShown(!shown)}>
-      <span>All tasks</span><span>{all.length} {shown ? '▴' : '▾'}</span>
-    </button>
-    {shown && <>
-      <input class="ph-search" type="search" placeholder="Find a task or project…" value={query}
-        onInput={e => { setQuery((e.target as HTMLInputElement).value); setLimit(ALL_PAGE) }} />
-      {list.length === 0 && <div class="ph-empty">No task matches</div>}
-      {list.slice(0, limit).map(card => <MiniRow key={card.key} card={card} now={now} old />)}
-      {list.length > limit && <button class="ph-more" onClick={() => setLimit(limit + ALL_PAGE)}>Show {Math.min(ALL_PAGE, list.length - limit)} more</button>}
-    </>}
-  </>
+  return (
+    <section class="ph-sec">
+      <h2 class="fold"><button type="button" aria-expanded={shown} onClick={() => setShown(!shown)}>All sessions<span>{all.length}</span><Icon name="down" /></button></h2>
+      {shown && <>
+        <label class="ph-search"><Icon name="search" /><input type="search" aria-label="Find a session or project" placeholder="Find a session or project" value={query}
+          onInput={e => { setQuery(e.currentTarget.value); setLimit(ALL_PAGE) }} /></label>
+        {list.length === 0 ? <p class="ph-empty">No session matches</p> : (
+          <div class="ph-group">
+            {list.slice(0, limit).map(card => <CardRow key={card.key} card={card} now={now} old />)}
+            {list.length > limit && <button type="button" class="ph-row more" onClick={() => setLimit(limit + ALL_PAGE)}>Show {Math.min(ALL_PAGE, list.length - limit)} more</button>}
+          </div>
+        )}
+      </>}
+    </section>
+  )
 }
+
+const headline = (needs: number): string => needs === 0 ? 'Nothing waits on you' : needs === 1 ? 'One session waits on you' : `${needs} sessions wait on you`
 
 // the phone's home: what needs you with the action at hand, then what works, then what rested today
 export const NeedsList: FunctionComponent = () => {
   useEffect(() => watchPhoneData(), [])
   useEffect(() => { void refreshPush() }, [])
   const now = useNow()
+  const top = useRef<HTMLHeadingElement>(null)
+  // the one in front stays there until it is answered, so the buttons do not change under a finger
+  const held = useRef<string | null>(null)
+  const [, redraw] = useState(0)
   const push = phonePush.value
   const spaces = phoneSpaces.value
   const states = phoneStates.value
@@ -175,49 +148,56 @@ export const NeedsList: FunctionComponent = () => {
   const commented = commentSessions(spaces ?? [], states, counts)
   const line = awakeLine(phoneMe.value, spaces ?? [], working.length, now)
 
+  if (!needs.some(c => c.key === held.current)) held.current = needs[0]?.key ?? null
+  const front = needs.find(c => c.key === held.current)
+  const rest = needs.filter(c => c !== front)
+  const bringForward = (key: string) => {
+    held.current = key
+    redraw(n => n + 1)
+    top.current?.scrollIntoView({ block: 'end' })
+    top.current?.focus({ preventScroll: true })
+  }
+
   return (
     <div class="ph-view">
-      <div class="ph-aurora" />
-      <header class="ph-hdr">
-        <div>
-          <h1>Orky</h1>
-          {line && <div class="ph-sub">{line}</div>}
+      <Place
+        bar={<span class="ph-brand"><OrkyMark size={26} />Orky</span>}
+        float={(
+          <div class="ph-comp ph-dock">
+            <button type="button" class="ph-new" onClick={() => { newTaskSheet.value = 'type' }}><Icon name="plus" />New session</button>
+            <button type="button" class="ph-mic" aria-label="Start by voice" onClick={() => { newTaskSheet.value = 'voice' }}><Icon name="mic" /></button>
+          </div>
+        )}
+      >
+        <div class="ph-head">
+          <h1 ref={top} tabIndex={-1}>{spaces === null ? 'Orky' : headline(needs.length)}</h1>
+          {line && <p>{line[0].toUpperCase() + line.slice(1)}</p>}
+        </div>
+        {spaces === null ? <p class="ph-empty">Loading sessions</p> : <>
+          {front && needsYou(states[front.key]) && <NeedCard key={front.key} card={front} entry={states[front.key]} />}
+          {rest.length > 0 && <Group title="Also waiting" count={rest.length}>{rest.map(card => <CardRow key={card.key} card={card} now={now} needs onClick={() => bringForward(card.key)} />)}</Group>}
+          {commented.length > 0 && <Group title="New on tickets" count={commented.length}>
+            {commented.map(s => {
+              const n = counts[sessionKey(s)] ?? 0
+              return s.sessionDir && (
+                <button key={sessionKey(s)} type="button" class="ph-row" onClick={() => { updatesSheetOpen.value = true; navigate(sessionPath(s.project, s.sessionDir!)) }}>
+                  <ProjectTile project={projectName(s)} />
+                  <span class="ph-row-t"><b>{phoneTitle(s)}</b><small><KindIcon kind={s.type} />{projectName(s)}</small></span>
+                  <span class="ph-new-n"><span class="o-sr">{plural(n, 'new update')}</span><span aria-hidden="true">{n > 9 ? '9+' : n}</span></span>
+                </button>
+              )
+            })}
+          </Group>}
+          {working.length > 0 && <Group title="Working" count={working.length}>{working.map(card => <CardRow key={card.key} card={card} now={now} />)}</Group>}
+          {idleToday.length > 0 && <Group title="Quiet today" count={idleToday.length}>{idleToday.map(card => <CardRow key={card.key} card={card} now={now} />)}</Group>}
+          <AllSessions cards={query => allTasks(spaces, states, now, query)} now={now} />
           {(push === 'ask' || push === 'needs-install') && (
-            <button class="ph-notify" onClick={() => void enablePush()}>
-              {push === 'ask' ? '🔔 Tell me when a session needs me' : '🔔 Add Orky to the Home Screen for notifications'}
-            </button>
+            <section class="ph-sec"><div class="ph-group">
+              <Row icon="bell" label={push === 'ask' ? 'Tell me when a session needs me' : 'Get notifications'} detail={push === 'ask' ? undefined : 'Add Orky to the Home Screen first'} onClick={() => void enablePush()} />
+            </div></section>
           )}
-        </div>
-        <div class="ph-counts">
-          <span class="led" style={{ '--lc': 'var(--state-wait)' }} aria-label={`${needs.length} need you`}>{needs.length}</span>
-          <span class="led" style={{ '--lc': 'var(--state-work)' }} aria-label={`${working.length} working`}>{working.length}</span>
-        </div>
-      </header>
-      <div class="ph-scroll">
-        {spaces === null ? <div class="ph-empty">Loading sessions…</div> : <>
-          <div class="ph-sec"><span>Needs you</span>{needs.length > 1 && <span>oldest first</span>}</div>
-          {needs.length === 0
-            ? <div class="ph-done">Nothing needs you ✓</div>
-            : needs.map(card => <NeedCard key={card.key} card={card} entry={states[card.key]!} />)}
-          {commented.length > 0 && <>
-            <div class="ph-sec"><span>New on tickets</span><span>{commented.length}</span></div>
-            {commented.map(s => s.sessionDir && <CommentRow key={sessionKey(s)} project={s.project} sessionDir={s.sessionDir} label={sessionLabel(s)} count={counts[sessionKey(s)] ?? 0} />)}
-          </>}
-          {working.length > 0 && <>
-            <div class="ph-sec"><span>Working</span><span>{working.length}</span></div>
-            {working.map(card => <MiniRow key={card.key} card={card} now={now} />)}
-          </>}
-          {idleToday.length > 0 && <>
-            <div class="ph-sec"><span>Idle today</span><span>{idleToday.length}</span></div>
-            {idleToday.map(card => <MiniRow key={card.key} card={card} now={now} idle />)}
-          </>}
-          <AllTasks cards={query => allTasks(spaces, states, now, query)} now={now} />
         </>}
-      </div>
-      <div class="ph-dock">
-        <button class="ph-field" onClick={() => { newTaskSheet.value = 'type' }}>New task…</button>
-        <button class="ph-mic" aria-label="Start by voice" onClick={() => { newTaskSheet.value = 'voice' }}><MicIcon /></button>
-      </div>
+      </Place>
       <NewTaskSheet />
     </div>
   )

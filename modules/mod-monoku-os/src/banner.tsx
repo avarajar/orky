@@ -8,7 +8,7 @@ function Banner({ forge }: PanelProps) {
   if (!state) return null
   const r = state.reading
   const total = r ? r.tickets.length + r.solicitudes.length : 0
-  // nothing to do and nothing wrong: the task list stays clean
+  // nothing to do and nothing wrong: Home stays clean
   if (r && total === 0 && !state.lastError && !error && !reading) return null
 
   const refreshBtn = <Btn label={reading ? 'Leyendo…' : '↻'} title="Leer ahora" style={ghost} disabled={reading} onClick={refresh} />
@@ -17,8 +17,8 @@ function Banner({ forge }: PanelProps) {
 
   return (
     <Frame>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px 4px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-        <b style={{ color: 'var(--ink)', fontWeight: 600 }}>Monoku OS</b>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '12px 18px 4px', fontSize: '13px', color: 'var(--ink-2)' }}>
+        <b style={{ color: 'var(--ink)', fontSize: '15px', fontWeight: 600 }}>Monoku OS</b>
         <span>· {r ? pendientes(total) : reading ? 'leyendo…' : 'sin leer todavía'}{r?.enCurso?.length ? ` · ${r.enCurso.length} en curso` : ''}</span>
         <button type="button" onClick={() => forge.openPage()} style={link}>Ver todo →</button>
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -26,7 +26,7 @@ function Banner({ forge }: PanelProps) {
           {refreshBtn}
         </span>
       </div>
-      <div style={{ padding: '0 14px 8px' }}>
+      <div style={{ padding: '0 18px 12px' }}>
         {rows.map(row => (row.kind === 'ticket'
           ? <TicketRow key={`t${row.item.numero}`} ticket={row.item} start={start} />
           : <SolicitudRow key={`s${row.item.id}`} s={row.item} tickets={[...r?.tickets ?? [], ...r?.enCurso ?? []]} forge={forge} onAnswered={reload} />))}

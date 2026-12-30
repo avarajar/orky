@@ -102,6 +102,22 @@ describe('createPhoneGateway', () => {
     expect(forwarded).toHaveLength(0)
   })
 
+  it("never serves a session's shell, project pages or repository links", async () => {
+    const token = pair()
+    const page = '/api/cw/project-pages/lantern'
+    const calls = [
+      ['GET', '/ws/shell/lantern/task-1'], ['GET', '/api/cw/repositories'], ['GET', page], ['PUT', page],
+      ['POST', `${page}/images`], ['GET', `${page}/images/${'a'.repeat(32)}.png`], ['DELETE', `${page}/images/${'a'.repeat(32)}.png`],
+    ]
+    for (const [method, path] of calls) {
+      expect(phoneAllowed(method, path), `${method} ${path}`).toBe(false)
+      for (const headers of [{ cookie: `${DEVICE_COOKIE}=${token}` }, { authorization: `Bearer ${TOKEN}` }]) {
+        expect((await gateway(new Request(`${PHONE}${path}`, { method, headers }))).status, `${method} ${path}`).toBe(404)
+      }
+    }
+    expect(forwarded).toHaveLength(0)
+  })
+
   it('forwards an allowed call as a loopback request without origin or cookies', async () => {
     const token = pair()
     const device = devices.list()[0]

@@ -2,16 +2,16 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Orky — The command post for your coding agents.</title>
-  <meta name="description" content="A visual dashboard for your coding agents. Start a task from a pull request or a ticket, watch its terminal, know when it needs you, and see what it costs, on Claude Code, Codex, Pi or OpenCode." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Orky, one place for your coding agents</title>
+  <meta name="description" content="Orky keeps every session of Claude Code, Codex, Pi and OpenCode in one place, shows you the ones that wait on you, and lets you answer them there." />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#0B0D22" />
-  <meta property="og:title" content="Orky — The command post for your coding agents." />
-  <meta property="og:description" content="A visual dashboard for your coding agents, on Claude Code, Codex, Pi or OpenCode. Open source, runs on your machine." />
+  <meta name="theme-color" content="#0E0E0F" />
+  <meta property="og:title" content="Orky, one place for your coding agents" />
+  <meta property="og:description" content="Orky keeps every session of Claude Code, Codex, Pi and OpenCode in one place, shows you the ones that wait on you, and lets you answer them there." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://avarajar.github.io/orky/" />
-  <meta property="og:image" content="https://avarajar.github.io/orky/videos/hero.jpg" />
+  <meta property="og:image" content="https://avarajar.github.io/orky/videos/hero-dark.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <script>
@@ -22,415 +22,249 @@
       document.documentElement.dataset.theme = t;
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&text=0123456789%25&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="preload" as="image" href="videos/hero.jpg" fetchpriority="high" />
   <script type="module" src="main.js"></script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="header">
-    <div class="header-row">
-      <a class="mark" href="#top" aria-label="Orky, back to top">
-        <img class="mark-img" src="favicon.svg" width="28" height="28" alt="" />
-        <span class="mark-name">Orky</span>
-      </a>
-      <span class="header-meta">MIT · 127.0.0.1</span>
-      <div class="spacer"></div>
+    <div class="wrap header-row">
+      <a class="mark" href="#top" aria-label="Orky, back to top"><img src="favicon.svg" width="28" height="28" alt="" />Orky</a>
       <nav class="nav" aria-label="Sections">
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
         <a href="#start">Install</a>
       </nav>
-      <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch light and dark" title="Switch light and dark (⌘J)">☀</button>
-      <a class="gh-btn" href="https://github.com/avarajar/orky">
-        GitHub
-        <span class="gh-stars" data-stars hidden>★ <span data-stars-n></span></span>
-      </a>
+      <button type="button" class="icon-btn" data-theme-toggle aria-label="Change between day and night" title="Day or night (⌘J)">
+        <svg class="i sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
+        <svg class="i moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg>
+      </button>
+      <a class="btn" href="https://github.com/avarajar/orky">GitHub<span class="stars" data-stars hidden> <span data-stars-n></span></span></a>
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <section id="top" class="hero">
-      <div class="aurora" aria-hidden="true"></div>
-      <div class="wrap hero-row">
-        <div class="hero-text">
-          <p class="kicker"><span class="sticker sm" style="--c:var(--state-work)"><span class="dot live" aria-hidden="true"></span>open source</span>MIT · runs on your machine</p>
-          <h1>The command post for your coding agents.</h1>
-          <p class="hero-sub">A visual dashboard for your coding agents. Start a task from a pull request or a ticket, watch its terminal, know when it needs you, and see what it costs, on Claude Code, Codex, Pi or OpenCode.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#start">Get started</a>
-            <a class="btn btn-secondary" href="https://github.com/avarajar/orky">View on GitHub</a>
-          </div>
-          <div class="cmd">
-            <span class="cmd-prompt" aria-hidden="true">$</span>
-            <code>npx orky-cw</code>
-            <button type="button" class="copy" data-copy>Copy</button>
-          </div>
-        </div>
-
+      <div class="wrap hero-text">
+        <h1>Your coding agents, and what each one needs from you</h1>
         <div class="hero-side">
-          <div class="demo">
-            <p class="demo-label">
-              <span class="dot live" aria-hidden="true"></span>live demo
-              <span class="demo-hint">— type or paste anything</span>
-            </p>
-            <div class="start-card" data-start-card data-type="review">
-              <div class="start-row">
-                <span class="type-block" aria-hidden="true"><span data-type-tile>R</span></span>
-                <input class="start-input" type="text" data-task value="https://github.com/example/atlas-web/pull/311" aria-label="Paste a pull request, a ticket or a task name" placeholder="Paste a pull request, a ticket, or type a name" />
-                <span class="type-chip"><span data-type-label>Review</span></span>
-                <a class="start-go" href="#start" title="In the demo this just jumps to the install steps">Start</a>
-              </div>
-              <p class="start-msg" data-type-msg aria-live="polite">Pull request detected — this becomes a review on atlas-web, run by Codex.</p>
-              <div class="try-row">
-                <span class="try-label">try</span>
-                <button type="button" class="try-pill" data-try="https://github.com/example/atlas-web/pull/311">a pull request</button>
-                <button type="button" class="try-pill" data-try="ATL-311">ATL-311</button>
-                <button type="button" class="try-pill" data-try="https://notion.so/Redesign-the-palette-9f2a">a Notion page</button>
-                <button type="button" class="try-pill" data-try="performance">a name</button>
-              </div>
-            </div>
+          <p>Orky keeps every session of Claude Code, Codex, Pi and OpenCode in one place, shows you the ones that wait on you, and lets you answer them there.</p>
+          <div class="actions">
+            <a class="btn btn-main" href="#start">Install Orky</a>
+            <a class="link" href="https://github.com/avarajar/orky">View the source</a>
           </div>
         </div>
       </div>
-
-      <div class="wrap hero-video">
-        <figure class="vid" data-video="hero" data-autoplay>
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-              <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden>Play</button>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="56" height="56" alt="" /></div>
-              <video muted loop playsinline preload="auto" poster="videos/hero.jpg" aria-label="Orky in use: a Linear link is pasted, the task starts, it lands in the need-you lane, it is approved from the keyboard and the agent keeps working."></video>
-            </div>
+      <div class="wrap">
+        <figure class="vid vid-hero" data-video="hero" data-autoplay>
+          <div class="vid-stage">
+            <video muted loop playsinline preload="auto" aria-label="Orky in use: a session asks for permission, it is allowed, the next one comes to the front and gets an answer."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <div class="session" aria-hidden="true">
-          <div class="session-head">
-            <span class="session-name">performance</span>
-            <span class="hchip" style="--h:var(--forge-harness-codex)">Codex</span>
-          </div>
-          <p class="session-path">atlas-web · task/performance</p>
-          <span class="sticker" data-hero-state style="--c:var(--state-work)"><span class="dot live"></span><span data-hero-state-label>Working</span></span>
-          <div class="session-stats">
-            <span class="led" data-ctx-led><span data-ctx-pct>41</span>%</span>
-            <span class="session-meta">context<br /><span class="mono" data-ctx-meta>127k · $2.38</span></span>
-          </div>
-        </div>
       </div>
-
-      <div class="wrap">
-        <div class="harness-band">
-          <span class="band-label">runs on</span>
-          <span class="hchip" style="--h:var(--forge-harness-claude)">Claude Code</span>
-          <span class="hchip" style="--h:var(--forge-harness-codex)">Codex</span>
-          <span class="hchip" style="--h:var(--forge-harness-pi)">Pi</span>
-          <span class="hchip" style="--h:var(--forge-harness-opencode)">OpenCode</span>
-        </div>
+      <div class="wrap hero-foot">
+        <span>Open source, MIT</span><span>Runs on your machine</span><span>macOS and Linux</span>
       </div>
     </section>
 
-    <section class="problem">
-      <div class="wrap-narrow problem-row" data-reveal>
-        <div class="problem-text">
-          <p class="problem-q">Five agents. Five terminals. Three accounts. Which one is still running, and what did it push?</p>
-          <p class="problem-a">Orky puts them in one place.</p>
-        </div>
-        <div class="stair" aria-hidden="true">
-          <div class="stair-row"><span class="tblk" style="--t:var(--type-task);--to:var(--type-task-on)">D</span><code>~/w/atlas-web · task/initial</code><span class="stair-q">running?</span></div>
-          <div class="stair-row"><span class="tblk" style="--t:var(--type-review);--to:var(--type-review-on)">R</span><code>~/w/pulse-api · review/pr-311</code><span class="stair-q">which account?</span></div>
-          <div class="stair-row"><span class="tblk" style="--t:var(--type-loop);--to:var(--type-loop-on)">L</span><code>~/w/ledger · loop/babysit</code><span class="stair-q">pushed?</span></div>
-        </div>
-      </div>
+    <section class="wrap problem">
+      <p class="problem-q">Five agents, five terminals, three accounts. Which one is still running, and which one is waiting for you?</p>
+      <ul class="states" aria-label="What each session can say">
+        <li><svg class="g g-permission" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 .8 13.2 7 7 13.2.8 7z" fill="currentColor"/></svg><b>Asks permission</b><span>to run a command or edit a file</span></li>
+        <li><svg class="g g-question" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1a5.6 5.2 0 0 1 0 10.4c-.6 0-1.2-.1-1.7-.2L2.3 13l.4-3A5.2 5.2 0 0 1 7 1Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><b>Asks a question</b><span>with the options to choose from</span></li>
+        <li><svg class="g g-error" viewBox="0 0 14 14" aria-hidden="true"><path d="m2.5 2.5 9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><b>Stopped on an error</b><span>and will not go on alone</span></li>
+        <li><svg class="g g-unread" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.4" fill="currentColor"/><path d="m4.2 7.3 2 2 3.7-4.2" fill="none" stroke="var(--knock)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Ready for you</b><span>finished its turn, not read yet</span></li>
+        <li><svg class="g g-working" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="currentColor"/></svg><b>Working</b><span>nothing to do</span></li>
+      </ul>
     </section>
 
-    <section id="features" class="wrap-narrow features">
+    <section id="features" class="wrap features">
       <article class="feature">
         <div class="feature-text">
-          <span class="feature-num">01</span>
-          <h2>Start from anything.</h2>
-          <p>Paste a pull request, a Linear or Notion link, or type a name. Orky picks review or dev and starts it on the right project and harness.</p>
-          <div class="pills">
-            <span class="tchip" style="--t:var(--type-review);--to:var(--type-review-on)">Pull request → Review</span>
-            <span class="tchip" style="--t:var(--type-task);--to:var(--type-task-on)">ATL-311 → Dev</span>
-            <span class="tchip" style="--t:var(--type-task);--to:var(--type-task-on)">Notion → Dev</span>
+          <h2>Answer without opening a terminal</h2>
+          <div>
+            <p>The most urgent one is in front, with the exact command or question. Press 1, 2 or 3 to answer it and the next one takes its place. The page title counts them, and a notification can tell you when you are looking elsewhere.</p>
           </div>
         </div>
-        <figure class="vid" data-video="start">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="A link is pasted into the start card, which detects the type, tints and starts the task."></video>
-            </div>
+        <figure class="vid " data-video="needs">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="The session that waits is answered from the keyboard and the next one comes to the front."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
+          </div>
+        </figure>
+        <ol class="steps" data-video-steps="needs" aria-label="Steps in the video" hidden></ol>
+      </article>
+
+      <article class="feature">
+        <div class="feature-text">
+          <h2>Start from anything</h2>
+          <div>
+            <p>Paste a pull request, a Linear or Notion link, or say what you need. Orky sees what it is and starts it on the right project, in its own git worktree. Choose the agent, the model, the branch and its MCPs when you want to.</p>
+          </div>
+        </div>
+        <div class="try" data-start-card data-type="review">
+          <div class="try-line">
+            <input type="text" data-task value="https://github.com/example/lighthouse/pull/88" aria-label="Paste a pull request, a ticket or a task name" placeholder="Start something new" spellcheck="false" autocomplete="off" />
+            <span class="tag" data-type-label>Review</span>
+            <a class="send" href="#start" aria-label="Install Orky to start it"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+          </div>
+          <p class="try-msg" data-type-msg aria-live="polite">A pull request. Orky starts a review of it on lighthouse.</p>
+          <div class="try-row">
+            <span>Try</span>
+            <button type="button" data-try="https://github.com/example/lighthouse/pull/88">a pull request</button>
+            <button type="button" data-try="https://linear.app/example/issue/ACN-214/retry-failed-payments">a Linear issue</button>
+            <button type="button" data-try="https://notion.so/Incident-timeline-9f2a">a Notion page</button>
+            <button type="button" data-try="Make the map load faster">your own words</button>
+          </div>
+        </div>
+        <figure class="vid " data-video="start">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="A link is pasted into the start field, Orky recognises it, shows the project, agent and model, and starts the session."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
         <ol class="steps" data-video-steps="start" aria-label="Steps in the video" hidden></ol>
       </article>
 
-      <article class="feature flip">
+      <article class="feature">
         <div class="feature-text">
-          <span class="feature-num">02</span>
-          <h2>The agent's terminal, in the browser.</h2>
-          <p>Context used, tokens and cost from its status line, plus commits, unpushed work, the pull request and its checks. Open the worktree in VS Code, Cursor, Windsurf or Zed. Done asks first when closing a task would lose work.</p>
+          <h2>One session, everything around it</h2>
+          <div>
+            <p>Read the conversation and reply to it. Beside it are the changes against the base branch, a plain terminal in the same folder, the comments that arrive on its ticket and pull request, and its context, MCPs, plugins and helpers.</p>
+          </div>
         </div>
-        <figure class="vid" data-video="terminal">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="Task detail: the agent types in its terminal, the context ring fills and the diff grows."></video>
-            </div>
+        <figure class="vid " data-video="session">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="A session: its conversation, then the changes, a terminal in its folder and its details."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <ol class="steps" data-video-steps="terminal" aria-label="Steps in the video" hidden></ol>
+        <ol class="steps" data-video-steps="session" aria-label="Steps in the video" hidden></ol>
       </article>
 
       <article class="feature">
         <div class="feature-text">
-          <span class="feature-num">03</span>
-          <h2>Know which agent needs you.</h2>
-          <p>Orky reads each live terminal and tells you whether the agent is working, waiting for you, asking for approval or stopped on an error. Sessions that need you move to the top, the page title counts them, and a browser notification can tell you when you're looking elsewhere.</p>
-          <div class="pills stickers">
-            <span class="sticker" style="--c:var(--state-work)">Working</span>
-            <span class="sticker" style="--c:var(--state-wait)">Waiting for you</span>
-            <span class="sticker" style="--c:var(--state-perm)">Needs approval</span>
+          <h2>A page for each project</h2>
+          <div>
+            <p>Keep the goal, the brief, the decisions and the material of a project next to its sessions. Its account, base branch and start instructions live there too, and every new session begins with them.</p>
           </div>
         </div>
-        <figure class="vid" data-video="lane">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="Sessions enter the need-you lane with state stickers, the scoreboard changes and one is approved from the keyboard."></video>
-            </div>
+        <figure class="vid " data-video="project">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="A project page with its goal, brief, decisions, material and sessions."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <ol class="steps" data-video-steps="lane" aria-label="Steps in the video" hidden></ol>
+        <ol class="steps" data-video-steps="project" aria-label="Steps in the video" hidden></ol>
       </article>
 
-      <article class="feature flip">
-        <div class="feature-text">
-          <span class="feature-num">04</span>
-          <h2>Every harness, every account.</h2>
-          <p>One card per account with each harness's status and one-click Connect. Codex logs in with a device code, no terminal. See each account's usage limits, the 5-hour and weekly windows, and when they reset, before a session runs out.</p>
-        </div>
-        <figure class="vid" data-video="harness">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="Claude Code, Codex and Pi side by side, each account with its usage budget cells."></video>
-            </div>
+      <div class="pair">
+        <article class="feature">
+          <div class="feature-text one">
+            <h2>Every agent, every account</h2>
+            <p>Connect Claude Code, Codex, Pi and OpenCode for each account. See its five-hour and weekly limits, and whether you will reach them before they reset.</p>
+          </div>
+          <figure class="vid " data-video="accounts">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="The Accounts page: each account with its agents and how much of every limit is used."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <ol class="steps" data-video-steps="harness" aria-label="Steps in the video" hidden></ol>
-      </article>
-
-      <article class="feature">
-        <div class="feature-text">
-          <span class="feature-num">05</span>
-          <h2>Keyboard first.</h2>
-          <p>A palette for sessions, tasks, projects and commands.</p>
-          <div class="keys">
-            <div><kbd>⌘K</kbd> Command palette</div>
-            <div><kbd>N</kbd> New task <span>·</span> <kbd>P</kbd> Add a project</div>
-            <div><kbd>⌘J</kbd> Light and dark <span>·</span> <kbd>⌘1–5</kbd> Tabs</div>
+        </article>
+        <article class="feature">
+          <div class="feature-text one">
+            <h2>Made for the keyboard</h2>
+            <p>Hold <kbd>Option</kbd> to see every key where it works.</p>
+            <ul class="keys">
+              <li><kbd>⌘K</kbd>Search everything</li>
+              <li><kbd>⌘←</kbd><kbd>⌘→</kbd>Move between sessions</li>
+              <li><kbd>Space</kbd>Next one that waits</li>
+              <li><kbd>N</kbd>New session</li>
+            </ul>
           </div>
-        </div>
-        <figure class="vid" data-video="keyboard">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">localhost:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="Moving through sessions with J and K, opening one with Enter and the command palette with ⌘K."></video>
-            </div>
+          <figure class="vid " data-video="keyboard">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="Search with Command K, then moving between open sessions with the arrow keys."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <ol class="steps" data-video-steps="keyboard" aria-label="Steps in the video" hidden></ol>
-      </article>
-    </section>
-
-    <section class="wrap-narrow more" aria-label="More features">
-      <div class="grid" data-reveal>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--type-task);--to:var(--type-task-on)" aria-hidden="true">⌘</span>
-          <h3>Multi-tab sessions</h3>
-          <p>Keep several agents open; tabs stay connected while you browse.</p>
-        </div>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--type-review);--to:var(--type-review-on)" aria-hidden="true">S</span>
-          <h3>Skills</h3>
-          <p>Browse and edit global, account and project skills, install from skills.sh, and see what your Claude Code plugins bring. Propose a skill and an agent opens the pull request.</p>
-        </div>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--type-loop);--to:var(--type-loop-on)" aria-hidden="true">P</span>
-          <h3>Prototypes</h3>
-          <p>Create or pull a Liveframe frame and Orky opens an agent in it. Push it back with one click.</p>
-        </div>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--type-create);--to:var(--type-create-on)" aria-hidden="true">/</span>
-          <h3>Projects</h3>
-          <p>Create, register, move and delete projects from the dashboard.</p>
-        </div>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--type-general);--to:var(--type-general-on)" aria-hidden="true">◐</span>
-          <h3>Night and Day</h3>
-          <p>Two themes, reduced-motion aware, works in narrow windows.</p>
-        </div>
-        <div class="mini">
-          <span class="tblk lg" style="--t:var(--state-work);--to:var(--on-state)" aria-hidden="true">◉</span>
-          <h3>Live sessions</h3>
-          <p>Every running agent with its state and context; the ones that need you go first.</p>
-        </div>
+        </article>
       </div>
     </section>
 
-    <section class="wrap-narrow local">
-      <article class="feature flip">
-        <div class="feature-text">
-          <span class="feature-num">06</span>
-          <h2>Local by default, and it folds.</h2>
-          <p>Orky listens on <code class="inline-code">127.0.0.1</code> and only answers requests from your own machine: its API starts agents, logs accounts in and can delete project files. A page on another site can't call it, and neither can another computer on your network.</p>
-          <div class="status-list">
-            <div class="status"><span class="dot" style="background:var(--state-work)"></span><span>Same-machine check on · no authentication needed</span></div>
-            <div class="status"><span class="dot" style="background:var(--state-wait)"></span><span><code>FORGE_HOST=0.0.0.0</code> opens it to your network, behind <code>FORGE_AUTH_TOKEN</code></span></div>
-            <div class="status"><span class="dot" style="background:var(--blue)"></span><span>Team mode adds PostgreSQL and a bearer token</span></div>
-          </div>
-        </div>
-        <figure class="vid" data-video="folds">
-          <div class="window">
-            <div class="window-bar">
-              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-url">127.0.0.1:3000</span>
-            </div>
-            <div class="vid-stage">
-              <div class="vid-ph" aria-hidden="true"><img src="favicon.svg" width="48" height="48" alt="" /></div>
-              <video muted loop playsinline preload="none" aria-label="The Orky window narrows and its layout adapts: the sidebar folds into an overlay."></video>
-            </div>
+    <section class="wrap phone">
+      <div class="phone-text">
+        <h2>Answer from your phone</h2>
+        <p>Pair it once with a code. It reaches your Mac over your own Tailscale network, tells you when an agent needs you, and lets you allow, reply, dictate or start something new.</p>
+        <p class="quiet">Off until you turn it on. A phone you revoke stops at once.</p>
+      </div>
+      <figure class="vid vid-phone" data-video="phone">
+          <div class="vid-stage">
+            <video muted loop playsinline preload="none" aria-label="Orky on a phone: the list of sessions that wait, and a reply to one of them."></video>
+            <button type="button" class="vid-toggle" data-video-toggle aria-label="Play video" hidden></button>
           </div>
         </figure>
-        <ol class="steps" data-video-steps="folds" aria-label="Steps in the video" hidden></ol>
-      </article>
     </section>
 
-    <section id="how" class="how band">
-      <div class="wrap-narrow how-inner">
-        <h2 class="section-title">How it works</h2>
-        <div class="how-row" data-reveal>
-          <div class="stack">
-            <div class="layer"><b>Orky console</b><span>In your browser</span></div>
-            <div class="link-line" aria-hidden="true"></div>
-            <div class="layer"><b>Orky server</b><span>On your machine · HTTP and WebSocket</span></div>
-            <div class="link-line" aria-hidden="true"></div>
-            <div class="layer"><b>CW</b><span>Worktrees, sessions, accounts</span></div>
-            <div class="link-line" aria-hidden="true"></div>
-            <div class="chips">
-              <span class="hchip" style="--h:var(--forge-harness-claude)">Claude Code</span>
-              <span class="hchip" style="--h:var(--forge-harness-codex)">Codex</span>
-              <span class="hchip" style="--h:var(--forge-harness-pi)">Pi</span>
-              <span class="hchip" style="--h:var(--forge-harness-opencode)">OpenCode</span>
-            </div>
-          </div>
-          <div class="how-note">
-            <p>Underneath runs CW (Coding Workspace), an open-source command line tool that Orky installs for you: it gives every task its own git worktree and starts the agent on the account and harness you picked. You can use it from a terminal too.</p>
-            <a href="https://github.com/avarajar/cw">Learn about CW →</a>
-          </div>
-        </div>
+    <section class="wrap more" aria-labelledby="more-h">
+      <h2 id="more-h">Also in Orky</h2>
+      <dl>
+        <div><dt>Skills and plugins</dt><dd>Browse and edit the skills of each account and project, install more, and propose one as a pull request.</dd></div>
+        <div><dt>Updates</dt><dd>New comments and edits from Linear, Notion and GitHub arrive in the session they belong to.</dd></div>
+        <div><dt>Memory</dt><dd>See what your Kioku brains know about each project, and add to it.</dd></div>
+        <div><dt>Infra</dt><dd>Docker stacks matched to their sessions, what can go, and a database for each session.</dd></div>
+        <div><dt>Prototypes</dt><dd>Create or pull a Liveframe frame and open an agent in it.</dd></div>
+        <div><dt>Modules</dt><dd>Add your own pages and actions to Orky with its SDK.</dd></div>
+      </dl>
+    </section>
+
+    <section class="wrap local">
+      <h2>It stays on your machine</h2>
+      <div>
+        <p>Orky listens on <code>127.0.0.1</code> and only answers your own computer. Its API starts agents and can delete project files, so a page on another site cannot call it, and neither can another computer on your network.</p>
+        <p class="quiet"><code>FORGE_HOST=0.0.0.0</code> opens it to your network, only with a token in <code>FORGE_AUTH_TOKEN</code>. Team mode adds PostgreSQL.</p>
       </div>
     </section>
 
-    <section id="start" class="wrap-narrow start">
-      <h2 class="section-title">Get started</h2>
-      <p class="start-sub">macOS or Linux, with Node 22.13+, Python 3.9+, bash 4+ (<code>brew install bash</code> on macOS), git, and one harness.</p>
-      <div class="grid install" data-reveal>
-        <div class="step">
-          <span class="led lg">1</span>
-          <h3>Run Orky</h3>
-          <div class="code">
-            <code>npx orky-cw</code>
-            <button type="button" class="copy" data-copy>Copy</button>
-          </div>
-          <p>Sets up what it needs the first time and opens <code>http://localhost:3000</code>. To keep it around: <code>npm i -g orky-cw</code>, then <code>orky</code>.</p>
-        </div>
-        <div class="step">
-          <span class="led lg">2</span>
-          <h3>Connect an account</h3>
-          <p>Open Accounts, add one and connect Claude Code, Codex, Pi or OpenCode. Codex logs in with a device code, no terminal.</p>
-        </div>
-        <div class="step">
-          <span class="led lg">3</span>
-          <h3>Add a project</h3>
-          <p>Add a repository from the sidebar, or create a new one, and start your first task from the start card.</p>
-        </div>
+    <section id="how" class="wrap how">
+      <h2>How it works</h2>
+      <div>
+        <ol class="layers">
+          <li><b>Orky console</b><span>In your browser, or as a Mac app</span></li>
+          <li><b>Orky server</b><span>On your machine, HTTP and WebSocket</span></li>
+          <li><b>CW</b><span>Worktrees, sessions and accounts</span></li>
+          <li><b>Your agents</b><span>Claude Code, Codex, Pi, OpenCode</span></li>
+        </ol>
+        <p>CW (Coding Workspace) is an open-source command line tool that Orky installs for you. It gives each task its own git worktree and starts the agent on the account you picked. You can use it from a terminal too. <a class="link" href="https://github.com/avarajar/cw">About CW</a></p>
       </div>
     </section>
 
-    <section class="closing">
-      <div class="aurora" aria-hidden="true"></div>
-      <div class="wrap closing-inner">
-        <img class="closing-mark" src="favicon.svg" width="88" height="88" alt="" />
-        <div class="closing-row">
-          <h2>Give your agents<br />a home.</h2>
-          <div class="closing-actions">
-            <a class="btn btn-primary btn-lg" href="https://github.com/avarajar/orky">
-              Star on GitHub
-              <span class="big-count" data-stars hidden>★ <span data-stars-n></span></span>
-            </a>
-            <a class="btn btn-secondary btn-lg" href="https://github.com/avarajar/orky#readme">Read the docs</a>
-          </div>
-        </div>
-        <div class="facts">
-          <span>console ~130kb gzipped</span><span>hono + preact</span><span>xterm.js terminals</span><span>sqlite local, postgresql for teams</span>
-        </div>
+    <section id="start" class="wrap start">
+      <div class="start-head">
+        <h2>Install Orky</h2>
+        <div class="cmd"><code>npx orky-cw</code><button type="button" class="btn" data-copy>Copy</button></div>
       </div>
+      <ol class="install">
+        <li><h3>Run it</h3><p>It sets up what it needs and opens <code>localhost:3000</code>. To keep it, run <code>npm i -g orky-cw</code>, then <code>orky</code>.</p></li>
+        <li><h3>Connect an account</h3><p>Open Pages, then Accounts. Codex signs in with a code, without a terminal.</p></li>
+        <li><h3>Add a project</h3><p>Choose a repository or create one, and start your first session.</p></li>
+      </ol>
+      <p class="quiet">macOS or Linux, with Node 22.13+, Python 3.9+, bash 4+ (<code>brew install bash</code> on macOS), git and one agent. On Windows, use WSL.</p>
     </section>
   </main>
 
   <footer class="footer">
     <div class="wrap footer-row">
-      <div class="footer-brand">
-        <div class="mark">
-          <img class="mark-img" src="favicon.svg" width="24" height="24" alt="" />
-          <span class="mark-name">Orky</span>
-        </div>
-        <p>The command post for your coding agents. Built with Orky, CW and Claude Code.</p>
-      </div>
-      <div class="footer-col">
-        <p>project</p>
-        <a href="https://github.com/avarajar/orky">GitHub</a>
+      <span class="mark"><img src="favicon.svg" width="24" height="24" alt="" />Orky</span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/avarajar/orky#readme">Docs</a>
         <a href="https://www.npmjs.com/package/orky-cw">npm</a>
         <a href="https://github.com/avarajar/orky/blob/main/CHANGELOG.md">Changelog</a>
-        <a href="https://github.com/avarajar/orky/blob/main/LICENSE">MIT license</a>
-      </div>
-      <div class="footer-col">
-        <p>under it</p>
-        <a href="https://github.com/avarajar/cw">CW</a>
-        <a href="https://github.com/avarajar/orky#readme">Docs</a>
         <a href="https://github.com/avarajar/orky/blob/main/CONTRIBUTING.md">Contributing</a>
-      </div>
-      <div class="footer-copy">MIT © Jose Andrade</div>
+        <a href="https://github.com/avarajar/cw">CW</a>
+      </nav>
+      <a href="https://github.com/avarajar/orky/blob/main/LICENSE">MIT © Jose Andrade</a>
     </div>
   </footer>
 </body>

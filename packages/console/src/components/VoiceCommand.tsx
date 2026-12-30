@@ -1,98 +1,57 @@
 import { type FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { signal } from '@preact/signals'
-import { ActionButton, showToast } from '@forge-dev/ui'
+import { showToast } from '@forge-dev/ui'
 import type { CWSession } from '@forge-dev/core'
-import { findCell, getHarnessStyle, getTypeStyle, projectOf, quickLabel, sessionLabel, sessionTypeOf, soft } from '../config/types.js'
-import { pickHarness, pickModel } from '../config/models.js'
-import { agentConfig } from '../hooks/useModels.js'
+import { errorText, requestJson } from '../config/api.js'
 import { isTypingTarget } from '../config/lane.js'
-import { errorText, postJson, requestJson } from '../config/api.js'
-import { findExisting, misheard, missingFor, parseVoiceCommand, ticketPrefixesOf, withClipboard, type VoiceCommand as Command } from '../config/voiceCommand.js'
-import { behindModal, useDictation, useRightOption } from '../hooks/useDictation.js'
-import { harnesses, missingTicketToken } from '../hooks/useHarnesses.js'
 import { disabledMcpsFor, loadMcpDefaults, mcpDefaults } from '../config/mcps.js'
-import { setStartInput, startAccount, startProject, typeOverride } from '../state/startTask.js'
-import { harnessUnavailableReason } from './HarnessPicker.js'
+import { getHarnessStyle, projectOf, sessionLabel, sessionTypeOf } from '../config/types.js'
+import { findExisting, misheard, missingFor, parseVoiceCommand, ticketPrefixesOf, withClipboard, type VoiceCommand as Command, type VoiceMissing } from '../config/voiceCommand.js'
+import { behindModal, useDictation, useRightOption } from '../hooks/useDictation.js'
+import { Icon } from '../shell/Icon.js'
+import { Kbd, KindTag, Tag } from '../shell/pieces.js'
+import { act, begin, checksFor, openSession, planStart, startFrom, type Draft } from '../state/actions.js'
+import { accounts, NO_PROJECT, projectMap, spaces } from '../state/live.js'
+import { go, toSession } from '../state/nav.js'
 import { VoiceSetup } from './VoiceButton.js'
-import { Key } from './Key.js'
-import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
-import type { ProjectMap } from './StartCard.js'
 
-// the top bar's microphone and ⌘K ask through this: each bump starts or stops listening
+// ⌘K asks through this: each bump starts or stops listening
 const listenRequest = signal(0)
 export const listenForCommand = () => { listenRequest.value++ }
 
 // long enough to read the card and press Esc, short enough to feel hands-free
 const COUNTDOWN_S = 3
-const RED = '#ff453a'
 
-interface Plan {
-  body: Record<string, unknown>
-  account: string
-  harness: string
-  problems: string[]
+const MISSING: Record<VoiceMissing, string> = {
+  project: 'Which project? Say “in” and its name.',
+  task: 'What should it work on? Say a ticket, a pull request or what to do.',
+  loop: 'Press Edit to check what the loop repeats and how often.',
 }
 
-// what /api/cw/start gets, and anything that keeps it from starting on its own
-function planFor(c: Command, projects: ProjectMap, accounts: string[]): Plan {
-  const response = harnesses.value
-  const doctor = response?.available ? response.doctor : null
-  const project = c.project && projects[c.project] ? c.project : undefined
-  const said = c.account && accounts.includes(c.account) ? c.account : undefined
-  const account = c.type === 'general'
-    ? said || (project ? projects[project].account : '') || startAccount.value || accounts[0] || ''
-    : said || (project ? projects[project].account : '')
-  const harness = c.harness ?? pickHarness(c.type, project, account, projects, doctor, agentConfig.value)
-  const model = c.model ?? (pickModel(c.type, harness, agentConfig.value) || undefined)
-  const problems: string[] = missingFor(c).map(m => m === 'project' ? 'Which project? Say “en <project>”.'
-    : m === 'task' ? 'What should it work on? Say a ticket, a PR or “para <what>”.'
-    : 'A loop needs its prompt and interval: open it in New task.')
-  if (c.clipboard) problems.push('The clipboard could not be read.')
-  if (c.type === 'general' && !account) problems.push('No account to run it on.')
-  const cell = doctor ? findCell(doctor, account, harness) : undefined
-  const blocked = doctor ? harnessUnavailableReason(harness, cell, c.type === 'loop') : null
-  if (blocked) problems.push(`${getHarnessStyle(harness).label}: ${blocked}`)
-  if (cell?.status === 'not_logged_in') problems.push(`${account} is not logged in to ${getHarnessStyle(harness).label}.`)
-  if (c.type === 'dev' && c.task && missingTicketToken(response, harness, c.task)) problems.push(`${getHarnessStyle(harness).label} cannot read that ticket here: open it in New task.`)
-
-  const shared = {
-    account: account || undefined,
-    harness: doctor || c.harness ? harness : undefined,
-    skipPermissions: c.skipPermissions || undefined,
-    model,
-  }
-  const body = c.type === 'general'
-    ? { type: 'general', project, ...shared }
-    : { type: c.type, project, task: c.task, description: c.description, ...shared }
-  return { body, account, harness, problems }
+// the same draft the composer holds, so both start alike and Edit loses nothing
+function draftFrom(c: Command): Draft {
+  const text = c.type === 'loop' ? c.description ?? c.task ?? c.transcript.trim() : c.description ?? c.task ?? ''
+  return { text, kind: c.type, name: c.type === 'dev' && c.description && c.task ? c.task : undefined, account: c.account && accounts.value.includes(c.account) ? c.account : undefined, harness: c.harness, model: c.model }
 }
 
-interface VoiceCommandProps {
-  projects: ProjectMap
-  accounts: string[]
-  // every session, so a command that names a running one opens it instead of starting it again
-  sessions: CWSession[]
-  onOpenSession: (session: CWSession) => void
-  onStarted: (session?: CWSession) => void
-  onOpenDrawer: () => void
+const mcpWords = (c: Command): string => {
+  if (c.mcps === 'none') return 'no MCPs'
+  const names = mcpDefaults.value
+  return c.mcps === 'all' || !names ? 'all MCPs' : names.length ? 'your usual MCPs' : 'no MCPs'
 }
 
-// Start a session by voice: ⇧ + right ⌥ (hold or tap) or V, say it, and a card shows what was
-// understood; it starts on its own after a short countdown unless Esc stops it.
-export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, accounts, sessions, onOpenSession, onStarted, onOpenDrawer }) => {
+// ⇧ + right ⌥ or V listens; what was understood starts after a short countdown unless Esc stops it
+export const VoiceCommand: FunctionComponent = () => {
   const [command, setCommand] = useState<Command | null>(null)
   const [left, setLeft] = useState<number | null>(null)
   const [launching, setLaunching] = useState(false)
   // Start new on the card sets this, for a command that matched a running session by mistake
   const [forceNew, setForceNew] = useState(false)
   useEffect(() => { void loadMcpDefaults() }, [])
-  const known = useRef({ projects, accounts, sessions })
-  known.current = { projects, accounts, sessions }
 
   const heard = async (text: string) => {
-    const k = known.current
-    let c = parseVoiceCommand(text, { projects: Object.keys(k.projects), accounts: k.accounts, ticketPrefixes: ticketPrefixesOf(k.sessions) })
+    let c = parseVoiceCommand(text, { projects: Object.keys(projectMap.value), accounts: accounts.value, ticketPrefixes: ticketPrefixesOf(spaces.value) })
     if (c.clipboard) {
       try { c = withClipboard(c, await navigator.clipboard.readText()) } catch { /* the card says it could not */ }
     }
@@ -101,11 +60,10 @@ export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, a
   }
   const dictation = useDictation((text) => { void heard(text) })
   const { phase, phaseRef, start, stop } = dictation
-  const toggle = () => {
-    if (phaseRef.current === 'idle') { setCommand(null); void start() } else stop()
-  }
+  const listen = () => { setCommand(null); void start() }
+  const toggle = () => { if (phaseRef.current === 'idle') listen(); else stop() }
 
-  useRightOption(true, { accepts: (e) => e.shiftKey, phaseRef, start: () => { setCommand(null); void start() }, stop })
+  useRightOption(true, { accepts: (e) => e.shiftKey, phaseRef, start: listen, stop })
 
   // V toggles listening from anywhere but a field, a terminal or a dialog
   useEffect(() => {
@@ -119,43 +77,46 @@ export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, a
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const firstRequest = useRef(listenRequest.value)
+  const lastRequest = useRef(listenRequest.value)
   useEffect(() => {
-    if (listenRequest.value !== firstRequest.current) toggle()
+    if (listenRequest.value === lastRequest.current) return
+    lastRequest.current = listenRequest.value
+    toggle()
   }, [listenRequest.value])
 
-  const existing = command && !forceNew ? findExisting(command, sessions) : undefined
-  const plan = command ? planFor(command, projects, accounts) : null
-  if (plan && command?.resume && !existing) plan.problems = ['No open session matches. Say its project, ticket or a word of its name.']
-  const ready = !!existing || (!!plan && plan.problems.length === 0)
+  const existing = command && !forceNew ? findExisting(command, spaces.value) : undefined
+  const project = command?.project && projectMap.value[command.project] ? command.project : undefined
+  const draft = command && draftFrom(command)
+  const account = draft?.account ?? (project ? projectMap.value[project].account : accounts.value[0]) ?? ''
+  const plan = command && draft ? planStart(draft, command.type, project ?? NO_PROJECT, account) : null
+  const problems = !command || !draft || existing ? []
+    : command.resume ? ['No open session matches. Say its project, its ticket or a word of its name.']
+    : [
+      ...missingFor(command).map(m => MISSING[m]),
+      ...(command.clipboard ? ['The clipboard could not be read.'] : []),
+      ...checksFor(draft, command.type, project ?? NO_PROJECT, account).map(c => c.text),
+    ]
+  const can = Boolean(command) && !problems.length
 
   const dismiss = () => { setCommand(null); setLeft(null) }
 
   const launch = async () => {
-    if (!command || !plan || !ready || launching) return
+    if (!command || !draft || !plan || !can || launching) return
     setLeft(null)
-    if (existing) { dismiss(); onOpenSession(existing); return }
+    if (existing) { dismiss(); openSession(existing); return }
     setLaunching(true)
     try {
-      // only Claude Code takes a list of MCPs to leave out
-      const disabledMcps = plan.harness === 'claude'
-        ? await disabledMcpsFor(plan.body.project as string | undefined, plan.account, command.mcps ?? 'defaults')
-        : []
-      const body = disabledMcps.length ? { ...plan.body, disabledMcps } : plan.body
-      const result = await postJson<{ ok: boolean; error?: string; session?: CWSession; env?: StartedEnv }>('/api/cw/start', body)
-      announceSessionEnv(result.env, showToast)
-      if (!result.ok) throw new Error(result.error ?? 'Failed to start')
-
-      showToast(command.type === 'general' ? 'Session started' : command.type === 'review' ? 'Review started' : 'Task started', 'success')
+      const mode = command.mcps ?? 'defaults'
+      const disabledMcps = plan.harness === 'claude' && mode !== 'defaults' ? await disabledMcpsFor(project, account, mode) : undefined
+      const id = await begin({ ...draft, disabledMcps }, project ?? NO_PROJECT, account)
       dismiss()
-      onStarted(result.session)
+      go(toSession(id))
     } catch (err) {
       // started meanwhile (or missed in the list): open the running one instead
       const running = /already exists/i.test(errorText(err))
         ? findExisting(command, await requestJson<CWSession[]>('GET', '/api/cw/spaces').catch(() => []))
         : undefined
-      if (running) { dismiss(); onOpenSession(running) } else showToast(errorText(err), 'error')
-      setLeft(null)
+      if (running) { dismiss(); openSession(running) } else showToast(errorText(err), 'error')
     } finally {
       setLaunching(false)
     }
@@ -163,19 +124,19 @@ export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, a
   const launchRef = useRef(launch)
   launchRef.current = launch
 
-  // the hand-off: a card that can start fills the start card and opens New task instead
   const edit = () => {
-    if (!command) return
-    setStartInput(command.task ?? '')
-    typeOverride.value = command.type
-    if (command.project) startProject.value = command.project
-    if (plan?.account) startAccount.value = plan.account
+    if (!command || !draft) return
     dismiss()
-    onOpenDrawer()
+    const mode = command.mcps ?? 'defaults'
+    const open = (disabledMcps?: string[]) => startFrom(project, { ...draft, disabledMcps })
+    if (mode === 'defaults' || plan?.harness !== 'claude') open()
+    else void act('voice edit', async () => open(await disabledMcpsFor(project, account, mode)))
   }
 
   // a new command that can start counts down; one with problems waits
-  useEffect(() => { setLeft(ready ? COUNTDOWN_S : null) }, [command, forceNew])
+  useEffect(() => { setLeft(can ? COUNTDOWN_S : null) }, [command, forceNew])
+  // what comes up while it counts stops it
+  useEffect(() => { if (!can) setLeft(null) }, [can])
   useEffect(() => {
     if (left === null) return
     if (left <= 0) { void launchRef.current(); return }
@@ -184,110 +145,65 @@ export const VoiceCommand: FunctionComponent<VoiceCommandProps> = ({ projects, a
   }, [left])
 
   // Enter starts now, Esc drops the card; taken before a focused terminal sees them
+  const card = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!command) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss() }
-      else if (e.key === 'Enter' && ready && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void launchRef.current() }
+      // on one of the card's buttons Enter presses that button
+      else if (e.key === 'Enter' && can && !e.isComposing && !card.current?.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); void launchRef.current() }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [command, ready])
+  }, [command, can])
 
   if (dictation.setupOpen) return <VoiceSetup onClose={dictation.closeSetup} />
   if (phase === 'idle' && !command) return null
 
-  const listening = phase === 'opening' || phase === 'recording'
+  const what = command?.ticket ?? (command?.type === 'review' && command.task ? `PR ${command.task}` : draft?.text)
   return (
-    <div
-      role="dialog"
-      aria-label="Voice start"
-      aria-live="polite"
-      class="fixed"
-      style={{
-        left: '50%', bottom: '28px', transform: 'translateX(-50%)', zIndex: 60,
-        width: 'min(560px, calc(100vw - 32px))', padding: '14px 16px',
-        background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--hair-2)',
-        borderRadius: 'var(--r-md)', boxShadow: '0 18px 48px rgba(0,0,0,.28)',
-      }}
-    >
-      {listening || phase === 'transcribing' ? (
-        <div class="flex items-center" style={{ gap: '10px', fontSize: '13px' }}>
-          <span
-            class={phase === 'recording' ? 'i-lucide-mic' : 'i-lucide-loader-2 animate-spin'}
-            style={{ width: '16px', height: '16px', color: phase === 'recording' ? RED : 'var(--ink-3)' }}
-          />
-          <span class="flex-1">
-            {phase === 'transcribing' ? 'Transcribing…' : 'Listening — say what to start, e.g. “una sesión general en orky saltando permisos”'}
-          </span>
-          {phase === 'recording' && <span class="mono" style={{ fontSize: '11px', color: RED }}>{dictation.seconds}s</span>}
-          {phase === 'recording' && <span style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>release ⇧⌥ or <Key>V</Key> · <Key>Esc</Key></span>}
+    <div class="o-heard" role="dialog" aria-label="Start by voice" ref={card}>
+      {phase !== 'idle' ? (
+        <div class="o-hrow" role="status">
+          <Icon name={phase === 'recording' ? 'mic' : 'spin'} class={phase === 'recording' ? 'o-listening' : 'o-spin'} />
+          <span class="o-grow">{phase === 'transcribing' ? 'Writing what you said' : phase === 'opening' ? 'Opening the microphone' : 'Listening. Say what to start and where'}</span>
+          {phase === 'recording' && <span class="o-rec" aria-hidden="true">{dictation.seconds} s</span>}
+          {phase === 'recording' && <button type="button" class="o-btn" onClick={() => stop()}>Done</button>}
+          {phase === 'recording' && <button type="button" class="o-btn o-bare" onClick={() => stop(true)}>Cancel</button>}
         </div>
       ) : command && plan && (
         <>
-          <p style={{ margin: '0 0 10px', fontSize: '12.5px', color: 'var(--ink-3)', fontStyle: 'italic' }}>“{command.transcript.trim()}”</p>
-          {existing ? (
-            <div class="flex items-center flex-wrap" style={{ gap: '6px', fontSize: '13px' }}>
-              <span class="tchip" style={getTypeStyle(existing.type).vars}><span class={getTypeStyle(existing.type).icon} aria-hidden="true" />Already running</span>
-              <b style={{ fontWeight: 600 }}>{sessionLabel(existing)}</b>
-              {projectOf(existing) && <span style={{ color: 'var(--ink-3)' }}>· {projectOf(existing)}</span>}
-              {misheard(command, existing) && (
-                <span style={{ fontSize: '12px', color: 'var(--state-wait)' }}>heard {misheard(command, existing)}, the closest one running</span>
-              )}
-            </div>
-          ) : <Understood command={command} plan={plan} />}
-          {!existing && plan.problems.length > 0 && (
-            <ul style={{ margin: '10px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: '4px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-              {plan.problems.map(p => (
-                <li key={p} class="flex items-center" style={{ gap: '6px' }}>
-                  <span class="i-lucide-circle-alert" style={{ width: '13px', height: '13px', color: 'var(--state-wait)' }} />{p}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div class="flex items-center flex-wrap" style={{ gap: '8px', marginTop: '12px' }}>
-            <span class="flex-1" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
-              {ready ? (left !== null ? <>{existing ? 'Opening' : 'Starting'} in {left}… <Key>Enter</Key> now · <Key>Esc</Key> stop</> : <><Key>Enter</Key> {existing ? 'open' : 'start'} · <Key>Esc</Key> close</>)
-                : <>Say it again with <Key>V</Key>, or fix it in New task</>}
+          <p class="o-said">“{command.transcript.trim()}”</p>
+          <div class="o-hrow">
+            {existing ? (
+              <>
+                <KindTag kind={existing.type} />
+                <b>{sessionLabel(existing)}</b>
+                <span class="o-sub">{projectOf(existing) ? `is already open in ${projectOf(existing)}` : 'is already open'}</span>
+                {misheard(command, existing) && <span class="o-sub">Heard {misheard(command, existing)}; this is the closest one.</span>}
+              </>
+            ) : (
+              <>
+                <KindTag kind={sessionTypeOf(command.type)} />
+                {what && <b>{what}</b>}
+                <span class="o-sub">{[project ? `in ${project}` : 'without a project', account && `as ${account}`, `on ${getHarnessStyle(plan.harness).label}`, plan.model, plan.harness === 'claude' && `with ${mcpWords(command)}`].filter(Boolean).join(', ')}</span>
+                {plan.skips && <Tag token="--orange">Runs without asking</Tag>}
+              </>
+            )}
+          </div>
+          {problems.length > 0 && <div class="o-stops" role="status">{problems.map(p => <p key={p} class="o-stop">{p}</p>)}</div>}
+          <div class="o-hrow o-foot2">
+            <span class="o-grow" role="status">
+              {launching ? 'Starting' : !can ? <>Say it again with <Kbd>V</Kbd></>
+                : left !== null ? <>{existing ? 'Opens' : 'Starts'} in {left}. <Kbd>Esc</Kbd> stops it</> : <><Kbd>Enter</Kbd> {existing ? 'opens it' : 'starts it'}</>}
             </span>
-            <ActionButton label="Cancel" variant="secondary" size="sm" onClick={dismiss} />
+            <button type="button" class="o-btn o-bare" onClick={dismiss}>Cancel</button>
             {existing
-              ? <ActionButton label="Start new" variant="secondary" size="sm" onClick={() => setForceNew(true)} />
-              : <ActionButton label="Edit" variant="secondary" size="sm" onClick={edit} />}
-            {ready && <ActionButton label={existing ? 'Open' : 'Start now'} size="sm" loading={launching} onClick={() => void launch()} />}
+              ? <button type="button" class="o-btn" onClick={() => setForceNew(true)}>Start a new one</button>
+              : <button type="button" class={`o-btn ${can ? '' : 'o-main'}`} onClick={edit}>Edit</button>}
+            {can && <button type="button" class="o-btn o-main" disabled={launching} onClick={() => { void launch() }}>{existing ? 'Open' : 'Start now'}</button>}
           </div>
         </>
-      )}
-    </div>
-  )
-}
-
-const chip = { display: 'inline-flex', alignItems: 'center', gap: '5px', height: '22px', padding: '0 8px', borderRadius: '7px', fontSize: '12px', background: soft('--ink-2'), color: 'var(--ink-2)' }
-
-const mcpLabel = (c: Command) => {
-  const mode = c.mcps ?? 'defaults'
-  if (mode === 'none') return 'no MCPs'
-  const names = mcpDefaults.value
-  if (mode === 'all' || !names) return 'all MCPs'
-  return names.length ? `MCPs: ${names.join(', ')}` : 'no MCPs'
-}
-
-const Understood: FunctionComponent<{ command: Command; plan: Plan }> = ({ command, plan }) => {
-  const type = getTypeStyle(sessionTypeOf(command.type))
-  const what = command.ticket ?? (command.type === 'review' && command.task ? `PR ${command.task}` : command.description ?? command.task)
-  return (
-    <div class="flex items-center flex-wrap" style={{ gap: '6px' }}>
-      <span class="tchip" style={type.vars}><span class={type.icon} aria-hidden="true" />{quickLabel(command.type)}</span>
-      <span style={chip}><span class="i-lucide-folder" />{plan.body.project ? String(plan.body.project) : 'no project'}</span>
-      {what && <span style={chip}><span class="i-lucide-ticket" />{what}</span>}
-      {plan.account && <span style={chip}><span class="i-lucide-user" />{plan.account}</span>}
-      <span style={chip}>{getHarnessStyle(plan.harness).label}</span>
-      <span style={chip}>{plan.body.model ? String(plan.body.model) : 'default model'}</span>
-      {plan.harness === 'claude' && <span style={chip}><span class="i-lucide-plug" />{mcpLabel(command)}</span>}
-      {command.skipPermissions && (
-        <span style={{ ...chip, background: `color-mix(in srgb, ${RED} 18%, transparent)`, color: RED }}>
-          <span class="i-lucide-shield-off" />skips permissions
-        </span>
       )}
     </div>
   )

@@ -29,9 +29,6 @@ export function lastChecked(view: UpdatesView | null): string | null {
   return times.at(-1) ?? null
 }
 
-/** the class that paints a source in its service's colours */
-export const SOURCE_CLASS: Record<UpdateSource, string> = { linear: 'src-lin', notion: 'src-no', github: 'src-gh' }
-
 export const VERDICT_WORDS: Record<ReviewVerdict, string> = { approved: 'Approved', changes_requested: 'Changes requested', review_required: 'Review required' }
 
 export const belongsTo = (item: StoredUpdate, source: SourceStatus) => item.source === source.source && item.where === source.where
@@ -47,38 +44,6 @@ export function sourceFacts(view: UpdatesView | null): SourceFacts[] {
     const comments = mine.filter(i => !i.kind || i.kind === 'comment')
     return { source, unseen: mine.filter(i => i.state === 'new').length, total: comments.length, lastAt: comments.map(i => i.at).filter(Boolean).sort().at(-1) ?? null }
   })
-}
-
-export type FigureTone = 'new' | 'err' | 'quiet'
-
-// amber while anything is unseen, else red when a source cannot be read, else quiet
-export function figureTone(view: UpdatesView | null): FigureTone {
-  if ((view?.items ?? []).some(i => i.state === 'new')) return 'new'
-  return (view?.sources ?? []).some(s => s.state !== 'ok') ? 'err' : 'quiet'
-}
-
-// the right panel's one line
-export function summaryLine(view: UpdatesView | null): { lead: string; rest: string } {
-  const fresh = groupUpdates(view).fresh
-  if (fresh.length) {
-    const names = [...new Set(fresh.filter(i => !i.kind || i.kind === 'comment').map(i => i.author))]
-    if (!names.length) return { lead: `${fresh.length} new`, rest: ` change${fresh.length === 1 ? '' : 's'} on the ticket` }
-    const rest = names.length > 1 ? ` and ${names.length - 1} other${names.length > 2 ? 's' : ''}` : ''
-    return { lead: `${fresh.length} new`, rest: ` from ${names[0]}${rest}` }
-  }
-  const broken = (view?.sources ?? []).find(s => s.state !== 'ok')
-  if (broken) return { lead: `${SOURCE_NAMES[broken.source]} can't be read.`, rest: ` ${broken.detail ?? 'Check it again later.'}` }
-  const n = view?.sources.length ?? 0
-  return { lead: 'Nothing new', rest: ` on ${n} source${n === 1 ? '' : 's'}` }
-}
-
-const AVATAR_HUES = ['--hue-sky', '--hue-orchid', '--hue-lime', '--hue-azure', '--hue-cyan', '--hue-iris']
-
-// one steady hue per author, from the theme's hues
-export function avatarHue(author: string): string {
-  let h = 0
-  for (const ch of author) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return `var(${AVATAR_HUES[h % AVATAR_HUES.length]})`
 }
 
 export const initials = (author: string): string =>

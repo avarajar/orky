@@ -14,9 +14,7 @@ export const Unreachable: FunctionComponent = () => {
   return (
     <div class="ph-unreachable" role="alert">
       <span>Can't reach the Mac: it may be asleep, offline or off Tailscale.</span>
-      <button class="ph-btn" style={{ flex: 'none', padding: '0 14px', height: '34px', lineHeight: '34px' }} disabled={busy} onClick={retry}>
-        {busy ? 'Trying…' : 'Retry'}
-      </button>
+      <button type="button" class="ph-btn" disabled={busy} onClick={() => void retry()}>{busy ? 'Trying' : 'Retry'}</button>
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { type ComponentChildren, type FunctionComponent } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ActionButton, showToast } from '@forge-dev/ui'
 import type { CWDoctorAccount, CWSession } from '@forge-dev/core'
-import { avatarPair, findCell, getHarnessStyle, pageCard } from '../config/types.js'
+import { findCell, getHarnessStyle } from '../config/types.js'
 import { harnesses, loadHarnesses, supportsIn } from '../hooks/useHarnesses.js'
 import { AccountCell, cellDetailLine, cellView } from '../components/AccountCell.js'
 import { AccountLimits } from '../components/AccountLimits.js'
@@ -10,8 +10,8 @@ import { watchUsage } from '../hooks/useUsage.js'
 import { DeviceLoginPanel } from '../components/DeviceLoginPanel.js'
 import { AddAccountForm } from '../components/AddAccountForm.js'
 import { PageHeader } from '../components/PageHeader.js'
-import { StartInstructionsDrawer } from '../components/StartInstructions.js'
-import type { ProjectMap } from '../components/StartCard.js'
+import { dialog } from '../state/nav.js'
+import type { ProjectMap } from '../config/quickStart.js'
 
 interface AccountsProps {
   projects: ProjectMap
@@ -21,13 +21,10 @@ interface AccountsProps {
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
-const card = { ...pageCard, overflow: 'hidden' }
-
 // a doctor notice, toned by how much it matters
-const Notice: FunctionComponent<{ tone: '--orange' | '--red'; children: ComponentChildren }> = ({ tone, children }) => (
-  <div role="status" class="flex items-start" style={{ gap: '10px', padding: '10px 14px', borderRadius: 'var(--r-md)', fontSize: '12.5px', color: 'var(--ink-2)',
-    background: `color-mix(in srgb, var(${tone}) 8%, var(--card))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, var(${tone}) 28%, transparent)` }}>
-    <span class={tone === '--red' ? 'i-lucide-octagon-alert' : 'i-lucide-triangle-alert'} aria-hidden="true" style={{ width: '15px', height: '15px', marginTop: '1px', flexShrink: 0, color: `var(${tone}-ink)` }} />
+const Notice: FunctionComponent<{ tone: 'orange' | 'red'; children: ComponentChildren }> = ({ tone, children }) => (
+  <div role="status" class={`o-pg-note o-pg-${tone} flex items-start`} style={{ gap: '10px' }}>
+    <span class={`${tone === 'red' ? 'i-lucide-octagon-alert' : 'i-lucide-triangle-alert'} shrink-0`} aria-hidden="true" style={{ width: '16px', height: '16px', marginTop: '1px' }} />
     <span>{children}</span>
   </div>
 )
@@ -57,7 +54,7 @@ const RemoveAccount: FunctionComponent<{ account: string; onRemoved: () => void 
   }
   return (
     <span class="flex items-center flex-wrap" style={{ gap: '8px' }}>
-      <span style={{ fontSize: '12px', color: 'var(--ink-2)' }}>Deletes the profile and its harness config. Projects stay.</span>
+      <span class="o-pg-p">Deletes the profile and its harness config. Projects stay.</span>
       <ActionButton label="Remove account" variant="destructive" size="sm" onClick={remove} />
       <ActionButton label="Cancel" variant="secondary" size="sm" onClick={() => setConfirming(false)} />
     </span>
@@ -67,7 +64,6 @@ const RemoveAccount: FunctionComponent<{ account: string; onRemoved: () => void 
 export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSession, onAccountsChanged }) => {
   const [deviceLogin, setDeviceLogin] = useState<{ account: string; harness: string } | null>(null)
   const [adding, setAdding] = useState(false)
-  const [instructionsFor, setInstructionsFor] = useState<string | null>(null)
 
   useEffect(() => { loadHarnesses() }, [])
   useEffect(() => watchUsage(), [])
@@ -106,49 +102,44 @@ export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSes
     ? doctor.accounts.reduce((n, a) => n + a.harnesses.filter(c => c.status === 'not_logged_in').length, 0)
     : 0
   const subtitle = doctor
-    ? `${doctor.accounts.length} account${doctor.accounts.length === 1 ? '' : 's'} · ${doctor.harnesses.length} harnesses · ${needsConnecting} need${needsConnecting === 1 ? 's' : ''} connecting`
-    : 'Reading cw doctor…'
+    ? `${doctor.accounts.length} account${doctor.accounts.length === 1 ? '' : 's'} · ${doctor.harnesses.length} harnesses${needsConnecting ? ` · ${needsConnecting} to connect` : ''}`
+    : 'Reading cw doctor'
 
   const projectCount = (account: string) => Object.values(projects).filter(p => p.account === account).length
 
-  const renderAccount = (account: CWDoctorAccount, index: number) => {
+  const renderAccount = (account: CWDoctorAccount) => {
     if (!doctor) return null
-    const [c1, c2] = avatarPair(index)
     const n = projectCount(account.name)
     const defaultCell = findCell(doctor, account.name, account.default_harness)
     const defaultLabel = [getHarnessStyle(account.default_harness).label, defaultCell && defaultCell.provider !== 'native' ? defaultCell.provider : null].filter(Boolean).join(' · ')
     return (
-      <section key={account.name} style={{ ...card, animation: `riseIn .36s var(--ease) ${index * 90}ms both` }} aria-label={account.name}>
-        <div class="flex items-center flex-wrap" style={{ gap: '11px', padding: '12px 15px', boxShadow: 'inset 0 -1px 0 var(--hair-soft)' }}>
-          <span class="grid place-items-center shrink-0" style={{ width: '28px', height: '28px', borderRadius: '9px', background: `linear-gradient(160deg, var(${c1}), var(${c2}))`, boxShadow: 'var(--shadow-s)', color: '#fff', fontSize: '12px', fontWeight: 700 }}>
-            {account.name.charAt(0).toUpperCase()}
-          </span>
-          <span style={{ fontSize: '14px', fontWeight: 650, letterSpacing: '-0.01em' }}>{account.name}</span>
-          <span style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>Default {defaultLabel} · {n} project{n === 1 ? '' : 's'}</span>
-          <span class="flex-1" />
-          {!remote && <ActionButton label="Start instructions" variant="secondary" size="sm" onClick={() => setInstructionsFor(account.name)} />}
+      <section key={account.name} class="o-pg-set" aria-label={account.name}>
+        <div class="flex items-center flex-wrap" style={{ gap: '10px', paddingBottom: '14px' }}>
+          <div class="o-pg-t">
+            <h2 class="o-pg-h" style={{ fontSize: '17px' }}>{account.name}</h2>
+            <small>Starts on {defaultLabel} · {n} project{n === 1 ? '' : 's'}</small>
+          </div>
+          {!remote && <ActionButton label="Start instructions" variant="secondary" size="sm" onClick={() => { dialog.value = { type: 'instructions', kind: 'account', name: account.name } }} />}
           <RemoveAccount account={account.name} onRemoved={() => { loadHarnesses(true); onAccountsChanged() }} />
         </div>
-        {doctor.harnesses.map((h, i) => {
+        {doctor.harnesses.map((h) => {
           const cell = findCell(doctor, account.name, h.name)
           const connecting = deviceLogin?.account === account.name && deviceLogin.harness === h.name
           const style = getHarnessStyle(h.name)
           const view = cell ? cellView(cell, connecting) : null
           return (
-            <div key={h.name} style={{ boxShadow: i < doctor.harnesses.length - 1 ? 'inset 0 -1px 0 var(--hair-soft)' : 'none' }}>
-              <div class="flex items-center flex-wrap" style={{ gap: '12px', padding: '11px 15px' }}>
-                <span class="inline-flex items-center shrink-0" style={{ gap: '6px', width: '132px', fontSize: '13px', fontWeight: 600 }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: style.color }} />
-                  {style.label}
-                </span>
-                <span class="flex-1" style={{ minWidth: '140px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-                  {cell && view ? cellDetailLine(view, h.version, supportsIn(response, h.name, 'headless_login'), cell) : 'Not configured for this account'}
-                </span>
-                {view && <AccountCell view={view} onConnect={() => { void connect(account.name, h.name) }} onCancel={cancelDeviceLogin} />}
-              </div>
+            <div key={h.name} class="o-pg-acc">
+              <span class="inline-flex items-center" style={{ gap: '8px', fontWeight: 500 }}>
+                <span class="o-pg-dot" style={{ color: style.color }} aria-hidden="true" />
+                {style.label}
+              </span>
+              <span class="o-pg-p o-pg-line2">
+                {cell && view ? cellDetailLine(view, h.version, supportsIn(response, h.name, 'headless_login'), cell) : 'Not configured for this account'}
+              </span>
+              <span class="o-pg-state">{view && <AccountCell view={view} onConnect={() => { void connect(account.name, h.name) }} onCancel={cancelDeviceLogin} />}</span>
               {cell && <AccountLimits account={account.name} harness={h.name} />}
               {connecting && (
-                <div style={{ padding: '0 15px 13px' }}>
+                <div class="o-pg-login">
                   <DeviceLoginPanel
                     key={`${account.name}::${h.name}`}
                     account={account.name}
@@ -173,7 +164,7 @@ export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSes
         <ActionButton label="Add account" variant="primary" onClick={() => setAdding(true)} />
       </PageHeader>
 
-      <div class="flex flex-col w-full" style={{ padding: '18px 22px 40px', gap: '14px', maxWidth: '1180px' }}>
+      <div class="o-pg-col">
         {adding && (
           <AddAccountForm
             response={response}
@@ -183,25 +174,24 @@ export const Accounts: FunctionComponent<AccountsProps> = ({ projects, onOpenSes
         )}
 
         {response && !response.available && (
-          <section style={{ ...card, padding: '16px 18px' }}>
-            <p style={{ fontSize: '13.5px', marginBottom: '4px' }}>Harness status is unavailable: {response.reason}</p>
-            <p style={{ fontSize: '12.5px', color: 'var(--ink-2)', marginBottom: '12px' }}>The account view needs CW 0.3.0 or newer. You can still add an account by name.</p>
+          <section class="o-pg-set">
+            <p class="o-pg-h">Harness status is unavailable: {response.reason}</p>
+            <p class="o-pg-p" style={{ margin: '4px 0 14px' }}>The account view needs CW 0.3.0 or newer. You can still add an account by name.</p>
             <ActionButton label="Retry" variant="secondary" size="sm" onClick={() => { void loadHarnesses(true) }} />
           </section>
         )}
 
         {doctor && remote && (
-          <Notice tone="--orange">
+          <Notice tone="orange">
             Orky is not opened on localhost. Browser logins redirect to localhost on the machine running the harness, so only device-code logins work from here.
           </Notice>
         )}
 
-        {doctor && doctor.issues.map(f => <Notice key={f.code} tone="--red">{f.message}</Notice>)}
-        {doctor && doctor.warnings.map(f => <Notice key={f.code} tone="--orange">{f.message}</Notice>)}
+        {doctor && doctor.issues.map(f => <Notice key={f.code} tone="red">{f.message}</Notice>)}
+        {doctor && doctor.warnings.map(f => <Notice key={f.code} tone="orange">{f.message}</Notice>)}
 
         {doctor?.accounts.map(renderAccount)}
       </div>
-      {instructionsFor && <StartInstructionsDrawer kind="account" name={instructionsFor} onClose={() => setInstructionsFor(null)} />}
     </>
   )
 }

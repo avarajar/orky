@@ -7,8 +7,8 @@ const MODE: Record<string, string> = { 'on-open': 'lee al abrir Forge', interval
 function Section({ title, children }: { title: string; children: preact.ComponentChildren }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-      <h3 style={{ margin: '0 0 4px', fontSize: '11px', fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>{title}</h3>
-      {children}
+      <h3 style={{ margin: '0 2px 8px', fontSize: '15px', fontWeight: 600 }}>{title}</h3>
+      <div class="ui-group" style={{ padding: '8px 18px' }}>{children}</div>
     </section>
   )
 }
@@ -24,7 +24,7 @@ function View({ forge }: PanelProps) {
   const enCurso = r?.enCurso ?? []
 
   return (
-    <div style={{ padding: '22px clamp(16px, 3vw, 32px)', color: 'var(--ink)', display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '980px' }}>
+    <div style={{ padding: '22px', color: 'var(--ink)', display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '980px' }}>
       <header style={{ display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
         <span style={{ color: 'var(--ink)', fontSize: '15px', fontWeight: 600 }}>{r ? pendientes(total) : reading ? 'leyendo…' : 'sin leer todavía'}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -34,7 +34,7 @@ function View({ forge }: PanelProps) {
       </header>
 
       {problem && (
-        <div role="alert" style={{ fontSize: '12.5px', color: 'var(--ink-2)', padding: '10px 12px', borderRadius: '10px', border: '1px solid color-mix(in srgb, var(--orange) 40%, transparent)' }}>
+        <div role="alert" style={{ fontSize: '13px', color: 'var(--ink-2)', padding: '10px 14px', borderRadius: '12px', background: 'color-mix(in oklab, var(--orange) 12%, transparent)' }}>
           <b style={{ color: 'var(--orange)' }}>No se pudo leer Monoku OS.</b> {problem}
           {r && <span style={muted}> Lo de abajo es la última lectura buena.</span>}
         </div>

@@ -1,32 +1,32 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { SubagentsView } from '@forge-dev/core'
+import type { SubagentTranscript } from '@forge-dev/core'
 
-const EVERY_MS = 2000
+const EVERY_MS = 3000
 
-// a session's subagents, read from its Claude Code hooks; polls only while `enabled` and the tab is visible
-export function useSubagents(project: string, sessionDir: string, enabled: boolean): SubagentsView | null {
-  const [view, setView] = useState<SubagentsView | null>(null)
+// one subagent's prompt, steps and answer; a running one keeps writing, a finished one is read once more in case the last reading was early
+export function useSubagentTranscript(path: string, agent: string, done: boolean): { transcript: SubagentTranscript | null; missing: boolean } {
+  const [transcript, setTranscript] = useState<SubagentTranscript | null>(null)
+  const [missing, setMissing] = useState(false)
 
   useEffect(() => {
-    if (!enabled) return
     let alive = true
-    let inFlight = false
     const load = async () => {
-      if (inFlight || document.visibilityState !== 'visible') return
-      inFlight = true
+      if (document.visibilityState !== 'visible') return
       try {
-        const res = await fetch(`/api/cw/subagents/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`)
-        if (res.ok && alive) setView(await res.json() as SubagentsView)
+        const res = await fetch(`/api/cw/subagents/${path}/${encodeURIComponent(agent)}`)
+        const next = res.ok ? await res.json() as SubagentTranscript : null
+        if (!alive) return
+        if (next) setTranscript(next)
+        setMissing(!next)
       } catch {
-        // the server restarting; the next poll catches up
-      } finally {
-        inFlight = false
+        // the next reading catches up
       }
     }
     void load()
-    const timer = setInterval(load, EVERY_MS)
-    return () => { alive = false; clearInterval(timer) }
-  }, [project, sessionDir, enabled])
+    const timer = setInterval(() => { void load() }, EVERY_MS)
+    const stop = done ? setTimeout(() => clearInterval(timer), EVERY_MS + 500) : undefined
+    return () => { alive = false; clearInterval(timer); clearTimeout(stop) }
+  }, [path, agent, done])
 
-  return view
+  return { transcript, missing }
 }

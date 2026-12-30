@@ -46,7 +46,7 @@ export const cellDetailLine = (view: CellView, version: string | null, headless:
     }
     case 'api_key': parts.push(...[view.providerModel, 'stored by cw'].filter((p): p is string => Boolean(p))); break
     case 'connected': parts.push(...[cell.model, version].filter((p): p is string => Boolean(p))); if (parts.length === 0) parts.push('Signed in'); break
-    case 'connect': parts.push(headless ? 'Not logged in — device code, no terminal needed' : 'Not logged in'); break
+    case 'connect': parts.push(headless ? 'Not signed in. It takes a device code, no terminal' : 'Not signed in'); break
   }
   if (cell.unofficial) parts.push('unofficial')
   return parts.join(' · ')
@@ -56,8 +56,8 @@ const Pill: FunctionComponent<{ token: string | null; label: string; check?: boo
   <span
     class="inline-flex items-center shrink-0 whitespace-nowrap"
     style={{
-      gap: '6px', height: '20px', padding: '0 9px', borderRadius: 'var(--r-pill)', fontSize: '11px', fontWeight: 600,
-      background: token ? soft(token) : 'var(--well)', color: token ? inkOf(token) : 'var(--ink-3)',
+      gap: '5px', height: '22px', padding: '0 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 500,
+      background: token ? soft(token, 15) : 'var(--fill)', color: token ? inkOf(token) : 'var(--ink-2)',
     }}
   >
     {check
@@ -76,8 +76,8 @@ export const AccountCell: FunctionComponent<{
     case 'connecting':
       return (
         <span class="inline-flex items-center shrink-0" style={{ gap: '8px' }}>
-          <Pill token="--ink-2" label="Connecting…" />
-          <button type="button" class="cursor-pointer hover:text-ink" style={{ border: 0, background: 'none', color: 'var(--ink-2)', fontSize: '12px' }} onClick={onCancel}>Cancel</button>
+          <Pill token="--ink-2" label="Connecting" />
+          <button type="button" class="o-pg-link o-pg-quiet" onClick={onCancel}>Cancel</button>
         </span>
       )
     case 'not_installed': return <Pill token={null} label="Not installed" />

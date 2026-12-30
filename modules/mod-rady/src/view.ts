@@ -21,7 +21,7 @@ const COLUMN_NAME: Record<Column, string> = { waiting: 'Waiting on you', halfDon
 const VERB: Record<ActionKind, string> = { respond: 'Respond', continue: 'Continue', snooze: 'Snooze', pause: 'Paused on purpose', reactivate: 'Reactivate', close: 'Close', discard: 'Discard' }
 
 const titleOfItem = (s: Session) => s.subtitle || s.title
-const primarySm = { ...S.btn, fontWeight: 600, border: '1px solid var(--blue)', background: 'var(--blue)', color: 'var(--on-accent)' }
+const primarySm = { ...S.btn, fontWeight: 600, background: 'var(--btn-b)', color: 'var(--btn-ink)' }
 
 interface Tile { key: string; name: string; color: string; count: number; urgent: boolean; segs: { n: number; color: string }[]; line: string }
 
@@ -30,15 +30,15 @@ function ProjectTiles({ tiles, quiet, filter, setFilter }: { tiles: Tile[]; quie
     h('div', { role: 'group', 'aria-label': 'Projects', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: '8px' } },
       tiles.map(t => {
         const on = filter === t.key
-        return h('button', { type: 'button', key: t.key, 'aria-pressed': on, onClick: () => setFilter(t.key), style: { position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: '7px', padding: '10px 12px 10px 15px', borderRadius: 'var(--r-md)', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'var(--ink)', border: `1px solid ${on ? 'color-mix(in srgb, var(--blue) 55%, transparent)' : 'var(--hair-soft)'}`, background: on ? 'var(--card-2)' : 'var(--card)' } },
-          h('span', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '4px', background: t.color } }),
+        return h('button', { type: 'button', key: t.key, 'aria-pressed': on, onClick: () => setFilter(t.key), style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 14px', borderRadius: '14px', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'var(--ink)', border: 0, background: 'var(--raise)', boxShadow: on ? '0 0 0 2px var(--focus)' : 'var(--sh-back)' } },
           h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
-            h('span', { style: { fontFamily: 'var(--serif)', fontWeight: 700, fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, t.name),
+            h('span', { 'aria-hidden': 'true', style: { flexShrink: 0, width: '8px', height: '8px', borderRadius: '50%', background: t.color } }),
+            h('span', { style: { fontWeight: 600, fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, t.name),
             h('span', { style: { flex: 1 } }),
-            h('span', { style: { fontFamily: 'var(--pixel)', fontSize: '15px', color: t.urgent ? 'var(--state-perm)' : t.count ? 'var(--led-ink)' : 'var(--ink-4)' } }, t.count)),
-          h('span', { 'aria-hidden': 'true', style: { display: 'flex', gap: '2px', height: '6px', borderRadius: '3px', overflow: 'hidden', background: 'var(--led-bg)' } },
-            t.segs.length ? t.segs.map((sg, i) => h('span', { key: i, style: { flex: sg.n, background: sg.color } })) : h('span', { style: { flex: 1, background: 'var(--led-dim)' } })),
-          h('span', { style: { fontSize: '11px', lineHeight: '15px', color: t.urgent ? 'var(--orange-ink)' : 'var(--ink-3)' } }, t.line))
+            h('span', { style: { ...S.num, fontSize: '17px', color: t.urgent ? 'var(--state-perm)' : t.count ? 'var(--ink)' : 'var(--ink-3)' } }, t.count)),
+          h('span', { 'aria-hidden': 'true', style: { display: 'flex', gap: '2px', height: '6px', borderRadius: '3px', overflow: 'hidden', background: 'var(--fill-2)' } },
+            t.segs.length ? t.segs.map((sg, i) => h('span', { key: i, style: { flex: sg.n, background: sg.color } })) : null),
+          h('span', { style: { fontSize: '12px', lineHeight: '15px', color: t.urgent ? 'var(--orange-ink)' : 'var(--ink-3)' } }, t.line))
       })),
     quiet.length > 0 && h('div', { style: { ...S.meta, display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
       h('span', null, `Nothing pending (${quiet.length}):`),
@@ -51,26 +51,26 @@ function Card({ item, rank, isTop, selected, menuOpen, now, onPick, onMenu, onAc
   const { s } = item
   const main = mainAction(item)
   const title = titleOfItem(s)
-  return h('div', { style: { position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 10px 10px 14px', borderRadius: 'var(--r-md)', background: selected ? 'var(--card-2)' : 'var(--card)', boxShadow: isTop ? '0 0 0 1px var(--blue), 0 0 18px color-mix(in srgb, var(--blue) 25%, transparent)' : selected ? '0 0 0 1px color-mix(in srgb, var(--purple-ink) 55%, transparent)' : '0 0 0 1px var(--hair-soft)' } },
-    h('span', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '4px', background: hueVar(s.project) } }),
-    h('button', { type: 'button', 'aria-pressed': selected, onClick: onPick, style: { background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '3px' } },
-      h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--ink-3)' } },
-        rank != null && h('span', { style: { fontFamily: 'var(--pixel)', background: 'var(--led-bg)', color: isTop ? 'var(--blue)' : 'var(--ink-3)', borderRadius: '5px', padding: '0 5px' } }, rank),
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px 14px', borderRadius: '14px', background: 'var(--raise)', boxShadow: selected ? '0 0 0 2px var(--focus)' : 'var(--sh-back)' } },
+      h('button', { type: 'button', 'aria-pressed': selected, onClick: onPick, style: { background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '3px' } },
+      h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--ink-3)' } },
+        rank != null && h('span', { style: S.num }, rank),
+        h('span', { 'aria-hidden': 'true', style: { width: '7px', height: '7px', borderRadius: '50%', background: hueVar(s.project) } }),
         h('span', null, s.project),
-        isTop && h('span', { style: { padding: '0 7px', borderRadius: '6px', fontSize: '10px', fontWeight: 600, color: 'var(--on-accent)', background: 'var(--blue)', transform: 'rotate(-3deg)' } }, 'First')),
+        isTop && h('span', { style: { padding: '0 6px', borderRadius: '6px', fontSize: '12px', fontWeight: 500, color: 'var(--blue-ink)', background: 'color-mix(in oklab, var(--blue) 15%, transparent)' } }, 'First')),
       h('span', { style: { fontSize: '13px', lineHeight: '18px', fontWeight: 600, color: 'var(--ink)' } }, title),
       h('span', { style: { fontSize: '12px', lineHeight: '16px', color: COLUMN_COLOR[item.col] } }, plain(item, now))),
-    h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
-      s.ticket && s.ticket !== title && h('span', { style: { ...S.mono, fontSize: '11px', color: 'var(--ink-3)' } }, s.ticket),
-      h('span', { style: { ...S.mono, fontSize: '11px', color: 'var(--ink-3)' } }, ago(item.blocks[0]?.since ?? ts(s.last_opened), now)),
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' } },
+      s.ticket && s.ticket !== title && h('span', { style: { ...S.mono, fontSize: '12px', color: 'var(--ink-3)' } }, s.ticket),
+      h('span', { style: { fontSize: '12px', color: 'var(--ink-3)' } }, ago(item.blocks[0]?.since ?? ts(s.last_opened), now)),
       h('span', { style: { flex: 1 } }),
       main && h('button', { type: 'button', style: isTop ? primarySm : S.btn, onClick: () => onAction(main) }, VERB[main]),
-      main !== 'close' && h('button', { type: 'button', style: { ...S.btn, borderColor: 'color-mix(in srgb, var(--green) 35%, transparent)', color: 'var(--green)' }, onClick: () => onAction('close') }, 'Close'),
-      h('button', { type: 'button', 'aria-label': 'More actions', 'aria-expanded': menuOpen, onClick: onMenu, style: { ...S.btn, width: '28px', height: '26px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: menuOpen ? 'var(--card-2)' : 'transparent' } }, h(Dots, null))),
-    menuOpen && h('div', { role: 'menu', style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '4px', borderRadius: '10px', background: 'var(--bg-2)', boxShadow: '0 0 0 1px var(--hair-2)' } },
+      main !== 'close' && h('button', { type: 'button', style: { ...S.btn, color: 'var(--green)' }, onClick: () => onAction('close') }, 'Close'),
+      h('button', { type: 'button', 'aria-label': 'More actions', 'aria-expanded': menuOpen, onClick: onMenu, style: { ...S.btn, width: '28px', height: '26px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: menuOpen ? 'var(--fill-2)' : 'var(--fill)' } }, h(Dots, null))),
+    menuOpen && h('div', { role: 'menu', style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '4px', borderRadius: '10px', background: 'var(--fill)' } },
       actionsFor(item, main).filter(a => a.kind !== 'close').map(a => h('button', { type: 'button', role: 'menuitem', key: a.kind, onClick: () => onAction(a.kind), style: { cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '1px', textAlign: 'left', padding: '6px 8px', borderRadius: '8px', border: 0, background: 'transparent', font: 'inherit' } },
         h('span', { style: { fontSize: '12px', fontWeight: 600, color: a.kind === 'discard' ? 'var(--red-ink)' : 'var(--ink)' } }, a.label),
-        h('span', { style: { fontSize: '11px', lineHeight: '14px', color: 'var(--ink-3)' } }, a.hint)))))
+        h('span', { style: { fontSize: '12px', lineHeight: '14px', color: 'var(--ink-3)' } }, a.hint)))))
 }
 
 async function closeSession(s: Session) {
@@ -97,7 +97,7 @@ function Panel({ item, mode, setMode, forge, answers, now, toast, onDone, onClos
   const stage = stageOf(s)
   const title = titleOfItem(s)
   const risk = closeRisk(s)
-  const box = { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 14px', borderRadius: 'var(--r-md)', background: 'var(--bg-2)' } as const
+  const box = { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 14px', borderRadius: '12px', background: 'var(--fill)' } as const
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setErr(null)
     try { await fn() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(null) }
@@ -115,27 +115,27 @@ function Panel({ item, mode, setMode, forge, answers, now, toast, onDone, onClos
   const pick = (k: ActionKind) => (k === 'respond' ? open() : setMode(k))
   const row = (...children: ComponentChildren[]) => h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end' } }, ...children)
 
-  return h('aside', { 'aria-label': 'Session details', style: { flex: '1 1 340px', maxWidth: '100%', minWidth: 0, alignSelf: 'flex-start', position: 'sticky', top: '12px', display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px 18px', ...S.card } },
+  return h('aside', { 'aria-label': 'Session details', style: { flex: '1 1 340px', maxWidth: '100%', minWidth: 0, alignSelf: 'flex-start', position: 'sticky', top: '64px', display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px 18px', ...S.card } },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '12px', color: 'var(--ink-2)' } },
-      h('span', { style: { width: '4px', height: '14px', borderRadius: '2px', background: hueVar(s.project) } }),
+      h('span', { 'aria-hidden': 'true', style: { width: '8px', height: '8px', borderRadius: '50%', background: hueVar(s.project) } }),
       h('span', null, s.project),
-      s.ticket && h('span', { style: { ...S.mono, fontSize: '11px', padding: '1px 8px', borderRadius: '99px', background: 'color-mix(in srgb, var(--blue) 12%, transparent)', color: 'var(--blue-ink)' } }, s.ticket),
+      s.ticket && h('span', { style: { ...S.mono, fontSize: '12px', padding: '2px 8px', borderRadius: '6px', background: 'var(--fill)', color: 'var(--ink-2)' } }, s.ticket),
       h('span', { style: { flex: 1 } }),
-      h('span', { style: { padding: '1px 9px', borderRadius: '99px', fontSize: '11px', fontWeight: 600, color: 'var(--on-state)', background: COLUMN_COLOR[item.col] } }, COLUMN_NAME[item.col]),
-      h('button', { type: 'button', 'aria-label': 'Close details', onClick: onClose, style: { ...S.btn, width: '28px', height: '28px', padding: 0, border: 0, background: 'var(--elev)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h(Icon, { d: 'M6 6l12 12M18 6L6 18', size: 12 }))),
-    h('h3', { style: { margin: 0, fontFamily: 'var(--serif)', fontWeight: 700, fontSize: '20px', lineHeight: '26px' } }, title),
-    h('div', { style: { ...box, borderLeft: '3px solid var(--purple-ink)' } },
-      h('span', { style: { fontSize: '11px', fontWeight: 600, color: 'var(--purple-ink)' } }, 'Rady says'),
-      h('span', { style: { color: 'var(--purple-ink)' } }, `${plain(item, now)}. ${why(item, now)}`)),
+      h('span', { style: { padding: '2px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 500, color: `color-mix(in oklab, ${COLUMN_COLOR[item.col]} 82%, var(--ink))`, background: `color-mix(in oklab, ${COLUMN_COLOR[item.col]} 15%, transparent)` } }, COLUMN_NAME[item.col]),
+      h('button', { type: 'button', 'aria-label': 'Close details', onClick: onClose, style: { ...S.btn, width: '28px', height: '28px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h(Icon, { d: 'M6 6l12 12M18 6L6 18', size: 12 }))),
+    h('h3', { style: { margin: 0, fontWeight: 600, fontSize: '20px', lineHeight: '26px' } }, title),
+    h('div', { style: box },
+      h('span', { style: { fontSize: '12px', fontWeight: 600, color: 'var(--purple-ink)' } }, 'Rady says'),
+      h('span', null, `${plain(item, now)}. ${why(item, now)}`)),
     h('button', { type: 'button', 'aria-expanded': tech, onClick: () => setTech(!tech), style: { alignSelf: 'flex-start', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--ink-3)', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' } }, h(Icon, { d: tech ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6', size: 12 }), 'Branch and PR'),
-    tech && h('div', { style: { ...S.mono, fontSize: '11px', lineHeight: '18px', color: 'var(--ink-2)', padding: '8px 10px', borderRadius: '10px', background: 'var(--led-bg)', display: 'flex', flexDirection: 'column' } },
-      h('span', null, `branch ${r?.branch || '—'}`),
+    tech && h('div', { style: { ...S.mono, fontSize: '12px', lineHeight: '18px', color: 'var(--ink-2)', padding: '8px 10px', borderRadius: '10px', background: 'var(--fill)', overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column' } },
+      h('span', null, `branch ${r?.branch || 'unknown'}`),
       r && h('span', null, `${r.commits ?? 0} commits · ${r.diff ? `+${r.diff.insertions} −${r.diff.deletions}` : 'no diff'} · ${r.uncommitted} uncommitted files`),
       r?.pr.status === 'found' && h('a', { href: r.pr.url, target: '_blank', rel: 'noreferrer' }, `PR #${r.pr.number} · ${r.pr.state.toLowerCase()}`),
       (s.related ?? []).map(p => h('a', { key: p.number, href: p.url, target: '_blank', rel: 'noreferrer' }, `#${p.number} → ${p.baseRefName} · ${p.state.toLowerCase()}`))),
 
     h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-      h('button', { type: 'button', onClick: explain, disabled: !!busy, style: { ...S.btn, alignSelf: 'flex-start', padding: '6px 12px', fontWeight: 600, borderColor: 'color-mix(in srgb, var(--purple-ink) 35%, transparent)', color: 'var(--purple-ink)' } }, busy === 'explain' ? 'Rady is reading… (a few seconds)' : answer ? 'Ask again' : 'Where did it leave off?'),
+      h('button', { type: 'button', onClick: explain, disabled: !!busy, style: { ...S.btn, alignSelf: 'flex-start', padding: '6px 12px', color: 'var(--purple-ink)' } }, busy === 'explain' ? 'Rady is reading, a few seconds' : answer ? 'Ask again' : 'Where did it leave off?'),
       answer && h('dl', { style: { ...box, margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px' } },
         h('dt', { style: { color: 'var(--green)', fontSize: '12px' } }, 'Done'), h('dd', { style: { margin: 0 } }, answer.done),
         answer.missing && h('dt', { style: { color: 'var(--state-wait)', fontSize: '12px' } }, 'Missing'), answer.missing && h('dd', { style: { margin: 0 } }, answer.missing),
@@ -143,11 +143,11 @@ function Panel({ item, mode, setMode, forge, answers, now, toast, onDone, onClos
         answer.next && h('dt', { style: { color: 'var(--blue-ink)', fontSize: '12px' } }, 'Next'), answer.next && h('dd', { style: { margin: 0 } }, answer.next),
         h('dd', { style: { gridColumn: '1 / -1', margin: 0, ...S.meta } }, `read ${ago(answer.at, now)} ago`))),
 
-    h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '12px', borderTop: '1px solid var(--hair)' } },
-      h('span', { style: { fontSize: '11px', color: 'var(--ink-3)' } }, 'Decide · any action, from any column'),
-      main && h('button', { type: 'button', onClick: () => pick(main), style: { ...S.primary, padding: '9px 16px', fontSize: '13px' } }, VERB[main]),
+    h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '14px', borderTop: '.5px solid var(--hair)' } },
+      h('span', { style: { fontSize: '12px', color: 'var(--ink-3)' } }, 'Decide · any action, from any column'),
+      main && h('button', { type: 'button', onClick: () => pick(main), style: S.primary }, VERB[main]),
       h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-        actionsFor(item, main).map(a => h('button', { type: 'button', key: a.kind, title: a.hint, onClick: () => pick(a.kind), style: { ...S.btn, padding: '5px 11px', background: mode === a.kind ? 'var(--card-2)' : 'var(--bg-2)', color: a.kind === 'close' ? 'var(--green)' : a.kind === 'discard' ? 'var(--red-ink)' : 'var(--ink)' } }, a.label)))),
+        actionsFor(item, main).map(a => h('button', { type: 'button', key: a.kind, title: a.hint, onClick: () => pick(a.kind), style: { ...S.btn, background: mode === a.kind ? 'var(--fill-2)' : 'var(--fill)', color: a.kind === 'close' ? 'var(--green)' : a.kind === 'discard' ? 'var(--red-ink)' : 'var(--ink)' } }, a.label)))),
 
     err && h('div', { style: { fontSize: '12px', color: 'var(--red-ink)' } }, err),
 
@@ -159,7 +159,7 @@ function Panel({ item, mode, setMode, forge, answers, now, toast, onDone, onClos
         h('button', { type: 'button', style: S.primary, disabled: !!busy || !text.trim(), onClick: () => run('continue', async () => {
           await forge.route('/continue', { method: 'POST', body: { ...ref, text } })
           open(); setMode(null)
-        }) }, busy === 'continue' ? 'Sending…' : 'Send and open'))),
+        }) }, busy === 'continue' ? 'Sending' : 'Send and open'))),
     mode === 'snooze' && h('div', { style: { ...box, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' } },
       h('span', { style: S.meta }, 'Bring it back in'),
       ([[1, '1 day'], [3, '3 days'], [7, '1 week'], [14, '2 weeks']] as const).map(([d, l]) => h('button', { type: 'button', key: d, style: S.btn, disabled: !!busy, onClick: () => decide('snooze', { days: d }, `${title}: back in ${l}.`) }, l))),
@@ -175,14 +175,14 @@ function Panel({ item, mode, setMode, forge, answers, now, toast, onDone, onClos
               await closeSession(s)
               await forge.route('/decide', { method: 'POST', body: { ...ref, kind: 'discarded', title, note } })
               toast(`${title}: discarded and closed.`, null); onDone(); onClose()
-            }) }, busy === 'discard' ? 'Closing…' : 'Discard and close the session'))),
+            }) }, busy === 'discard' ? 'Closing' : 'Discard and close the session'))),
     mode === 'close' && h('div', { style: box },
       h('span', null, risk.length ? `Before closing: ${risk.join(', ')}. Closing runs cw --done.` : 'Closes the session with cw --done. What is pushed stays safe.'),
       row(
         h('button', { type: 'button', style: S.btn, onClick: () => setMode(null) }, 'Cancel'),
         h('button', { type: 'button', style: risk.length ? S.danger : S.primary, disabled: !!busy, onClick: () => run('close', async () => {
           await closeSession(s); toast(`${title}: session closed.`, null); onDone(); onClose()
-        }) }, busy === 'close' ? 'Closing…' : 'Yes, close the session'))),
+        }) }, busy === 'close' ? 'Closing' : 'Yes, close the session'))),
     mode === 'reactivate' && h('div', { style: box },
       h('span', null, 'Goes back to the column it belongs in.'),
       h('button', { type: 'button', style: S.primary, disabled: !!busy, onClick: () => decide('clear', {}, `${title}: back on the board.`) }, 'Reactivate')))
@@ -192,22 +192,22 @@ function History({ projects, filter, now }: { projects: ProjectSummary[]; filter
   const ps = projects.filter(p => filter === 'all' || p.name === filter)
   const closed = ps.flatMap(p => p.closed).sort((a, b) => ts(b.closed) - ts(a.closed))
   const notes = ps.flatMap(p => p.notes.map(n => ({ ...n, project: p.name }))).sort((a, b) => b.date - a.date)
-  const kpi = (n: string | number, label: string, color: string) => h('div', { style: { ...S.led, flexDirection: 'row', alignItems: 'center', gap: '12px', padding: '12px 14px' } }, h('span', { style: { ...S.ledNum, fontSize: '30px', lineHeight: '32px', color } }, n), h('span', { style: { color: 'var(--ink-2)' } }, label))
+  const kpi = (n: string | number, label: string, color: string) => h('div', { style: { ...S.card, display: 'flex', alignItems: 'baseline', gap: '10px', padding: '16px 20px' } }, h('span', { style: { ...S.num, fontSize: '26px', color } }, n), h('span', { style: { color: 'var(--ink-2)' } }, label))
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
     h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' } },
       kpi(closed.length, `closed in ${PERIOD_DAYS} days`, 'var(--green)'),
       kpi(dur(median(closed.map(s => ts(s.closed) - ts(s.created)))), 'start to close, median', 'var(--blue)')),
     h('section', { style: { ...S.card, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '6px' } },
-      h('h2', { style: { ...S.h2, fontSize: '16px' } }, 'Closed'),
-      closed.length ? closed.map(s => h('div', { key: s.key, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '10px', background: 'var(--bg-2)', flexWrap: 'wrap' } },
-        h('span', { style: { width: '4px', height: '16px', borderRadius: '2px', background: hueVar(s.project) } }),
+      h('h2', { style: S.h2 }, 'Closed'),
+      closed.length ? closed.map(s => h('div', { key: s.key, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 0', flexWrap: 'wrap' } },
+        h('span', { 'aria-hidden': 'true', style: { width: '8px', height: '8px', borderRadius: '50%', background: hueVar(s.project) } }),
         h('span', { style: { flex: 1, minWidth: '180px' } }, titleOfItem(s)),
-        s.ticket && h('span', { style: { ...S.mono, fontSize: '11px', color: 'var(--ink-3)' } }, s.ticket),
+        s.ticket && h('span', { style: { ...S.mono, fontSize: '12px', color: 'var(--ink-3)' } }, s.ticket),
         h('span', { style: S.meta }, s.project),
-        h('span', { style: { ...S.mono, fontSize: '11px', color: 'var(--green)' } }, dur(ts(s.closed) - ts(s.created)))))
+        h('span', { style: { ...S.mono, fontSize: '12px', color: 'var(--green)' } }, dur(ts(s.closed) - ts(s.created)))))
         : h('span', { style: S.meta }, `Nothing closed in ${PERIOD_DAYS} days.`)),
     h('section', { style: { ...S.card, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '6px' } },
-      h('h2', { style: { ...S.h2, fontSize: '16px' } }, 'Log'),
+      h('h2', { style: S.h2 }, 'Log'),
       notes.length ? notes.map((n, i) => h('span', { key: i, style: { color: 'var(--ink-2)' } }, `${n.project} · ${n.title} `, h('span', { style: S.meta }, `· ${n.meta} · ${ago(n.date, now)} ago`)))
         : h('span', { style: S.meta }, 'Your discards and their reasons show up here, with the notes from Kioku project brains.')))
 }
@@ -265,15 +265,15 @@ function View({ forge }: PanelProps) {
     await forge.route('/decide', { method: 'POST', body: { ...note.undo, kind: 'clear' } })
     setNote(null); void reload()
   }
-  const tabBtn = (k: 'now' | 'history', label: string) => h('button', { type: 'button', role: 'tab', 'aria-selected': tab === k, onClick: () => setTab(k), style: { border: 0, cursor: 'pointer', padding: '5px 14px', borderRadius: '9px', font: 'inherit', fontSize: '12px', fontWeight: 600, background: tab === k ? 'var(--card-2)' : 'transparent', color: tab === k ? 'var(--ink)' : 'var(--ink-3)' } }, label)
+  const tabBtn = (k: 'now' | 'history', label: string) => h('button', { type: 'button', role: 'tab', 'aria-selected': tab === k, onClick: () => setTab(k), style: { border: 0, cursor: 'pointer', padding: '5px 13px', borderRadius: '14px', font: 'inherit', fontSize: '13px', fontWeight: 500, background: tab === k ? 'var(--seg-on)' : 'transparent', boxShadow: tab === k ? '0 1px 3px rgba(0,0,0,.2)' : 'none', color: tab === k ? 'var(--ink)' : 'var(--ink-2)' } }, label)
 
   return h('div', { style: { padding: '18px 22px 28px', display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '1400px', margin: '0 auto', color: 'var(--ink)', fontSize: 'var(--fs-body)' } },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } },
-      h('span', { style: { color: 'var(--ink-2)', fontSize: 'var(--fs-head)', fontFamily: 'var(--serif)' } }, 'Your projects at a glance'),
+      h('span', { style: { color: 'var(--ink-2)', fontSize: '14px' } }, 'Your projects at a glance'),
       h('span', { style: { flex: 1 } }),
-      h('div', { role: 'tablist', 'aria-label': 'View', style: { display: 'flex', gap: '2px', padding: '3px', borderRadius: '12px', background: 'var(--bg-2)', boxShadow: '0 0 0 1px var(--hair)' } }, tabBtn('now', 'Now'), tabBtn('history', 'History'))),
+      h('div', { role: 'tablist', 'aria-label': 'View', style: { display: 'flex', padding: '2px', borderRadius: '16px', background: 'var(--fill)' } }, tabBtn('now', 'Now'), tabBtn('history', 'History'))),
     error && h('div', { style: { color: 'var(--red-ink)' } }, error),
-    !data && !error && h('div', { style: S.meta }, 'Rady is reading sessions, PRs and Kioku…'),
+    !data && !error && h('div', { style: S.meta }, 'Rady is reading sessions, PRs and Kioku'),
     data && h(ProjectTiles, { tiles, quiet, filter, setFilter: (k: string) => { setFilter(k); setMenu(null) } }),
     data && tab === 'history' && h(History, { projects, filter, now }),
     data && tab === 'now' && h('div', { style: { display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'flex-start' } },
@@ -282,13 +282,14 @@ function View({ forge }: PanelProps) {
         h('div', { style: { display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${selItem ? 190 : 220}px, 1fr))`, gap: '10px' } },
           COLUMNS.map(c => {
             const list = shown.filter(it => it.col === c.key).sort(byUrgency)
-            return h('section', { key: c.key, 'aria-label': c.name, style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: 'var(--r-lg)', background: 'var(--bg-2)', boxShadow: '0 0 0 1px var(--hair-soft)', minHeight: '240px' } },
-              h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '2px 4px 6px', borderBottom: `2px solid ${COLUMN_COLOR[c.key]}` } },
+            return h('section', { key: c.key, 'aria-label': c.name, style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 8px 8px', borderRadius: 'var(--r-lg)', background: 'var(--fill)', minHeight: '240px' } },
+              h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 6px 4px' } },
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-                  h('h2', { style: { margin: 0, fontFamily: 'var(--serif)', fontWeight: 700, fontSize: '15px' } }, c.name),
+                  h('span', { 'aria-hidden': 'true', style: { width: '8px', height: '8px', borderRadius: '50%', background: COLUMN_COLOR[c.key] } }),
+                  h('h2', { style: S.h2 }, c.name),
                   h('span', { style: { flex: 1 } }),
-                  h('span', { style: { minWidth: '22px', textAlign: 'center', fontFamily: 'var(--pixel)', fontSize: '13px', borderRadius: '6px', background: 'var(--led-bg)', color: COLUMN_COLOR[c.key] } }, list.length)),
-                h('span', { style: { fontSize: '11px', color: 'var(--ink-3)' } }, c.hint)),
+                  h('span', { style: { ...S.num, fontSize: '15px', color: 'var(--ink-2)' } }, list.length)),
+                h('span', { style: { fontSize: '12px', color: 'var(--ink-3)' } }, c.hint)),
               list.length
                 ? list.map(it => h(Card, {
                     key: it.s.key, item: it, now, rank: rankOf.get(it.s.key), isTop: it.s.key === top, selected: it.s.key === sel, menuOpen: menu === it.s.key,
@@ -296,23 +297,23 @@ function View({ forge }: PanelProps) {
                     onMenu: () => setMenu(menu === it.s.key ? null : it.s.key),
                     onAction: (kind: ActionKind) => act(it, kind),
                   }))
-                : h('div', { style: { padding: '18px 8px', textAlign: 'center', color: 'var(--ink-3)', fontSize: '12px', border: '1px dashed var(--hair-2)', borderRadius: 'var(--r-md)' } }, 'Nothing here'))
+                : h('div', { style: { padding: '18px 8px', textAlign: 'center', color: 'var(--ink-3)', fontSize: '13px' } }, 'Nothing here'))
           })),
-        h('section', { 'aria-label': 'Paused', style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '8px 12px', borderRadius: 'var(--r-md)', background: 'var(--bg-2)', boxShadow: '0 0 0 1px var(--hair-soft)' } },
+        h('section', { 'aria-label': 'Paused', style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '10px 16px', borderRadius: 'var(--r-lg)', background: 'var(--fill)' } },
           h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)' } }, h(Icon, { d: 'M9 6v12M15 6v12' }), 'Paused'),
-          h('span', { style: { fontSize: '11px', color: 'var(--ink-3)' } }, 'out of the flow until you pick it up'),
-          shown.filter(it => it.col === 'parked').map(it => h('button', { type: 'button', key: it.s.key, onClick: () => { setSel(it.s.key); setMode(null) }, style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', padding: '4px 10px', borderRadius: '10px', background: sel === it.s.key ? 'var(--card-2)' : 'var(--card)', border: '1px solid var(--hair)', color: 'var(--ink)', font: 'inherit', fontSize: '12px' } },
-            h('span', { style: { width: '4px', height: '14px', borderRadius: '2px', background: hueVar(it.s.project) } }), titleOfItem(it.s), h('span', { style: { color: 'var(--ink-3)' } }, plain(it, now)))),
+          h('span', { style: { fontSize: '12px', color: 'var(--ink-3)' } }, 'out of the flow until you pick it up'),
+          shown.filter(it => it.col === 'parked').map(it => h('button', { type: 'button', key: it.s.key, onClick: () => { setSel(it.s.key); setMode(null) }, style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', padding: '4px 10px', borderRadius: '10px', background: sel === it.s.key ? 'var(--fill-2)' : 'var(--raise)', border: 0, color: 'var(--ink)', font: 'inherit', fontSize: '12px' } },
+            h('span', { 'aria-hidden': 'true', style: { width: '8px', height: '8px', borderRadius: '50%', background: hueVar(it.s.project) } }), titleOfItem(it.s), h('span', { style: { color: 'var(--ink-3)' } }, plain(it, now)))),
           !shown.some(it => it.col === 'parked') && h('span', { style: { fontSize: '12px', color: 'var(--ink-3)' } }, 'Nothing paused')),
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--ink-3)', padding: '0 4px' } },
           h('span', { style: { width: '8px', height: '8px', borderRadius: '99px', background: 'var(--green)' } }),
           `${running} more session${running === 1 ? '' : 's'} with nothing pending.`)),
       selItem && h(Panel, { key: selItem.s.key, item: selItem, mode, setMode, forge, answers: data.answers, now, toast, onDone: () => void reload(), onClose: () => { setSel(null); setMode(null) } })),
 
-    data && h('footer', { style: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '12px', borderTop: '1px solid var(--hair-soft)', fontSize: '12px', color: 'var(--ink-3)' } },
+    data && h('footer', { style: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '12px', borderTop: '.5px solid var(--hair)', fontSize: '12px', color: 'var(--ink-3)' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } },
         h('span', null, `Rady read ${data.sessions.filter(s => s.status === 'active').length} active sessions ${ago(data.at, now)} ago`),
-        h('button', { type: 'button', onClick: () => void reload(), disabled: busy, style: S.link }, busy ? 'reading…' : 'refresh'),
+        h('button', { type: 'button', onClick: () => void reload(), disabled: busy, style: S.link }, busy ? 'reading' : 'refresh'),
         h('button', { type: 'button', 'aria-expanded': diag, onClick: () => setDiag(!diag), style: S.link }, diag ? 'hide diagnostics' : 'diagnostics')),
       diag && h('ul', { style: { margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '2px' } },
         h('li', null, data.skipped ? `PRs read for the ${REVIEW_CAP} most recent active sessions; ${data.skipped} not read` : 'PRs read for every active session'),
@@ -320,7 +321,7 @@ function View({ forge }: PanelProps) {
         h('li', null, `${projects.filter(p => !p.chain.length).length} of ${projects.length} projects have no Kioku project brain`),
         h('li', null, '“Where did it leave off?” uses the model from Settings (Haiku by default)'))),
 
-    note && h('div', { role: 'status', style: { position: 'fixed', left: '50%', bottom: '20px', transform: 'translateX(-50%)', zIndex: 60, display: 'flex', alignItems: 'center', gap: '14px', padding: '10px 14px', borderRadius: 'var(--r-md)', background: 'var(--card-2)', boxShadow: 'var(--shadow-l)' } },
+    note && h('div', { role: 'status', style: { position: 'fixed', left: '50%', bottom: '20px', transform: 'translateX(-50%)', zIndex: 60, display: 'flex', alignItems: 'center', gap: '14px', padding: '10px 14px', borderRadius: '14px', background: 'var(--glass-solid)', boxShadow: 'var(--sh-float)' } },
       h('span', { style: { width: '8px', height: '8px', borderRadius: '99px', background: 'var(--green)' } }),
       h('span', null, note.text),
       note.undo && h('button', { type: 'button', onClick: () => void undo(), style: { background: 'none', border: 0, cursor: 'pointer', color: 'var(--blue-ink)', fontWeight: 600, fontSize: '12px', padding: 0 } }, 'Undo')))

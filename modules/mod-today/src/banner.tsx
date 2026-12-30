@@ -1,32 +1,25 @@
 import type { ComponentChildren } from 'preact'
 import { definePanel, type PanelProps } from '@forge-dev/sdk'
 import { bannerSummary, inboxGroups, failedLine, FIRST_READING_NOTE, groupLine, groupProblems, loadFailedLine, notesLine, problemsLabel, summaryText, urgentRows } from './ops'
-import { Btn, ghostStyle, PendingRow, primaryStyle, readLine, ReadingLine, requestStartDay, Row, shortDay, soft, useActing, useDigest, useProjects } from './rows'
+import { Btn, ghostStyle, PendingRow, primaryStyle, readLine, ReadingLine, requestStartDay, Row, shortDay, useActing, useDigest, useProjects } from './rows'
 
-function shell(children: ComponentChildren) {
-  return (
-    <div style={{ position: 'relative', borderRadius: '14px', padding: '1px', background: `linear-gradient(135deg, ${soft('--blue', 55)}, ${soft('--purple', 40)} 45%, var(--hair) 80%)`, boxShadow: `0 8px 30px ${soft('--blue', 8)}` }}>
-      <div style={{ borderRadius: '13px', background: 'radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--blue) 12%, var(--card)) 0%, var(--card) 55%)' }}>{children}</div>
-    </div>
-  )
-}
+const shell = (children: ComponentChildren) => <div class="ui-group">{children}</div>
 
 // the one-line states: a title, what follows it, and the buttons at the end
 function Strip({ title, children, actions, below }: { title: string; children?: ComponentChildren; actions: ComponentChildren; below?: ComponentChildren }) {
   return shell(
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--ink-2)', flexWrap: 'wrap' }}>
-        <span style={{ color: 'var(--orange)' }}>☀︎</span>
-        <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{title}</b>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', padding: '10px 18px', fontSize: '13px', color: 'var(--ink-2)', flexWrap: 'wrap' }}>
+        <b style={{ color: 'var(--ink)', fontSize: '15px', fontWeight: 600 }}>{title}</b>
         {children}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>{actions}</span>
       </div>
-      {below && <div style={{ padding: '0 10px 8px' }}>{below}</div>}
+      {below && <div style={{ padding: '0 12px 12px' }}>{below}</div>}
     </>,
   )
 }
 
-const small = { ...ghostStyle, border: '1px solid var(--hair-2)', fontSize: '11.5px', padding: '2px 8px', color: 'var(--ink)' }
+const small = { ...ghostStyle, background: 'var(--fill)', padding: '2px 10px', color: 'var(--ink)' }
 const linkStyle = { font: 'inherit', fontSize: 'inherit', padding: 0, border: 0, background: 'none', cursor: 'pointer' }
 
 function Banner({ forge }: PanelProps) {
@@ -36,7 +29,7 @@ function Banner({ forge }: PanelProps) {
   const acting = useActing(forge, digest?.date, reload, hurry)
   const reading = reply?.reading
   const isReading = acting.refreshing || !!reading
-  const refreshBtn = <Btn label={isReading ? 'Reading…' : 'Refresh'} style={ghostStyle} disabled={isReading} onClick={acting.refresh} />
+  const refreshBtn = <Btn label={isReading ? 'Reading' : 'Refresh'} style={ghostStyle} disabled={isReading} onClick={acting.refresh} />
   const failure = (text: string) => <span style={{ color: 'var(--red)' }}>· {text}</span>
   if (!reply && !error) return null
   if (reply && !reply.enabled) {
@@ -70,14 +63,14 @@ function Banner({ forge }: PanelProps) {
   const notes = notesLine(digest.notes)
   const status = [isReading ? null : readLine(digest), reply.firstReading ? FIRST_READING_NOTE : null, notes].filter(Boolean).join(' · ')
   const statusLine = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: 'var(--ink-3)', padding: '2px 6px 0', minWidth: 0 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', flexWrap: 'wrap', fontSize: '12px', color: 'var(--ink-3)', padding: '2px 6px 0', minWidth: 0 }}>
       {isReading ? <ReadingLine reading={reading} /> : <span title={status} style={{ minWidth: 0, flexShrink: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status}</span>}
       {digest.error && <span style={{ color: 'var(--red)' }}>{failedLine(digest.error)}</span>}
       {problems.length === 1 && (
-        <span role="alert" title={problems[0].reasons.join('\n')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--ink-2)' }}>
+        <span role="alert" title={problems[0].reasons.join('\n')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px 6px', flexWrap: 'wrap', color: 'var(--ink-2)' }}>
           <span style={{ color: 'var(--orange)' }}>⚠</span>
           {groupLine(problems[0])}
-          <Btn label={acting.retrying === problems[0].account ? 'Reading…' : 'Retry'} style={small} disabled={acting.busy} onClick={() => acting.retry(problems[0].account)} />
+          <Btn label={acting.retrying === problems[0].account ? 'Reading' : 'Retry'} style={small} disabled={acting.busy} onClick={() => acting.retry(problems[0].account)} />
           <Btn label="Reconnect" style={{ ...small, ...ghostStyle, padding: '2px 8px' }} disabled={acting.busy} onClick={() => acting.reconnect(problems[0].account)} />
         </span>
       )}
@@ -100,7 +93,7 @@ function Banner({ forge }: PanelProps) {
     >
       <span>· {summaryText(summary)} ·</span>
       <button type="button" onClick={() => forge.openPage()} style={{ ...linkStyle, fontWeight: 600, color: 'var(--blue)' }}>Open Today →</button>
-      {needing > 0 && <button type="button" onClick={() => { requestStartDay(); forge.openPage() }} style={{ ...linkStyle, fontWeight: 600, color: 'var(--purple)' }}>Start the day →</button>}
+      {needing > 0 && <button type="button" onClick={() => { requestStartDay(); forge.openPage() }} style={{ ...linkStyle, fontWeight: 600, color: 'var(--blue)' }}>Start the day →</button>}
     </Strip>
   )
 }

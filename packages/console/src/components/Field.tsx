@@ -1,6 +1,6 @@
 import { type FunctionComponent, type ComponentChildren } from 'preact'
 
-export const labelStyle = { fontSize: '12px', color: 'var(--ink-2)' }
+export const labelStyle = { fontSize: '13px', color: 'var(--ink-2)' }
 
 // the value of the input, select or textarea an event came from
 export const inputValue = (e: Event): string => (e.target as HTMLInputElement).value

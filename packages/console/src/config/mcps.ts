@@ -1,6 +1,9 @@
 import { signal } from '@preact/signals'
 import { requestJson } from './api.js'
 
+// where a claude.ai connector signs in again
+export const CONNECTORS_URL = 'https://claude.ai/settings/connectors'
+
 export interface ToolsMcp { name: string; type: string; source: string; url?: string }
 export interface ToolsPlugin { name: string; enabled: boolean; hasMcp: boolean; mcpName?: string; mcpType?: string; marketplace: string }
 export interface ToolsConnector { name: string; status: 'connected' | 'needs_auth'; tools: number }
@@ -28,7 +31,7 @@ export const connectorPrefix = (name: string): string => `mcp__claude_ai_${toolN
 export interface LoadedMcp { name: string; title: string; prefix: string; claudeAi?: boolean }
 
 const connectorTitle = (c: ToolsConnector): string =>
-  c.status === 'needs_auth' ? 'claude.ai connector · needs sign-in again in claude.ai' : `claude.ai connector · ${c.tools} tool${c.tools === 1 ? '' : 's'}`
+  c.status === 'needs_auth' ? 'claude.ai connector, sign in again in claude.ai' : `claude.ai connector, ${c.tools} tool${c.tools === 1 ? '' : 's'}`
 
 // MCP servers Claude Code will load: the configured ones, those of enabled plugins and the account's claude.ai connectors
 export function loadedMcps(tools: ToolsInfo): LoadedMcp[] {
@@ -39,6 +42,25 @@ export function loadedMcps(tools: ToolsInfo): LoadedMcp[] {
   const connectors = (tools.claudeAi?.connectors ?? [])
     .map(c => ({ name: c.name, title: connectorTitle(c), prefix: connectorPrefix(c.name), claudeAi: true }))
   return [...own, ...fromPlugins, ...connectors]
+}
+
+// why the claude.ai connectors are missing, when they are
+export function connectorsNote(claudeAi: ToolsClaudeAi | undefined): string | null {
+  if (!claudeAi || claudeAi.state === 'ok') return null
+  if (claudeAi.state === 'not_connected') return 'No claude.ai connectors: this account is not signed in to claude.ai.'
+  if (claudeAi.state === 'disabled') return 'claude.ai connectors are off in this account’s settings.'
+  return `claude.ai connectors could not be read: ${claudeAi.detail ?? claudeAi.state}`
+}
+
+// what each project and account loads, as last read; null when it could not be
+const startTools = signal<Record<string, ToolsInfo | null>>({})
+const toolsKey = (project: string, account: string) => `${account} ${project}`
+export const startToolsOf = (project: string, account: string): ToolsInfo | null | undefined => startTools.value[toolsKey(project, account)]
+export async function loadStartTools(project: string, account: string): Promise<void> {
+  const [tools] = await Promise.all([requestJson<ToolsInfo>('GET', toolsUrl(project, account)).catch(() => null), loadMcpDefaults()])
+  const key = toolsKey(project, account)
+  // a failed reading keeps the last good one
+  startTools.value = { ...startTools.value, [key]: tools ?? startTools.value[key] ?? null }
 }
 
 export type McpMode = 'defaults' | 'none' | 'all'
@@ -80,7 +102,7 @@ export function disabledFor(mcps: LoadedMcp[], mode: McpMode, names: string[] | 
 // the server takes up to 64 prefixes
 export const MAX_DISABLED = 64
 
-// for a start without the MCP chips (start card, voice): read what would load and turn the rest off
+// for a start whose MCPs were not picked: read what would load and turn the rest off
 export async function disabledMcpsFor(project: string | undefined, account: string, mode: McpMode): Promise<string[]> {
   if (mode === 'all') return []
   const [names, tools] = await Promise.all([

@@ -14,13 +14,14 @@ const themeBtn = document.querySelector('[data-theme-toggle]');
 
 function applyTheme(theme) {
   root.dataset.theme = theme;
-  themeBtn.textContent = theme === 'light' ? '☾' : '☀';
+  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#DDDDE1' : '#0E0E0F';
 }
 
 function toggleTheme() {
   const next = root.dataset.theme === 'light' ? 'dark' : 'light';
   store('forge-theme', next);
   applyTheme(next);
+  slots.forEach(retheme);
 }
 
 applyTheme(root.dataset.theme);
@@ -32,30 +33,26 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Start card: classify the input like the console's start card does, and tint the card by type.
+// The start field: say what a link is, as the console does
 const card = document.querySelector('[data-start-card]');
 const input = document.querySelector('[data-task]');
-const tile = document.querySelector('[data-type-tile]');
 const label = document.querySelector('[data-type-label]');
 const msg = document.querySelector('[data-type-msg]');
 
 function detect(value) {
   const v = value.trim();
-  const dev = { label: 'Dev', glyph: 'D', type: 'task' };
-  if (!v) return { ...dev, msg: 'Type a name and Orky starts a dev task on your last project.' };
+  if (!v) return { type: 'task', msg: 'Paste a link or say what you need.' };
   const pr = v.match(/github\.com\/[^/]+\/([^/]+)\/pull\/\d+/);
-  if (pr) return { label: 'Review', glyph: 'R', type: 'review', msg: `Pull request detected — this becomes a review on ${pr[1]}, run by Codex.` };
-  if (/^[A-Z]{2,6}-\d+/.test(v)) return { ...dev, msg: 'Linear issue detected — Orky pulls the title and starts a dev task.' };
-  if (/notion\.(so|site)/.test(v)) return { ...dev, msg: 'Notion page detected — Orky reads it and starts a dev task.' };
-  if (/^https?:\/\//.test(v)) return { ...dev, msg: 'Link detected — Orky starts a dev task with it as context.' };
-  return { ...dev, msg: `Dev task “${v}” on your last project, in its own git worktree.` };
+  if (pr) return { type: 'review', msg: `A pull request. Orky starts a review of it on ${pr[1]}.` };
+  if (/linear\.app/.test(v)) return { type: 'task', msg: 'A Linear issue. The agent reads it and starts in its own worktree.' };
+  if (/notion\.(so|site)/.test(v)) return { type: 'task', msg: 'A Notion page. The agent reads it and starts in its own worktree.' };
+  return { type: 'task', msg: 'A new task on your last project, in its own worktree.' };
 }
 
 function renderDetection() {
   const d = detect(input.value);
-  tile.textContent = d.glyph;
   card.dataset.type = d.type;
-  label.textContent = d.label;
+  label.textContent = d.type === 'review' ? 'Review' : 'Dev';
   msg.textContent = d.msg;
 }
 
@@ -83,46 +80,6 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
   });
 });
 
-// Floating session card: a demo context reading that climbs, turns to "Waiting for you" near the top, and resets.
-const ctxPct = document.querySelector('[data-ctx-pct]');
-const ctxMeta = document.querySelector('[data-ctx-meta]');
-const ctxLed = document.querySelector('[data-ctx-led]');
-const heroState = document.querySelector('[data-hero-state]');
-const heroStateLabel = document.querySelector('[data-hero-state-label]');
-const heroDot = heroState.querySelector('.dot');
-let ctx = 41;
-
-function renderSession() {
-  const waiting = ctx >= 80;
-  ctxPct.textContent = ctx;
-  ctxMeta.textContent = `${(ctx * 3.1).toFixed(0)}k · $${(ctx * 0.058).toFixed(2)}`;
-  ctxLed.style.setProperty('--lc', waiting ? 'var(--state-wait)' : '');
-  heroState.style.setProperty('--c', waiting ? 'var(--state-wait)' : 'var(--state-work)');
-  heroDot.classList.toggle('live', !waiting);
-  heroStateLabel.textContent = waiting ? 'Waiting for you' : 'Working';
-}
-
-function stepSession() {
-  ctx = ctx >= 92 ? 14 : ctx + 1 + Math.floor(Math.random() * 3);
-  renderSession();
-}
-
-// the demo only ticks while the hero is on screen
-let sessionTimer = 0;
-function runSession(on) {
-  if (on && !sessionTimer) sessionTimer = setInterval(stepSession, 2200);
-  if (!on && sessionTimer) {
-    clearInterval(sessionTimer);
-    sessionTimer = 0;
-  }
-}
-
-renderSession();
-if (!reduced) {
-  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => runSession(e.isIntersecting)).observe(document.querySelector('.hero'));
-  else runSession(true);
-}
-
 // Videos: files and step lists come from videos/manifest.json; a slot it doesn't list keeps its placeholder frame.
 const slots = [...document.querySelectorAll('[data-video]')].map((el) => ({
   el,
@@ -142,6 +99,21 @@ const slots = [...document.querySelectorAll('[data-video]')].map((el) => ({
 }));
 const slotOf = new Map(slots.map((s) => [s.el, s]));
 
+const fileOf = (s) => `videos/${s.id}-${root.dataset.theme}`;
+
+// the recordings exist in both themes: change file, keep the moment
+function retheme(s) {
+  if (!s.loaded || s.failed) return;
+  const t = s.video.currentTime;
+  const playing = !s.video.paused;
+  s.video.poster = `${fileOf(s)}.jpg`;
+  s.video.src = `${fileOf(s)}.mp4`;
+  s.video.addEventListener('loadedmetadata', () => {
+    s.video.currentTime = t;
+    if (playing) play(s);
+  }, { once: true });
+}
+
 function markReady(s) {
   s.el.classList.add('is-ready');
 }
@@ -149,18 +121,11 @@ function markReady(s) {
 function loadSlot(s) {
   if (s.loaded) return;
   s.loaded = true;
-  const base = `videos/${s.id}`;
+  const base = fileOf(s);
   const poster = new Image();
   poster.onload = () => { s.video.poster = poster.src; markReady(s); };
   poster.src = `${base}.jpg`;
-  const sources = [['webm', 'video/webm'], ['mp4', 'video/mp4']].map(([ext, type]) => {
-    const src = document.createElement('source');
-    src.src = `${base}.${ext}`;
-    src.type = type;
-    s.video.append(src);
-    return src;
-  });
-  sources[sources.length - 1].addEventListener('error', () => failSlot(s));
+  s.video.src = `${base}.mp4`;
   s.video.addEventListener('error', () => failSlot(s));
   s.video.addEventListener('loadeddata', () => markReady(s), { once: true });
   s.video.preload = s.autoplay ? 'auto' : 'metadata';
@@ -191,7 +156,7 @@ function wantsAutoplay(s) {
 function syncToggle(s) {
   if (!s.toggle) return;
   const playing = !s.video.paused;
-  s.toggle.textContent = playing ? 'Pause' : 'Play';
+  s.toggle.classList.toggle('is-playing', playing);
   s.toggle.setAttribute('aria-label', playing ? 'Pause video' : 'Play video');
 }
 
@@ -232,13 +197,12 @@ function highlight(s, t) {
 function renderSteps(s) {
   const steps = s.meta?.steps;
   if (!s.stepsEl || !steps?.length) return;
-  s.stepsEl.replaceChildren(...steps.map((step, i) => {
+  s.stepsEl.replaceChildren(...steps.map((step) => {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'step-btn';
-    btn.innerHTML = '<span class="step-n"></span><span class="step-label"></span><span class="step-bar" aria-hidden="true"><i></i></span>';
-    btn.querySelector('.step-n').textContent = String(i + 1);
+    btn.innerHTML = '<span class="step-bar" aria-hidden="true"><i></i></span><span class="step-label"></span>';
     btn.querySelector('.step-label').textContent = step.label;
     btn.addEventListener('click', () => seek(s, step.start));
     li.append(btn);
@@ -279,18 +243,13 @@ function setupSlot(s) {
   s.video.addEventListener('play', () => syncToggle(s));
   s.video.addEventListener('pause', () => syncToggle(s));
   s.toggle?.addEventListener('click', () => togglePlay(s));
-  s.el.querySelector('.vid-stage').addEventListener('click', () => togglePlay(s));
+  s.video.addEventListener('click', () => togglePlay(s));
   if (s.toggle) s.toggle.hidden = false;
   syncToggle(s);
 }
 
-// a poster set in the HTML (the hero's) shows before the manifest arrives
-slots.forEach((s) => {
-  if (!s.video.getAttribute('poster')) return;
-  const img = new Image();
-  img.onload = () => markReady(s);
-  img.src = s.video.getAttribute('poster');
-});
+// the first poster shows before the manifest arrives
+slots.filter((s) => s.autoplay).forEach((s) => { s.video.poster = `${fileOf(s)}.jpg`; });
 
 async function readManifest() {
   try {
@@ -355,25 +314,3 @@ fetch('https://api.github.com/repos/avarajar/orky')
     });
   })
   .catch(() => {});
-
-// Reveal on scroll. The hidden state is set here so the page reads fine without JS.
-if (!reduced && 'IntersectionObserver' in window) {
-  const targets = [...document.querySelectorAll('[data-reveal] > *')];
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      e.target.style.opacity = '1';
-      e.target.style.transform = 'none';
-      // Hand the element back to its stylesheet transitions (card hover lifts).
-      e.target.addEventListener('transitionend', () => e.target.removeAttribute('style'), { once: true });
-      io.unobserve(e.target);
-    });
-  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.08 });
-  targets.forEach((el, i) => {
-    const delay = (i % 4) * 70;
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(16px)';
-    el.style.transition = `opacity .6s var(--ease) ${delay}ms, transform .6s var(--ease) ${delay}ms`;
-    io.observe(el);
-  });
-}

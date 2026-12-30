@@ -6,8 +6,8 @@
   "scope": "/phone",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0B0D22",
-  "theme_color": "#0B0D22",
+  "background_color": "#0E0E0F",
+  "theme_color": "#0E0E0F",
   "icons": [
     {
       "src": "/orky-192.png",

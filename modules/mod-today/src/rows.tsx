@@ -25,7 +25,7 @@ export function accountToken(name: string): string {
 export function AccountChip({ account }: { account: string }) {
   const token = accountToken(account)
   return (
-    <span title={`Account ${account}`} style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${token})`, background: soft(token, 15) }}>{account}</span>
+    <span title={`Account ${account}`} style={{ fontSize: '12px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${token})`, background: soft(token, 15) }}>{account}</span>
   )
 }
 
@@ -327,7 +327,7 @@ const KIND: Record<Kind, { label: string; token: string }> = {
 export function KindPill({ kind }: { kind: Kind }) {
   const k = KIND[kind]
   return (
-    <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${k.token})`, background: soft(k.token, 15) }}>{k.label}</span>
+    <span style={{ fontSize: '12px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${k.token})`, background: soft(k.token, 15) }}>{k.label}</span>
   )
 }
 
@@ -336,25 +336,25 @@ export function Avatar({ who }: { who: string }) {
   let h = 0
   for (const c of who) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return (
-    <span style={{ width: '16px', height: '16px', borderRadius: '50%', display: 'inline-grid', placeItems: 'center', fontSize: '8.5px', fontWeight: 700, color: '#fff', background: `var(${AVATARS[h % AVATARS.length]})` }}>{initials}</span>
+    <span style={{ width: '16px', height: '16px', borderRadius: '50%', display: 'inline-grid', placeItems: 'center', fontSize: '8.5px', fontWeight: 600, color: '#fff', background: `var(${AVATARS[h % AVATARS.length]})` }}>{initials}</span>
   )
 }
 
 export const Sep = () => <span style={{ color: 'var(--ink-3)' }}>·</span>
-export const strong = (t: string) => <b style={{ color: 'var(--ink)', fontWeight: 550 }}>{t}</b>
+export const strong = (t: string) => <b style={{ color: 'var(--ink)', fontWeight: 500 }}>{t}</b>
 
 export function LiveChip({ label }: { label: string }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--teal)' }}>
-      <i style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--teal)', boxShadow: `0 0 0 3px ${soft('--teal', 25)}` }} />
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--teal)' }}>
+      <i style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--teal)' }} />
       {label}
     </span>
   )
 }
 
-const buttonStyle = { font: 'inherit', fontSize: '12px', fontWeight: 550, borderRadius: '8px', padding: '5px 11px', border: '1px solid var(--hair-2)', background: 'var(--card-2, var(--elev))', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' as const }
-export const ghostStyle = { ...buttonStyle, border: '1px solid transparent', background: 'transparent', color: 'var(--ink-2)' }
-export const primaryStyle = { ...buttonStyle, background: 'var(--blue)', borderColor: 'transparent', color: '#fff', boxShadow: `0 2px 8px ${soft('--blue', 35)}` }
+const buttonStyle = { font: 'inherit', fontSize: '13px', fontWeight: 500, lineHeight: '18px', borderRadius: '99px', padding: '5px 13px', border: 0, background: 'var(--fill)', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' as const }
+export const ghostStyle = { ...buttonStyle, background: 'transparent', color: 'var(--ink-2)' }
+export const primaryStyle = { ...buttonStyle, fontWeight: 600, background: 'var(--btn-b)', color: 'var(--btn-ink)' }
 
 export const Btn: FunctionComponent<{ label: string; style?: Record<string, string | number>; disabled?: boolean; title?: string; onClick: () => void }> = ({ label, style = buttonStyle, disabled, title, onClick }) => (
   <button type="button" title={title} disabled={disabled} style={{ ...style, opacity: disabled ? 0.55 : 1, cursor: disabled ? 'default' : 'pointer', transition: 'opacity .2s var(--ease)' }} onClick={onClick}>{label}</button>
@@ -362,7 +362,7 @@ export const Btn: FunctionComponent<{ label: string; style?: Record<string, stri
 
 export function ProjectPicker({ projects, value, onChange }: { projects: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <select aria-label="Project" value={value} onChange={e => onChange((e.target as HTMLSelectElement).value)} style={{ font: 'inherit', fontSize: '12px', padding: '4px 6px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'var(--card)', color: 'var(--ink)' }}>
+    <select aria-label="Project" value={value} onChange={e => onChange((e.target as HTMLSelectElement).value)} style={{ font: 'inherit', fontSize: '13px', height: '28px', padding: '0 8px', borderRadius: '8px', border: 0, boxShadow: 'var(--well-in)', background: 'var(--well)', color: 'var(--ink)' }}>
       <option value="">Project…</option>
       {projects.map(p => <option key={p} value={p}>{p}</option>)}
     </select>
@@ -373,34 +373,34 @@ export function outcome(item: Item): ComponentChildren {
   const s = item.startedSession
   const where = s ? `${s.project} / ${s.sessionDir}` : ''
   if (item.kind === 'research') return <LiveChip label={`Researching${where ? ` · ${where}` : ''}`} />
-  if (item.kind === 'to-task') return <span style={{ fontSize: '11.5px', color: 'var(--green)' }}>Sent</span>
-  return <span style={{ fontSize: '11.5px', color: 'var(--green)' }}>Started{where ? ` · ${where}` : ''}</span>
+  if (item.kind === 'to-task') return <span style={{ fontSize: '12px', color: 'var(--green)' }}>Sent</span>
+  return <span style={{ fontSize: '12px', color: 'var(--green)' }}>Started{where ? ` · ${where}` : ''}</span>
 }
 
 export const sourceOf = (p: { source: Item['source'] }) => SOURCE_LABEL[p.source]
-const mono = { fontFamily: 'var(--mono, ui-monospace, monospace)', fontSize: '11.5px', color: 'var(--ink-2)', fontWeight: 500 }
+const mono = { fontFamily: 'var(--mono, ui-monospace, monospace)', fontSize: '12px', color: 'var(--ink-2)', fontWeight: 500 }
 
 // a one-line row: icon, key, title, account, age and the primary button; a click opens the rest
 function Line({ source, keyText, title, account, when, primary, children, dim }: { source: Item['source']; keyText?: string; title: string; account?: string; when: string; primary: ComponentChildren; children: ComponentChildren; dim?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
-    <div style={{ borderRadius: '9px', background: open ? soft('--ink', 3) : 'transparent', border: `1px solid ${open ? 'var(--hair)' : 'transparent'}`, opacity: dim ? 0.55 : 1, transition: 'background .2s var(--ease)' }}>
+    <div style={{ borderRadius: '9px', background: open ? 'var(--fill)' : 'transparent', opacity: dim ? 0.55 : 1, transition: 'background .2s var(--ease)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', minHeight: '30px' }}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', font: 'inherit', fontSize: '12.5px', textAlign: 'left', padding: 0, border: 0, background: 'none', color: 'var(--ink)', cursor: 'pointer' }}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', font: 'inherit', fontSize: '13px', textAlign: 'left', padding: 0, border: 0, background: 'none', color: 'var(--ink)', cursor: 'pointer' }}>
           <SourceIcon source={source} />
-          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 530 }}>{title}</span>
+          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{title}</span>
           {keyText && <span style={{ ...mono, flexShrink: 0, marginLeft: 'auto' }}>{keyText}</span>}
         </button>
         {account && <span style={{ flexShrink: 0 }}><AccountChip account={account} /></span>}
-        <span title={when} style={{ fontSize: '11px', color: 'var(--ink-3)', minWidth: '26px', textAlign: 'right' }}>{ageShort(when)}</span>
+        <span title={when} style={{ fontSize: '12px', color: 'var(--ink-3)', minWidth: '26px', textAlign: 'right' }}>{ageShort(when)}</span>
         {primary && <span style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>{primary}</span>}
       </div>
-      {open && <div style={{ padding: '2px 8px 9px 36px', display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '11.5px', color: 'var(--ink-2)' }}>{children}</div>}
+      {open && <div style={{ padding: '2px 8px 9px 36px', display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '12px', color: 'var(--ink-2)' }}>{children}</div>}
     </div>
   )
 }
 
-export const Quote = ({ text }: { text: string }) => <div style={{ fontSize: '12px', borderLeft: '2px solid var(--hair-2)', paddingLeft: '8px', fontStyle: 'italic' }}>“{text}”</div>
+export const Quote = ({ text }: { text: string }) => <div style={{ fontSize: '12px', color: 'var(--ink-2)' }}>“{text}”</div>
 
 export function OpenLink({ href, label }: { href: string; label: string }) {
   const safe = safeHref(href)
@@ -419,7 +419,7 @@ export const Row: FunctionComponent<{ item: Item; projects?: ProjectList; acting
   const go = <Btn label={item.state === 'failed' ? 'Retry' : verbFor(item.kind)} disabled={acting.busy || !op} onClick={() => op && acting.act(item, op, needsProject ? project : undefined)} />
   // a task that needs a project is started from the opened row
   const primary = open ? (needsProject ? null : go) : item.state === 'done' ? (
-    s ? <Btn label="Open session" onClick={() => forge.openSession(s.project, s.sessionDir)} /> : <span style={{ fontSize: '11.5px', color: 'var(--green)' }}>{item.kind === 'to-task' ? 'Sent' : 'Done'}</span>
+    s ? <Btn label="Open session" onClick={() => forge.openSession(s.project, s.sessionDir)} /> : <span style={{ fontSize: '12px', color: 'var(--green)' }}>{item.kind === 'to-task' ? 'Sent' : 'Done'}</span>
   ) : null
   return (
     <Line source={item.source} keyText={item.issueKey} title={titleFor(item)} account={item.account} when={item.when} primary={primary}>
@@ -458,7 +458,7 @@ export const PendingRow: FunctionComponent<{ item: PendingItem; projects?: Proje
   return (
     <Line source={item.source} keyText={item.issueKey} title={titleFor(item)} account={item.account} when={item.when} primary={primary}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${token})`, background: soft(token, 15) }}>{slack ? 'Waiting on you' : item.kind === 'ci' ? 'CI failing' : item.kind === 'review' ? 'Review requested' : item.state}</span>
+        <span style={{ fontSize: '12px', fontWeight: 600, padding: '2px 7px', borderRadius: '6px', whiteSpace: 'nowrap', color: `var(${token})`, background: soft(token, 15) }}>{slack ? 'Waiting on you' : item.kind === 'ci' ? 'CI failing' : item.kind === 'review' ? 'Review requested' : item.state}</span>
         {slack ? <span>{item.who} in {strong(item.where ?? '')}</span> : <span>{item.repo ? strong(item.repo) : null}{item.repo && item.state ? ' · ' : ''}{item.state}</span>}
         {item.project && <><Sep /><span>project {strong(item.project)}</span></>}
       </div>
@@ -477,7 +477,7 @@ export const PendingRow: FunctionComponent<{ item: PendingItem; projects?: Proje
 export function Pill({ label, n, on, token, onClick }: { label: string; n: number; on: boolean; token?: string; onClick: () => void }) {
   const tint = token ?? '--blue'
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', font: 'inherit', fontSize: '11.5px', cursor: 'pointer', padding: '3px 9px', borderRadius: '20px', color: on ? 'var(--ink)' : 'var(--ink-2)', border: `1px solid ${on ? `var(${tint})` : 'var(--hair)'}`, background: on ? soft(tint, 15) : 'var(--elev)' }}>
+    <button type="button" aria-pressed={on} onClick={onClick} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', font: 'inherit', fontSize: '13px', fontWeight: 500, lineHeight: '18px', cursor: 'pointer', padding: '4px 11px', borderRadius: '99px', color: on ? 'var(--ink)' : 'var(--ink-2)', border: 0, background: on ? soft(tint, 18) : 'var(--fill)' }}>
       {token && <i style={{ width: '7px', height: '7px', borderRadius: '50%', background: `var(${token})` }} />}
       {label} · {n}
     </button>
@@ -490,9 +490,9 @@ const READING_CSS = `
 @keyframes today-pulse { 0%, 100% { opacity: .55 } 50% { opacity: 1 } }
 .today-spin { animation: today-spin .8s linear infinite }
 .today-pulse { animation: today-pulse 1.4s ease-in-out infinite }
-.today-inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: calc(100vh - 250px); min-height: 440px; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden }
-.today-list { display: flex; flex-direction: column; min-height: 0; background: var(--card); border-right: 1px solid var(--hair) }
-.today-detail { overflow-y: auto; min-width: 0; background: var(--elev) }
+.today-inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: max(440px, calc(100dvh - 330px)); border-radius: var(--r-lg); background: var(--raise); box-shadow: var(--sh-back); overflow: hidden }
+.today-list { display: flex; flex-direction: column; min-height: 0; border-right: .5px solid var(--hair) }
+.today-detail { overflow-y: auto; min-width: 0 }
 .today-back { display: none }
 @media (max-width: 900px) {
   .today-inbox { grid-template-columns: minmax(0, 1fr) }
@@ -525,7 +525,7 @@ export function ReadingLine({ reading }: { reading: Reading | undefined }) {
   const accounts = Object.entries(reading?.accounts ?? {})
   return (
     <span role="status" aria-live="polite" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--ink-2)', flexWrap: 'wrap' }}>
-      <b class="today-pulse" style={{ fontWeight: 600, color: 'var(--ink)' }}>{accounts.length ? 'Reading' : 'Reading…'}</b>
+      <b class="today-pulse" style={{ fontWeight: 600, color: 'var(--ink)' }}>{accounts.length ? 'Reading' : 'Reading'}</b>
       {accounts.map(([account, state], n) => (
         <span key={account} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
           {n > 0 && <span style={{ color: 'var(--ink-3)' }}>·</span>}
@@ -544,7 +544,7 @@ export function SkeletonRows() {
   return (
     <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       {[0, 1, 2].map(n => (
-        <div key={n} class="today-pulse" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '10px', background: 'var(--elev)', border: '1px solid var(--hair)', animationDelay: `${n * 0.15}s` }}>
+        <div key={n} class="today-pulse" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '10px', background: 'var(--fill)', animationDelay: `${n * 0.15}s` }}>
           <div style={{ width: '30px', height: '30px', borderRadius: '8px', background: 'var(--hair)' }} />
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <div style={{ height: '9px', width: `${70 - n * 12}%`, borderRadius: '5px', background: 'var(--hair)' }} />
@@ -560,16 +560,16 @@ export function SkeletonRows() {
 export function ProblemRow({ group, acting, details = false }: { group: ProblemGroup; acting: Acting; details?: boolean }) {
   const mine = acting.retrying === group.account
   return (
-    <div role="alert" title={group.reasons.join('\n')} style={{ padding: '7px 10px', borderRadius: '10px', fontSize: '12px', color: 'var(--ink-2)', background: soft('--orange', 10), border: `1px solid ${soft('--orange', 35)}` }}>
+    <div role="alert" title={group.reasons.join('\n')} style={{ padding: '10px 14px', borderRadius: '12px', fontSize: '13px', color: 'var(--ink)', background: soft('--orange', 12) }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <span style={{ color: 'var(--orange)' }}>⚠</span>
         <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{groupLine(group)}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '8px', flexShrink: 0 }}>
-          <Btn label={mine ? 'Reading…' : 'Retry'} disabled={acting.busy} onClick={() => acting.retry(group.account)} />
+          <Btn label={mine ? 'Reading' : 'Retry'} disabled={acting.busy} onClick={() => acting.retry(group.account)} />
           <Btn label="Reconnect" style={ghostStyle} disabled={acting.busy} onClick={() => acting.reconnect(group.account)} />
         </span>
       </div>
-      {details && <ul style={{ margin: '6px 0 0 22px', padding: 0, color: 'var(--ink-3)', fontSize: '11.5px' }}>{group.reasons.map(r => <li key={r}>{r}</li>)}</ul>}
+      {details && <ul style={{ margin: '6px 0 0 22px', padding: 0, color: 'var(--ink-3)', fontSize: '12px' }}>{group.reasons.map(r => <li key={r}>{r}</li>)}</ul>}
     </div>
   )
 }
@@ -583,7 +583,7 @@ export function Notes({ notes }: { notes: string[] | undefined }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--ink-3)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', minWidth: 0 }}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{short.join(' · ')}</span>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ font: 'inherit', fontSize: '11.5px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)', flexShrink: 0 }}>{open ? 'Hide details' : 'Details'}</button>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ font: 'inherit', fontSize: '12px', padding: 0, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-3)', flexShrink: 0 }}>{open ? 'Hide details' : 'Details'}</button>
       </div>
       {open && <ul style={{ margin: 0, paddingLeft: '18px' }}>{notes.map(n => <li key={n} style={{ overflowWrap: 'anywhere' }}>{n}</li>)}</ul>}
     </div>

@@ -14,7 +14,7 @@ interface DrawerProps {
   width?: number
 }
 
-// a panel that slides in from the right over a blurred page; Escape or a click outside closes it, from its first frame;
+// a panel that slides in from the right over a dimmed page; Escape or a click outside closes it, from its first frame;
 // focus moves into it and goes back to what opened it
 export const Drawer: FunctionComponent<DrawerProps> = ({ title, onClose, children, header, footer, width = 440 }) => {
   const panel = useRef<HTMLElement>(null)
@@ -35,7 +35,7 @@ export const Drawer: FunctionComponent<DrawerProps> = ({ title, onClose, childre
   return createPortal(
     <div
       class="fixed inset-0 z-50 flex justify-end"
-      style={{ background: 'var(--scrim)' }}
+      style={{ background: 'var(--scrim)', padding: '8px' }}
       onClick={onClose}
     >
       <aside
@@ -44,18 +44,17 @@ export const Drawer: FunctionComponent<DrawerProps> = ({ title, onClose, childre
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        class="flex flex-col h-full outline-none"
-        style={{ width: `min(${width}px, 100%)`, background: 'var(--bg-2)', boxShadow: 'var(--shadow-l)', animation: 'slideIn .3s var(--ease) both' }}
+        class="ui-drawer flex flex-col h-full outline-none overflow-hidden"
+        style={{ width: `min(${width}px, 100%)` }}
         onClick={(e) => e.stopPropagation()}
       >
         {header ?? (
-          <div class="glass flex items-center shrink-0" style={{ gap: '10px', padding: '16px 20px', boxShadow: 'var(--chrome-edge)' }}>
-            <h2 style={{ font: '400 22px/1.2 var(--serif)', letterSpacing: '-0.01em' }}>{title}</h2>
-            <span class="flex-1" />
+          <div class="flex items-center shrink-0" style={{ gap: '10px', padding: '20px 18px 8px 24px' }}>
+            <h2 class="ui-title flex-1">{title}</h2>
             <CloseButton onClick={onClose} />
           </div>
         )}
-        <div class="flex flex-col flex-1 min-h-0 overflow-auto" style={{ padding: '18px 20px 24px', gap: '14px', overscrollBehavior: 'contain' }}>
+        <div class="flex flex-col flex-1 min-h-0 overflow-auto" style={{ padding: '12px 24px 24px', gap: '16px', overscrollBehavior: 'contain' }}>
           {children}
         </div>
         {footer && <div class="shrink-0">{footer}</div>}

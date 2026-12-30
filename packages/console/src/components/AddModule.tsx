@@ -24,8 +24,6 @@ interface Props {
   onInstalled: (status: ModuleStatus) => void
 }
 
-const box = { padding: '12px 14px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--hair)' }
-
 // nothing is installed until the person has seen what the module asks for
 export const AddModule: FunctionComponent<Props> = ({ onClose, onInstalled }) => {
   const [spec, setSpec] = useState('')
@@ -81,30 +79,30 @@ export const AddModule: FunctionComponent<Props> = ({ onClose, onInstalled }) =>
         <span style={labelStyle}>Orky reads the module's manifest first; none of its code runs until you install it.</span>
       </form>
 
-      {error && <div role="alert" class="mono" style={{ ...box, fontSize: '12px', color: 'var(--red)', whiteSpace: 'pre-wrap', borderColor: 'color-mix(in srgb, var(--red) 45%, var(--hair))' }}>{error}</div>}
+      {error && <div role="alert" class="o-pg-note o-pg-red" style={{ whiteSpace: 'pre-wrap' }}>{error}</div>}
 
       {preview && (
         <div class="flex flex-col" style={{ gap: '12px' }}>
-          <div style={box}>
-            <div style={{ fontSize: '15px', fontWeight: 650 }}>{preview.displayName}</div>
-            <div class="mono" style={{ marginTop: '2px', fontSize: '11.5px', color: 'var(--ink-3)' }}>{preview.name} {preview.version}{preview.kind === 'legacy' ? ' · legacy module' : ''}</div>
+          <div class="ui-group" style={{ padding: '14px 16px' }}>
+            <div class="o-pg-h">{preview.displayName}</div>
+            <div class="o-pg-sm" style={{ marginTop: '2px', overflowWrap: 'anywhere' }}>{preview.name} {preview.version}{preview.kind === 'legacy' ? ' · legacy module' : ''}</div>
             {preview.description && <p style={{ marginTop: '8px', fontSize: '13px', color: 'var(--ink-2)' }}>{preview.description}</p>}
           </div>
 
-          {preview.banner && <span style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>Adds a banner to the task list</span>}
+          {preview.banner && <span class="o-pg-p">Adds a banner to Home</span>}
 
           <div class="flex flex-col" style={{ gap: '6px' }}>
             <span style={{ ...labelStyle, fontWeight: 600 }}>{preview.permissions.length ? 'It asks for' : 'It asks for no permissions'}</span>
             {preview.permissions.map((p, i) => (
-              <div key={i} class="flex" style={{ gap: '10px', fontSize: '12.5px' }}>
-                <span class="mono shrink-0" style={{ width: '64px', color: 'var(--ink-3)' }}>{p.kind}</span>
-                <span class="mono" style={{ wordBreak: 'break-all' }}>{p.value}</span>
+              <div key={i} class="flex" style={{ gap: '10px', fontSize: '13px' }}>
+                <span class="shrink-0" style={{ width: '64px', color: 'var(--ink-3)' }}>{p.kind}</span>
+                <span class="mono min-w-0" style={{ fontSize: '12.5px', overflowWrap: 'anywhere' }}>{p.value}</span>
               </div>
             ))}
           </div>
 
-          <p style={{ ...box, fontSize: '12.5px', color: 'var(--ink-2)', borderColor: 'color-mix(in srgb, var(--orange) 45%, var(--hair))' }}>{preview.trustNote}</p>
-          <span class="mono" style={{ fontSize: '11px', color: 'var(--ink-3)', wordBreak: 'break-all' }}>npm install {preview.spec}</span>
+          <p class="o-pg-note o-pg-orange">{preview.trustNote}</p>
+          <span class="o-pg-sm mono" style={{ overflowWrap: 'anywhere' }}>npm install {preview.spec}</span>
         </div>
       )}
 

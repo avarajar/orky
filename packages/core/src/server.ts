@@ -24,6 +24,13 @@ import { ClaudeHooks, HOOK_PATH, SESSION_HEADER, TOKEN_HEADER } from './claude-h
 import type { HookEvent } from './session-state.js'
 import { SubagentTracker, readSubagentTranscript, toolTarget } from './subagents.js'
 import { createTerminalWss } from './pty-routes.js'
+import { createShellWss } from './shell-routes.js'
+import { ShellManager } from './shell-manager.js'
+import { attachUpgrades } from './ws-upgrade.js'
+import { Repositories } from './repositories.js'
+import { ProjectPages } from './project-pages.js'
+import { projectPagesRoutes } from './project-pages-routes.js'
+import { recentLaunch, pendingSessions } from './cw-start.js'
 import { LoginManager } from './login-manager.js'
 import { GeneralSessions } from './general-sessions.js'
 import { liveframeRoutes } from './liveframe-routes.js'
@@ -200,6 +207,33 @@ export function createForgeServer(options: ServerOptions) {
     })
     app.route('/api/cw/start-instructions', startInstructionsRoutes(startInstructions))
   }
+  // a project's page, its repository link and a session's shell are for this machine's own console
+  const projectPages = localOnly ? new ProjectPages(join(dataDir, 'project-pages')) : null
+  if (projectPages) {
+    app.route('/api/cw/project-pages', projectPagesRoutes(projectPages, (project) => Object.hasOwn(cwReader.getProjects(), project)))
+    const repositories = new Repositories({ run: runCommand, projects: () => cwReader.getProjects() })
+    app.get('/api/cw/repositories', async (c) => c.json({ repositories: await repositories.list(c.req.query('fresh') === '1') }))
+  }
+  const shells = localOnly ? new ShellManager({
+    session: (project, sessionDir) => {
+      const key = `${project}::${sessionDir}`
+      return cwReader.getSession(project, sessionDir) ?? generalSessions.get(key) ?? pendingSessions.get(key) ?? recentLaunch(key) ?? null
+    },
+    projectPath: (project) => cwReader.getProjects()[project]?.path ?? null,
+    generalDir: join(dataDir, 'general'),
+    baseEnv: () => ptyManager.baseEnv?.() ?? null,
+    sessionEnv: (project, sessionDir) => ptyManager.sessionEnv?.(project, sessionDir) ?? null,
+  }) : null
+  const onProjectRemoved = (project: string) => {
+    shells?.killProject(project)
+    // a project CW could not unregister keeps what the person wrote about it
+    if (!projectPages || Object.hasOwn(cwReader.getProjects(), project)) return
+    try {
+      projectPages.remove(project)
+    } catch (err) {
+      console.warn(`[project-pages] could not remove the page of ${project}: ${(err as Error).message}`)
+    }
+  }
   const reviewStates = createReviewStates({ run: runCommand, limitGh: createLimiter(4), exists: existsSync })
   const sessionUpdates = localOnly ? new SessionUpdates({
     file: join(dataDir, 'session-updates.json'),
@@ -228,7 +262,7 @@ export function createForgeServer(options: ServerOptions) {
     ask: async (account, prompt) => (await runAgent({ account, prompt, allowedTools: [], timeoutMs: 5 * 60_000 }, { cwHome: cwReader.cwHome, isolated: true })).text,
     onResult: (key, view) => { void push?.onAutoApprove(key, view.state).catch(() => {}) },
   }) : null
-  app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, autoApprove: autoApprove ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
+  app.route('/api/cw', cwRoutes(cwReader, { updates: sessionUpdates ?? undefined, autoApprove: autoApprove ?? undefined, reviewStates, sessionEnv: sessionEnvs ?? undefined, loginManager, localOnly, general: generalSessions, mcpDefaultsFile: join(dataDir, 'mcp-defaults.json'), agentsFile: join(dataDir, 'agent-profiles.json'), projectSettingsFile: join(dataDir, 'project-settings.json'), killSession: (key) => ptyManager.kill(key), onSessionDone: (key) => shells?.kill(key, 'This session is done'), onProjectRemoved, liveMcps: (key) => ptyManager.launchedMcps(key), events: { emit: (name, payload) => moduleEvents.emit(name, payload) } }))
   app.route('/api/skills', skillRoutes(cwReader, { backupDir: join(dataDir, 'skill-backups') }))
 
   const { remote, shadow, warning } = remoteClassifierFromEnv()
@@ -289,6 +323,7 @@ export function createForgeServer(options: ServerOptions) {
   sessionUpdates?.start()
   autoApprove?.start()
   const terminalWss = createTerminalWss(ptyManager, cwReader, { localOnly, authToken, general: generalSessions })
+  const upgradeRoutes = [terminalWss.route, ...(shells ? [createShellWss(shells).route] : [])]
 
   app.route('/api/liveframe', liveframeRoutes())
   if (infra && sessionEnvs) app.route('/api/infra', infraRoutes(infra, sessionEnvs))
@@ -635,7 +670,7 @@ export function createForgeServer(options: ServerOptions) {
   return {
     app,
     fetch,
-    attachTerminalWs: (server: import('node:http').Server) => terminalWss.attachToServer(server),
+    attachTerminalWs: (server: import('node:http').Server) => attachUpgrades(server, upgradeRoutes, { localOnly, authToken }),
     // the hook settings carry the port, so they are written once the server listens
     listening: (port: number, host?: string) => { mainPort = port; return hooks.listen(port, host) },
     hooks,
@@ -646,6 +681,6 @@ export function createForgeServer(options: ServerOptions) {
     stateListeners,
     // null in team mode
     phone: phoneAccess && phoneDevices ? { access: phoneAccess, devices: phoneDevices } : null,
-    close: () => { sessionUpdates?.dispose(); autoApprove?.dispose(); push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
+    close: () => { sessionUpdates?.dispose(); autoApprove?.dispose(); push?.dispose(); phoneAccess?.dispose(); keepAwake?.dispose(); moduleHost.close(); shells?.dispose(); ptyManager.dispose(); states.dispose(); loginManager.dispose(); kioku.dispose(); db.close() }
   }
 }

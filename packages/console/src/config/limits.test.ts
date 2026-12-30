@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountUsage, UsageWindow } from '@forge-dev/core'
-import { tightest, unreadCount, warmTone, windowMs, windowPace } from './limits.js'
+import { tightest, warmTone, windowMs, windowPace } from './limits.js'
 
 const H = 3_600_000
 const now = Date.parse('2026-12-01T12:00:00Z')
@@ -80,22 +80,14 @@ describe('tightest', () => {
 
 describe('warmTone', () => {
   it('follows the thresholds', () => {
-    expect(warmTone(74)).toBe('--run')
-    expect(warmTone(75)).toBe('--state-wait')
+    expect(warmTone(79)).toBe('--green')
+    expect(warmTone(80)).toBe('--state-wait')
     expect(warmTone(89)).toBe('--state-wait')
     expect(warmTone(90)).toBe('--state-err')
   })
   it('takes custom thresholds', () => {
-    expect(warmTone(59, 60, 80)).toBe('--run')
+    expect(warmTone(59, 60, 80)).toBe('--green')
     expect(warmTone(60, 60, 80)).toBe('--state-wait')
     expect(warmTone(80, 60, 80)).toBe('--state-err')
-  })
-})
-
-describe('unreadCount', () => {
-  it('counts accounts that are not ok', () => {
-    expect(unreadCount([acc('a', [win()]), acc('b', [], 'error'), acc('c', [], 'error')])).toBe(2)
-    expect(unreadCount([acc('a', [win()])])).toBe(0)
-    expect(unreadCount([])).toBe(0)
   })
 })

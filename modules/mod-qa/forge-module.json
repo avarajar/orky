@@ -6,7 +6,7 @@
   "icon": "shield-check",
   "color": "#10b981",
   "panels": [
-    { "id": "escalations", "title": "Escalamientos", "component": "./panels/Escalations", "default": true }
+    { "id": "escalations", "title": "Needs a person", "component": "./panels/Escalations", "default": true }
   ],
   "actions": [
     {

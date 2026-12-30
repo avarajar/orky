@@ -15,7 +15,7 @@ export function readGh<T>(res: ActionResponse): GhResult<T> {
   try {
     return { ok: true, data: JSON.parse(output) as T }
   } catch {
-    return { ok: false, message: output || 'gh no devolvió JSON' }
+    return { ok: false, message: output || 'gh did not answer with JSON' }
   }
 }
 
@@ -23,8 +23,8 @@ export function readGh<T>(res: ActionResponse): GhResult<T> {
 export function readGhRun(res: ActionResponse): GhResult<string> {
   if ('error' in res) return { ok: false, message: res.error }
   const output = res.output.trim()
-  if (res.timedOut) return { ok: false, message: 'gh no respondió a tiempo' }
-  if (res.exitCode !== 0) return { ok: false, message: output || `gh terminó con código ${res.exitCode}` }
+  if (res.timedOut) return { ok: false, message: 'gh did not answer in time' }
+  if (res.exitCode !== 0) return { ok: false, message: output || `gh ended with code ${res.exitCode}` }
   return { ok: true, data: output }
 }
 
@@ -33,10 +33,10 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (Number.isNaN(then)) return ''
   const min = Math.floor((now - then) / 60_000)
   if (min < 1) return 'ahora'
-  if (min < 60) return `hace ${min} min`
+  if (min < 60) return `${min} min ago`
   const h = Math.floor(min / 60)
-  if (h < 24) return `hace ${h} h`
-  return `hace ${Math.floor(h / 24)} d`
+  if (h < 24) return `${h} h ago`
+  return `${Math.floor(h / 24)} d ago`
 }
 
 const MARKS: Record<CheckStatus, string> = { pass: '✓', fail: '✗', warn: '!' }
@@ -52,7 +52,7 @@ const PNG_BASE64 = /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/
 export function readPng(res: ActionResponse): GhResult<string> {
   const run = readGhRun(res)
   if (!run.ok) {
-    // node imprime todo el stack: lo útil es la línea de gh
+    // node prints the whole stack; gh's line is the useful one
     const line = run.message.split('\n').find((l) => /HTTP \d{3}|gh: /.test(l))
     return { ok: false, message: line?.trim() ?? run.message.split('\n')[0]! }
   }

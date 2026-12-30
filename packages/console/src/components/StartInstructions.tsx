@@ -1,237 +1,132 @@
 import { type FunctionComponent } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { ActionButton, Drawer, showToast } from '@forge-dev/ui'
-import { errorText, postJson, requestJson } from '../config/api.js'
-import { inputValue, labelStyle } from './Field.js'
+import { errorText } from '../config/api.js'
+import { changedOnly, heavyLine, lineDiff, readAgo, type Candidate, type ScopeKind, type StartLink } from '../config/startInstructions.js'
+import { IconButton } from '../shell/pieces.js'
+import { isBusy } from '../state/actions.js'
 import {
-  changedOnly, heavyLine, initialText, isNotionUrl, lineDiff, readAgo, sameLinks, scopeUrl, startFrom, tokenLine,
-  type Candidate, type ScopeKind, type ScopeView, type StartConfig, type StartLink,
-} from '../config/startInstructions.js'
+  addLink, editInstructions, giveOwn, instructions, isImporting, isUnsaved, loadInstructions, readLink, saveInstructions, scopeKey, settleLink, tokenWords, useAccounts,
+} from '../state/projectSetup.js'
+import { plural } from '../config/words.js'
+import { inputValue } from './Field.js'
 
-const box = { padding: '10px 12px', borderRadius: 'var(--r-md)', background: 'var(--card)', boxShadow: 'inset 0 0 0 1px var(--hair)' }
-const hint = { fontSize: '12px', color: 'var(--ink-3)' }
+const MARK = { add: '+', del: '−', same: ' ' } as const
 
-const Diff: FunctionComponent<{ before: string; after: string }> = ({ before, after }) => {
-  const lines = changedOnly(lineDiff(before, after))
-  if (!lines.some(l => l.kind === 'add' || l.kind === 'del')) return <p style={hint}>The page has not changed since it was last read.</p>
+const Read: FunctionComponent<{ found: Candidate; busy: boolean; onSettle: (discard: boolean) => void }> = ({ found, busy, onSettle }) => {
+  const lines = changedOnly(lineDiff(found.previous ?? '', found.snapshot))
+  const moved = lines.some(l => l.kind === 'add' || l.kind === 'del')
   return (
-    <pre style={{ ...box, maxHeight: '320px', overflow: 'auto', fontSize: '11.5px', lineHeight: 1.5, whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)' }}>
-      {lines.map((l, i) => l.kind === 'gap'
-        ? <div key={i} style={{ color: 'var(--ink-3)' }}>⋯ {l.count} unchanged line{l.count === 1 ? '' : 's'}</div>
-        : <div key={i} style={{ color: l.kind === 'same' ? 'var(--ink-2)' : l.kind === 'add' ? 'var(--green-ink)' : 'var(--state-err)',
-            background: l.kind === 'same' ? 'transparent' : `color-mix(in srgb, var(${l.kind === 'add' ? '--green' : '--red'}) 10%, transparent)` }}>
-            {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text}
-          </div>)}
-    </pre>
+    <>
+      <p class="o-sub">{found.previous === null ? 'Tasks would get this:' : moved ? 'What changed since the last read:' : 'The page has not changed.'}</p>
+      {moved && (
+        <pre class="o-well o-inp" tabIndex={0} aria-label="What it says">
+          {lines.map((l, i) => <span key={i} class={`o-df o-${l.kind}`}>{l.kind === 'gap' ? `${plural(l.count, 'line')} the same` : `${MARK[l.kind]} ${l.text}`}</span>)}
+        </pre>
+      )}
+      <div class="o-acts">
+        <button type="button" class="o-btn o-main" disabled={busy} onClick={() => onSettle(false)}>Use this version</button>
+        <button type="button" class="o-btn o-bare" disabled={busy} onClick={() => onSettle(true)}>Discard</button>
+      </div>
+    </>
   )
 }
 
-const LinkRow: FunctionComponent<{
-  link: StartLink
-  saved: boolean
-  now: number
-  candidate: Candidate | null
-  refreshing: boolean
-  onRefresh: () => void
-  onKeep: () => void
-  onDiscard: () => void
-  onRemove: () => void
-}> = ({ link, saved, now, candidate, refreshing, onRefresh, onKeep, onDiscard, onRemove }) => {
-  const [open, setOpen] = useState(false)
+const Page: FunctionComponent<{ kind: ScopeKind; name: string; link: StartLink; saved: boolean; ready: boolean; found?: Candidate; onRemove: () => void }> = ({ kind, name, link, saved, ready, found, onRemove }) => {
+  const key = scopeKey(kind, name)
+  const reading = isBusy(`read ${key} ${link.url}`)
+  const about = link.error ? `The last read failed: ${link.error}` : !saved ? 'Save, then read it' : link.readAt ? readAgo(link.readAt, Date.now()) : 'Never read, so tasks do not get it'
   return (
-    <div class="flex flex-col" style={{ ...box, gap: '8px' }}>
-      <div class="flex items-start" style={{ gap: '8px' }}>
-        <div class="flex-1 min-w-0 flex flex-col" style={{ gap: '2px' }}>
-          <a href={link.url} target="_blank" rel="noreferrer" class="truncate" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink)' }}>{link.title || link.url}</a>
-          <span style={hint}>{saved ? readAgo(link.readAt, now) : 'save to read it'}</span>
-          {link.error && <span style={{ fontSize: '12px', color: 'var(--state-err)' }}>Last read failed: {link.error}</span>}
-        </div>
-        <ActionButton label={refreshing ? 'Reading…' : link.snapshot ? 'Refresh' : 'Read'} variant="secondary" size="sm" loading={refreshing} disabled={!saved || Boolean(candidate)} onClick={onRefresh} />
-        <ActionButton label="Remove" variant="ghost" size="sm" onClick={onRemove} />
-      </div>
-      {link.snapshot && !candidate && (
-        <button type="button" class="cursor-pointer self-start" style={{ fontSize: '12px', color: 'var(--ink-2)', background: 'none', border: 0, padding: 0 }} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Hide what sessions get' : 'Show what sessions get'}
+    <div class="o-pgr">
+      <div class="o-mrow">
+        <span class="o-ml">
+          <a class="o-txt o-cut" href={link.url} target="_blank" rel="noreferrer" title={link.url}>{link.title || link.url}</a>
+          <small class={link.error ? 'o-bad' : ''}>{about[0].toUpperCase() + about.slice(1)}</small>
+        </span>
+        <button type="button" class="o-btn" disabled={!ready || !!found || reading} title={ready ? 'An agent of the account reads the page' : 'Save first'} onClick={() => { void readLink(kind, name, link.url) }}>
+          {reading ? 'Reading' : link.snapshot ? 'Read again' : 'Read it'}
         </button>
-      )}
-      {open && link.snapshot && !candidate && (
-        <pre style={{ ...box, maxHeight: '260px', overflow: 'auto', fontSize: '11.5px', whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)' }}>{link.snapshot}</pre>
-      )}
-      {candidate && (
-        <div class="flex flex-col" style={{ gap: '8px' }}>
-          <span style={labelStyle}>{candidate.previous === null ? 'What sessions would get' : 'What changed since the last read'}</span>
-          <Diff before={candidate.previous ?? ''} after={candidate.snapshot} />
-          <div class="flex" style={{ gap: '8px' }}>
-            <ActionButton label="Keep this" variant="primary" size="sm" onClick={onKeep} />
-            <ActionButton label="Discard" variant="secondary" size="sm" onClick={onDiscard} />
-          </div>
-        </div>
+        <IconButton icon="x" label={`Remove ${link.title || link.url}`} hint="Remove this page" onClick={onRemove} />
+      </div>
+      {found && <Read found={found} busy={isBusy(`keep ${key} ${link.url}`)} onSettle={(discard) => { void settleLink(kind, name, link.url, discard) }} />}
+      {link.snapshot && !found && (
+        <details>
+          <summary>What tasks get</summary>
+          <pre class="o-well o-inp" tabIndex={0}>{link.snapshot}</pre>
+        </details>
       )}
     </div>
   )
 }
 
-// the instructions every cw work session of an account or a project starts with
-export const StartInstructionsDrawer: FunctionComponent<{ kind: ScopeKind; name: string; onClose: () => void }> = ({ kind, name, onClose }) => {
-  const [view, setView] = useState<ScopeView | null>(null)
-  const [draft, setDraft] = useState<StartConfig | null>(null)
-  const [own, setOwn] = useState(false)
-  const [newUrl, setNewUrl] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [refreshing, setRefreshing] = useState<string | null>(null)
-  const [candidates, setCandidates] = useState<Record<string, Candidate>>({})
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const now = Date.now()
-
-  const apply = (v: ScopeView) => {
-    setView(v)
-    setDraft({ text: initialText(v), links: v.config?.links ?? [] })
-    setOwn(v.config !== null || !v.inherits)
-  }
-
+// what every new task of an account or a project reads first; what you did not save is here when you come back
+export const StartInstructions: FunctionComponent<{ kind: ScopeKind; name: string; title: string; onClose: () => void }> = ({ kind, name, title, onClose }) => {
+  const key = scopeKey(kind, name)
+  const d = instructions.value[key]
+  const [failed, setFailed] = useState('')
   useEffect(() => {
-    requestJson<ScopeView>('GET', scopeUrl(kind, name)).then(apply, (e: unknown) => setLoadError(errorText(e)))
-  }, [kind, name])
+    setFailed('')
+    loadInstructions(kind, name).catch((err: unknown) => setFailed(errorText(err)))
+  }, [key])
 
-  if (loadError) return <Drawer title="Start instructions" onClose={onClose}><p style={{ fontSize: '13px', color: 'var(--state-err)' }}>{loadError}</p></Drawer>
-  if (!view || !draft) return <Drawer title="Start instructions" onClose={onClose}><p style={hint}>Loading…</p></Drawer>
+  const close = <button type="button" class="o-btn" onClick={onClose}>Close</button>
+  if (!d) return <><p role="status">{failed ? `They could not be read: ${failed}` : 'Reading them'}</p><div class="o-end">{close}</div></>
 
-  const importing = kind === 'account' && view.legacy.length > 0
-  const saved = view.config ?? { text: '', links: [] }
-  const dirty = draft.text !== initialText(view) || !sameLinks(draft.links, saved.links) || (importing && view.config === null)
-  const savedUrls = new Set(saved.links.map(l => l.url))
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      const v = await requestJson<ScopeView>('PUT', scopeUrl(kind, name), { text: draft.text, links: draft.links.map(l => ({ url: l.url, ...(l.title ? { title: l.title } : {}) })), importLegacy: importing })
-      apply(v)
-      showToast('Start instructions saved', 'success')
-    } catch (e) {
-      showToast(errorText(e), 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const addLink = () => {
-    const url = newUrl.trim()
-    if (!isNotionUrl(url)) return showToast('Paste a Notion page link', 'error')
-    if (draft.links.some(l => l.url === url)) return showToast('That page is already listed', 'info')
-    setDraft({ ...draft, links: [...draft.links, { url }] })
-    setNewUrl('')
-  }
-
-  const refresh = async (url: string) => {
-    setRefreshing(url)
-    try {
-      const c = await postJson<Candidate>(`${scopeUrl(kind, name)}/refresh`, { url })
-      setCandidates(cs => ({ ...cs, [url]: c }))
-    } catch (e) {
-      showToast(errorText(e), 'error')
-      requestJson<ScopeView>('GET', scopeUrl(kind, name)).then(v => { setView(v); setDraft(d => d && { ...d, links: d.links.map(l => v.config?.links.find(s => s.url === l.url) ?? l) }) }, () => {})
-    } finally {
-      setRefreshing(null)
-    }
-  }
-
-  const settle = async (url: string, discard: boolean) => {
-    try {
-      const v = await postJson<ScopeView>(`${scopeUrl(kind, name)}/keep`, { url, ...(discard ? { discard: true } : {}) })
-      setCandidates(({ [url]: _, ...rest }) => rest)
-      setView(v)
-      setDraft(d => d && { ...d, links: d.links.map(l => v.config?.links.find(s => s.url === l.url) ?? l) })
-      if (!discard) showToast('Kept: new sessions get this version', 'success')
-    } catch (e) {
-      showToast(errorText(e), 'error')
-    }
-  }
-
-  const title = `Start instructions · ${name}`
-
-  if (!own && view.inherits) {
+  const { view } = d
+  const account = view.inherits?.account ?? 'its account'
+  const size = view.composed.trim() ? `Every new Dev task gets about ${tokenWords(view.composed)} of this.` : 'New tasks get nothing extra yet.'
+  if (!d.own) {
     return (
-      <Drawer title={title} onClose={onClose}>
-        <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
-          {name} uses the instructions of its account, <b>{view.inherits.account}</b>. Give it its own to replace them for this project only.
-        </p>
-        <p style={hint}>{tokenLine(view.composed)}</p>
-        {view.composed && <pre style={{ ...box, maxHeight: '320px', overflow: 'auto', fontSize: '11.5px', whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)' }}>{view.composed}</pre>}
-        <div>
-          <ActionButton label="Give it its own" variant="primary" size="sm" onClick={() => { setDraft(startFrom(view.inherits?.config ?? null)); setOwn(true) }} />
-        </div>
-        {(view.inherits.config?.links.length ?? 0) > 0 && <p style={hint}>Its own start from the account's text and links; read each link again once saved.</p>}
-      </Drawer>
+      <>
+        <p>{title} uses the ones of its account, {account}. Its own would replace them, only in this project.</p>
+        <p class="o-sub">{size}{(view.inherits?.config?.links.length ?? 0) > 0 && ' Its own start from the same text and pages. Read each page again once you save.'}</p>
+        {view.composed.trim() && <pre class="o-well o-inp" tabIndex={0} aria-label="What tasks get">{view.composed}</pre>}
+        <div class="o-end">{close}<button type="button" class="o-btn o-main" onClick={() => giveOwn(key)}>Give it its own</button></div>
+      </>
     )
   }
 
+  const unsaved = isUnsaved(d)
+  const saving = isBusy(`save ${key}`)
+  const onServer = new Set(view.config?.links.map(l => l.url))
+  const heavy = heavyLine(view.composed)
+  // the text of work_init.md is in the field; the others are only shown
+  const others = view.legacy.filter(l => l.name !== 'work_init.md')
   return (
-    <Drawer title={title} onClose={onClose}>
-      <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
-        Every new <code>cw work</code> session {kind === 'account' ? `on ${name}` : `of ${name}`} starts with this, after CW's own steps.
-        {kind === 'account' ? ' A project can replace it with its own.' : ` It replaces ${view.inherits?.account ?? 'its account'}'s instructions for this project.`}
-        {' '}A resumed session gets it again only when it changed.
-      </p>
-
-      {importing && (
-        <div role="status" style={{ ...box, fontSize: '12.5px', color: 'var(--ink-2)', background: 'color-mix(in srgb, var(--orange) 8%, var(--card))' }}>
-          This account already had instructions in {view.legacy.map(l => l.name).join(' and ')}. Their text is below to edit or delete.
-          On save those files move to <code>templates/backup/</code> and only what is here reaches sessions.
-          {view.legacy.filter(l => l.name !== 'work_init.md').map(l => (
-            <details key={l.name} style={{ marginTop: '8px' }}>
-              <summary class="cursor-pointer">{l.name} (sent on resume)</summary>
-              <pre style={{ maxHeight: '200px', overflow: 'auto', fontSize: '11.5px', whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)' }}>{l.text}</pre>
-            </details>
+    <>
+      <p>{kind === 'project' ? `Every new Dev task of ${title} reads this first. It replaces the account’s.` : `Every new Dev task in ${name} reads this first, unless its project has its own.`} A resumed one reads it again only when it changed.</p>
+      {kind === 'account' && view.legacy.length > 0 && (
+        <>
+          <p class="o-sub">This account had them in {view.legacy.map(l => l.name).join(' and ')}. Saving moves those files to a backup, and tasks get only what is here.</p>
+          {others.map(l => <details key={l.name}><summary>{l.name}, sent when a task resumed</summary><pre class="o-well o-inp" tabIndex={0}>{l.text}</pre></details>)}
+        </>
+      )}
+      <label class="o-lab">Text
+        <textarea class="o-field o-tall o-mono" rows={9} value={d.text} placeholder="Rules every task should follow" onInput={e => editInstructions(key, { text: inputValue(e) })} />
+      </label>
+      <p class="o-sub">{'${task}, ${project} and ${branch}'} are filled in for each task.</p>
+      <h3>Notion pages</h3>
+      {d.links.length > 0 && (
+        <div class="o-group">
+          {d.links.map(l => (
+            <Page key={l.url} kind={kind} name={name} link={l} saved={onServer.has(l.url)} ready={onServer.has(l.url) && !unsaved} found={d.read[l.url]}
+              onRemove={() => editInstructions(key, { links: d.links.filter(x => x.url !== l.url) })} />
           ))}
         </div>
       )}
-
-      <label class="flex flex-col" style={{ gap: '5px' }}>
-        <span style={labelStyle}>Text</span>
-        <textarea class="field" rows={10} value={draft.text} placeholder="Rules every session should follow. ${task}, ${project} and ${branch} are filled in." onInput={(e) => setDraft({ ...draft, text: inputValue(e) })} style={{ fontFamily: 'var(--mono)', fontSize: '12px' }} />
-      </label>
-
-      <div class="flex flex-col" style={{ gap: '8px' }}>
-        <span style={labelStyle}>Notion pages · read once, pasted into every session, read again when you refresh</span>
-        {draft.links.map(link => (
-          <LinkRow
-            key={link.url}
-            link={link}
-            saved={savedUrls.has(link.url) && !dirty}
-            now={now}
-            candidate={candidates[link.url] ?? null}
-            refreshing={refreshing === link.url}
-            onRefresh={() => { void refresh(link.url) }}
-            onKeep={() => { void settle(link.url, false) }}
-            onDiscard={() => { void settle(link.url, true) }}
-            onRemove={() => setDraft({ ...draft, links: draft.links.filter(l => l.url !== link.url) })}
-          />
-        ))}
-        <div class="flex" style={{ gap: '8px' }}>
-          <input class="field flex-1" placeholder="https://app.notion.com/p/…" value={newUrl} onInput={(e) => setNewUrl(inputValue(e))} onKeyDown={(e) => { if (e.key === 'Enter') addLink() }} />
-          <ActionButton label="Add" variant="secondary" size="sm" onClick={addLink} />
-        </div>
+      <div class="o-brf">
+        <input class="o-field" value={d.url} placeholder="Paste a Notion page link" aria-label="Notion page link"
+          onInput={e => editInstructions(key, { url: inputValue(e) })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink(key) } }} />
+        <button type="button" class="o-btn" onClick={() => addLink(key)}>Add</button>
       </div>
-
-      <p style={hint}>{tokenLine(view.composed)}{dirty ? ' Save to update it.' : ''}</p>
-      {heavyLine(view.composed) && <p role="status" style={{ ...hint, color: 'var(--state-wait)' }}>{heavyLine(view.composed)}</p>}
-
-      <div class="flex" style={{ gap: '8px' }}>
-        <ActionButton label={saving ? 'Saving…' : 'Save'} variant="primary" loading={saving} disabled={!dirty} onClick={save} />
-        {kind === 'project' && view.config === null && view.inherits && (
-          <ActionButton label="Keep using the account's" variant="secondary" onClick={() => { apply(view) }} />
+      <p class="o-sub" role="status">{failed ? `They could not be read again: ${failed}` : unsaved ? isImporting(view) ? 'Not moved here yet. Save to use them.' : 'Not saved yet. It stays here if you close this.' : size}</p>
+      {heavy && <p class="o-sub o-warn">{heavy}</p>}
+      <div class="o-end">
+        {kind === 'project' && view.inherits && (
+          <button type="button" class="o-btn o-bare" disabled={saving} onClick={() => { if (view.config) void saveInstructions(kind, name, '', [], `${title} uses its account’s again`); else useAccounts(key) }}>Use the account’s</button>
         )}
-        {kind === 'project' && view.config !== null && (
-          <ActionButton label="Use the account's instead" variant="secondary" onClick={async () => {
-            try {
-              apply(await requestJson<ScopeView>('PUT', scopeUrl(kind, name), { text: '', links: [] }))
-              showToast(`${name} uses its account's instructions again`, 'info')
-            } catch (e) {
-              showToast(errorText(e), 'error')
-            }
-          }} />
-        )}
+        {close}
+        <button type="button" class="o-btn o-main" disabled={!unsaved || saving} onClick={() => { void saveInstructions(kind, name, d.text, d.links, 'New tasks start with this') }}>{saving ? 'Saving' : 'Save'}</button>
       </div>
-    </Drawer>
+    </>
   )
 }

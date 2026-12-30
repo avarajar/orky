@@ -6,9 +6,7 @@ import { ErrorBoundary } from './ErrorBoundary.js'
 import { createPanelClient, importPanel } from '../config/moduleClient.js'
 
 const BannerError: FunctionComponent<{ name: string; message: string }> = ({ name, message }) => (
-  <div class="mono" style={{ padding: '8px 12px', borderRadius: '10px', fontSize: '11.5px', color: 'var(--state-err)', background: 'var(--card)', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--state-err) 45%, var(--hair))' }}>
-    {name} banner did not load: {message}
-  </div>
+  <p class="o-stop" role="status">{name} did not load its banner: {message}</p>
 )
 
 const Banner: FunctionComponent<{ status: ModuleStatus; banner: { url: string; version: number } }> = ({ status, banner }) => {
@@ -35,7 +33,7 @@ const Banner: FunctionComponent<{ status: ModuleStatus; banner: { url: string; v
   )
 }
 
-// every enabled module that declares a banner renders it at the top of the task list
+// every enabled module that declares a banner renders it at the end of Home
 export const ModuleBanners: FunctionComponent = () => {
   const withBanner = modules.value.filter(m => m.state === 'enabled' && m.banner?.enabled)
   if (withBanner.length === 0) return null

@@ -1,0 +1,238 @@
+/* Aurora+: night-indigo base, type colour as blocks, state as shape and outline */
+:root,
+[data-theme="dark"] {
+  --bg: #0B0D22;
+  --bg-2: #0F1230;
+  --card: #161A3D;
+  --card-2: #1C2049;
+  --elev: rgba(178,188,255,.055);
+  --hair: rgba(178,188,255,.10);
+  --hair-2: rgba(178,188,255,.18);
+  --ink: #EEF0FF;
+  --ink-2: #B7BCE6;
+  --ink-3: #8C92C6;
+  --blue: #86A4FF;
+  --blue-2: #9DB5FF;
+  --green: #4FE0A0;
+  --orange: #FF8A4C;
+  --red: #FF6680;
+  --purple: #AD95FF;
+  --teal: #47D3E3;
+  --glass: rgba(15,18,48,.72);
+  --shadow-s: 0 0 0 1px var(--ring);
+  --shadow-m: 0 0 0 1px var(--ring), 0 2px 6px rgba(3,4,16,.35);
+  --shadow-l: 0 0 0 1px var(--hair-2), 0 24px 48px -16px rgba(3,4,16,.7);
+  --term: #080A1C;
+  --sel: rgba(134,164,255,.24);
+  --forge-harness-claude: #E9997A;
+  --forge-harness-codex: #3ED0A8;
+  --forge-harness-pi: #7FA8FF;
+  --forge-harness-opencode: #EDBE57;
+  --font: 'Onest', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --state-work: #4FE0A0;
+  --state-wait: #FFC75F;
+  --state-perm: #FF8A4C;
+  --state-err: #FF6680;
+  --state-idle: var(--ink-4);
+  --run: #8C92C6;
+  --serif: 'Bricolage Grotesque', 'Onest', sans-serif; /* display face; name kept */
+  --ease: cubic-bezier(.32,.72,0,1);
+  --ink-4: #4B5183;                 /* disabled, empty values; never body text */
+  --well: #0A0C1F;
+  --hair-soft: rgba(178,188,255,.06);
+  --ring: rgba(178,188,255,.09);
+  --lit: inset 0 1px 0 rgba(214,220,255,.06);
+  --inset-s: inset 0 1px 2px rgba(0,0,0,.45);
+  --shadow-card: var(--lit), var(--shadow-m);
+  --shadow-primary: 0 6px 16px -8px rgba(134,164,255,.55);
+  --chrome-edge: 0 1px 0 var(--hair);
+  --accent-top: #9DB5FF;
+  --accent-bot: #86A4FF;
+  --on-accent: #0B0D22;             /* 8.0 on --blue */
+  --blue-ink: #9DB5FF;
+  --focus: rgba(134,164,255,.7);
+  --indigo: #7C83E8;
+  --indigo-ink: #B3B8FF;
+  --green-ink: var(--green);
+  --orange-ink: var(--orange);
+  --red-ink: #FF8A9C;
+  --purple-ink: #C3B1FF;
+  --teal-ink: var(--teal);
+  --red-fill: #D93A5A;              /* white 4.6 */
+  --tint: 16%;
+  --seg-on: var(--card-2);
+  --forge-harness-claude-ink: var(--forge-harness-claude);
+  --forge-harness-codex-ink: var(--forge-harness-codex);
+  --forge-harness-pi-ink: var(--forge-harness-pi);
+  --forge-harness-opencode-ink: var(--forge-harness-opencode);
+  --scrim: rgba(4,5,18,.6);
+  --sheen: rgba(214,220,255,.16);
+  --term-ink: #DCE0FF;
+  --term-chrome: #8C92C6;           /* 6.4 on --term */
+  /* scale unchanged except a taller bar and rounder cards */
+  --topbar-h: 52px;
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 24px; --r-pill: 99px;
+  --fs-micro: 11px; --lh-micro: 16px;
+  --fs-meta: 12px;  --lh-meta: 16px;
+  --fs-body: 13px;  --lh-body: 20px;
+  --fs-row: 14px;   --lh-row: 20px;
+  --fs-head: 17px;  --lh-head: 24px;
+  --fs-title: 22px; --lh-title: 28px;
+  color-scheme: dark;
+
+  /* ── new: identity hues (tints and bars only, never round dots) ── */
+  --hue-azure: #86A4FF;
+  --hue-lime: #C6E465;
+  --hue-orchid: #E585EC;
+  --hue-cyan: #47D3E3;
+  --hue-sky: #6DB9FF;
+  --hue-iris: #AD95FF;
+  /* each project takes one of these by a hash of its name */
+  --project-1: var(--hue-sky);
+  --project-2: var(--hue-orchid);
+  --project-3: var(--hue-iris);
+  --project-4: var(--hue-lime);
+  --project-5: var(--hue-cyan);
+  --project-6: var(--hue-azure);
+  /* ambient: the lane's slow aurora and the selected card's underlight */
+  --aurora-a: rgba(71,211,227,.36);
+  --aurora-b: rgba(173,149,255,.34);
+  --aurora-c: rgba(229,133,236,.26);
+  --aurora-speed: 60s;
+  --underlight: 52%;
+  --glass-blur: 18px;
+  --shadow-lift: 0 14px 26px -16px rgba(3,4,16,.55);
+
+  /* ── Aurora+: type blocks (fill, text on the fill, text on a tint) ── */
+  --type-task: #86A4FF;     --type-task-on: #0B0D22;     --type-task-ink: #86A4FF;
+  --type-create: #C6E465;   --type-create-on: #0B0D22;   --type-create-ink: #C6E465;
+  --type-review: #AD95FF;   --type-review-on: #0B0D22;   --type-review-ink: #C3B1FF;  /* iris, kept away from the error pink */
+  --type-loop: #52BFEF;     --type-loop-on: #0B0D22;     --type-loop-ink: #52BFEF;   /* moved off cyan, away from working mint */
+  --type-general: #A9AFD6;  --type-general-on: #0B0D22;  --type-general-ink: #A9AFD6;
+  /* state stickers: solid state fill, this text */
+  --on-state: #0B0D22;
+  --sticker-tilt: -2deg;
+  /* key-press primary: the bottom edge under --blue */
+  --blue-edge: #4E5F94;
+  /* overshoot for hover lifts and the type icon hop */
+  --bounce: cubic-bezier(.34,1.56,.64,1);
+  /* scoreboard wells: dot-matrix digits, 17px and up only */
+  --pixel: 'DotGothic16', var(--mono);
+  --led-bg: #06071A;
+  --led-inset: rgba(0,0,0,.45);
+  --led-dim: #262B57;               /* unlit budget cells */
+  --led-off: #8C92C6;               /* lit cells, unselected queue slots */
+  --led-ink: #DCE0FF;
+  --led-idle: #A9AFD6;
+  /* the services Updates reads, in their own colours */
+  --src-github: #2A2F45;
+  --src-github-ink: #F2F3FA;
+  --src-linear: #5E6AD2;
+  --src-notion: #F4F4F1;
+  --unseen-glow: color-mix(in srgb, var(--state-wait) 38%, transparent);
+}
+
+[data-theme="light"] {
+  --bg: #F3F4FB;
+  --bg-2: #ECEEF8;
+  --card: #FFFFFF;
+  --card-2: #F7F8FD;
+  --elev: rgba(40,46,110,.045);
+  --hair: rgba(40,46,110,.10);
+  --hair-2: rgba(40,46,110,.18);
+  --ink: #14163A;
+  --ink-2: #454A7A;
+  --ink-3: #5A5F92;                 /* 4.9 on --well, 5.3 on --bg-2 */
+  --blue: #3557D6;
+  --blue-2: #4566E0;
+  --green: #0B744A;
+  --orange: #AE440C;
+  --red: #C01F43;
+  --purple: #5B3FD6;
+  --teal: #006E7F;
+  --glass: rgba(243,244,251,.78);
+  --shadow-s: 0 0 0 1px var(--ring);
+  --shadow-m: 0 0 0 1px var(--ring), 0 2px 6px rgba(40,46,110,.07);
+  --shadow-l: 0 0 0 1px var(--hair-2), 0 24px 48px -16px rgba(40,46,110,.25);
+  --term: #F7F8FD;
+  --sel: rgba(53,87,214,.16);
+  --forge-harness-claude: #A04B2A;
+  --forge-harness-codex: #0A7058;
+  --forge-harness-pi: #2858B8;
+  --forge-harness-opencode: #7F5600;
+  --ink-4: #B4B8D8;
+  --well: #E8EAF6;
+  --hair-soft: rgba(40,46,110,.06);
+  --ring: rgba(40,46,110,.08);
+  --lit: 0 0 0 transparent;          /* "none" would void every shadow list it joins */
+  --inset-s: inset 0 1px 2px rgba(40,46,110,.08);
+  --shadow-card: var(--lit), var(--shadow-m);
+  --shadow-primary: 0 6px 16px -8px rgba(53,87,214,.5);
+  --chrome-edge: 0 1px 0 var(--hair);
+  --accent-top: #4566E0;
+  --accent-bot: #3557D6;
+  --on-accent: #FFFFFF;             /* 6.0 on --blue */
+  --blue-ink: #2A47B8;
+  --focus: rgba(53,87,214,.55);
+  --indigo: #4B55C8;
+  --indigo-ink: #3A42A8;
+  --green-ink: var(--green);
+  --orange-ink: var(--orange);
+  --red-ink: var(--red);
+  --purple-ink: var(--purple);
+  --teal-ink: var(--teal);
+  --red-fill: #C01F43;              /* white 5.97 */
+  --tint: 13%;
+  --seg-on: var(--card);
+  --forge-harness-claude-ink: var(--forge-harness-claude);
+  --forge-harness-codex-ink: var(--forge-harness-codex);
+  --forge-harness-pi-ink: var(--forge-harness-pi);
+  --forge-harness-opencode-ink: var(--forge-harness-opencode);
+  --scrim: rgba(20,22,58,.3);
+  --sheen: rgba(255,255,255,.7);
+  --term-ink: #22264F;
+  --term-chrome: #5A5F92;           /* 5.6 on --term */
+  --state-work: #0B744A;
+  --state-wait: #8C5B00;
+  --state-perm: #AE440C;
+  --state-err: #C01F43;
+  --state-idle: var(--ink-4);
+  --run: #5A5F92;
+  color-scheme: light;
+
+  /* ── new ── */
+  --hue-azure: #3557D6;
+  --hue-lime: #4F6B00;
+  --hue-orchid: #9B2EA6;
+  --hue-cyan: #006E7F;
+  --hue-sky: #1765C2;
+  --hue-iris: #5B3FD6;
+  --aurora-a: rgba(0,170,190,.18);
+  --aurora-b: rgba(91,63,214,.15);
+  --aurora-c: rgba(155,46,166,.11);
+  --underlight: 30%;
+  --shadow-lift: 0 10px 24px -14px rgba(40,46,110,.28);
+
+  /* ── Aurora+ ── */
+  --type-task: #3557D6;     --type-task-on: #FFFFFF;     --type-task-ink: #2A47B8;
+  --type-create: #B5D334;   --type-create-on: #14163A;   --type-create-ink: #4F6B00;  /* bright lime, never the working green */
+  --type-review: #5B3FD6;   --type-review-on: #FFFFFF;   --type-review-ink: #5B3FD6;
+  --type-loop: #3CC4E0;     --type-loop-on: #14163A;     --type-loop-ink: #006E7F;
+  --type-general: #5A5F8C;  --type-general-on: #FFFFFF;  --type-general-ink: #5A5F8C;
+  --on-state: #FFFFFF;
+  --blue-edge: #22388B;
+  /* light wells with deep digits, so Day keeps its weight low */
+  --led-bg: #E3E6F5;
+  --led-inset: rgba(40,46,110,.16);
+  --led-dim: #C9CDE6;
+  --led-off: #5A5F92;
+  --led-ink: #14163A;
+  --led-idle: #5A5F92;
+  --src-github: #24292F;
+  --src-github-ink: #FFFFFF;
+  --src-linear: #5E6AD2;
+  --src-notion: #FFFFFF;
+  --unseen-glow: color-mix(in srgb, var(--state-wait) 30%, transparent);
+}
+

@@ -10,7 +10,7 @@ import type { StateTracker } from './session-state.js'
 import { SESSION_ENV, TOKEN_ENV, cwSkipPermissionsDefault, type ClaudeHooks, type HookLaunch } from './claude-hooks.js'
 
 const SCROLLBACK_LIMIT = 5000
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000 // 30 minutes
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000 // 30 minutes
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000 // 5 minutes
 
 // Every value interpolated into buildLaunch is shell-parsed by `sh -c`
