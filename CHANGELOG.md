@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.88 (2026-12-30)
+
 ### Added
 
 - The Mac app comes as a DMG on every release, linked from the website and the README.
