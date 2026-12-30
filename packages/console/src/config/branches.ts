@@ -9,10 +9,3 @@ export const branchesUrl = (project: string, query: string, fetch = false) =>
 export const projectSettingsUrl = (project: string) => `/api/cw/project-settings/${encodeURIComponent(project)}`
 
 export const cleanBranch = (value: string) => value.trim().replace(/^origin\//, '')
-
-// where a task starts when its field is left empty
-export function baseHint(setting: ProjectBase | null): string {
-  if (setting?.baseBranch) return `${setting.baseBranch} (project)`
-  if (setting?.repoDefault) return `${setting.repoDefault} (repo default)`
-  return 'the repo default'
-}

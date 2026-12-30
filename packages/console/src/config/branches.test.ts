@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { baseHint, branchesUrl, cleanBranch } from './branches.js'
+import { branchesUrl, cleanBranch } from './branches.js'
 
 describe('branches', () => {
   it('asks the server for the branches matching what was typed', () => {
@@ -12,10 +12,4 @@ describe('branches', () => {
     expect(cleanBranch('')).toBe('')
   })
 
-  it("says where a task starts when the field is left empty", () => {
-    expect(baseHint({ baseBranch: 'develop', repoDefault: 'main' })).toBe('develop (project)')
-    expect(baseHint({ baseBranch: null, repoDefault: 'main' })).toBe('main (repo default)')
-    expect(baseHint({ baseBranch: null, repoDefault: null })).toBe('the repo default')
-    expect(baseHint(null)).toBe('the repo default')
-  })
 })

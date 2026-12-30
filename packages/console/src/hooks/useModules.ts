@@ -13,7 +13,9 @@ let watchers = 0
 export async function refreshModules(): Promise<void> {
   try {
     const res = await fetch('/api/modules')
-    if (res.ok) modules.value = await res.json() as ModuleStatus[]
+    if (!res.ok) return
+    const next = await res.json() as ModuleStatus[]
+    if (JSON.stringify(next) !== JSON.stringify(modules.value)) modules.value = next
   } catch {
     // the next poll catches up
   }
@@ -26,7 +28,7 @@ export function watchModules(): () => void {
   watchers++
   if (!timer) {
     void refreshModules()
-    timer = setInterval(() => { void refreshModules() }, EVERY_MS)
+    timer = setInterval(() => { if (document.visibilityState === 'visible') void refreshModules() }, EVERY_MS)
     window.addEventListener('focus', onFocus)
   }
   return () => {

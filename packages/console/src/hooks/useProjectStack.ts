@@ -11,7 +11,11 @@ export function loadProjectStack(project: string): void {
   fetch(`/api/cw/detect/${encodeURIComponent(project)}`)
     .then(r => r.ok ? r.json() as Promise<StackDetection> : null)
     .catch(() => null)
-    .then((stack) => { stacks.value = { ...stacks.value, [project]: stack } })
+    .then((stack) => {
+      // one that failed is asked again the next time it is shown
+      if (!stack) requested.delete(project)
+      stacks.value = { ...stacks.value, [project]: stack }
+    })
 }
 
 export const stackParts = (stack: StackDetection | null | undefined): string[] => {

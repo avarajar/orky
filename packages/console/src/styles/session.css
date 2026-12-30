@@ -1,0 +1,105 @@
+/* the session page: what styles/shell.css does not have; classes start with o- */
+
+/* header */
+.o-sess .o-meta button { flex: none; font: inherit; }
+.o-sess .o-meta > * { flex: none; }
+.o-sess .o-meta > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) {
+  .o-sess .o-meta button:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.o-sess .o-centre .o-bt { container-type: inline-size; flex: 1; }
+@container (max-width: 320px) {
+  .o-sess .o-meta > .o-tag, .o-sess .o-meta > .o-now ~ span { display: none; }
+}
+.o-sess :is(a.o-btn, .o-prt, .o-srow a, .o-uw a, .o-verdicts a) { text-decoration: none; }
+@container (max-width: 180px) {
+  .o-sess .o-meta > button { display: none; }
+}
+
+/* conversation */
+.o-day { align-self: center; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.o-day:not(:first-child) { margin-top: 12px; }
+.o-again { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 20px; border-top: .5px solid var(--hair); font-size: 14px; color: var(--ink-2); }
+.o-again p { flex: 1; min-width: 180px; }
+.o-stopped { color: var(--err); font-size: 14px; }
+.o-m-tools .o-stopped .o-btn, .o-m-tools .o-btn { text-decoration: none; }
+.o-m-tools .o-steps li { overflow-wrap: anywhere; color: var(--ink-2); }
+.o-ask .o-well { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* reply */
+.o-rnote { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: 704px; margin: 0 auto 8px; padding: 7px 8px 7px 24px; border-radius: 17px; font-size: 13px; line-height: 1.385; color: var(--ink-2); background: var(--glass); backdrop-filter: blur(26px) saturate(150%); -webkit-backdrop-filter: blur(26px) saturate(150%); box-shadow: 0 0 0 .5px var(--hair); }
+.o-rnote span { flex: 1; min-width: 0; }
+.o-rnote .o-btn { min-height: 26px; padding: 0 10px; font-size: 13px; }
+.o-cmds { list-style: none; margin: 0; padding: 8px 8px 0; }
+.o-cmds li { display: flex; align-items: baseline; gap: 12px; padding: 7px 16px; border-radius: 16px; cursor: pointer; }
+.o-cmds .o-mono { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.o-cmds small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+.o-cmds .o-on { background: var(--fill-2); }
+.o-reply textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-rmic { display: grid; place-items: center; }
+
+/* terminals */
+.o-parked { position: fixed; left: -99999px; top: 0; visibility: hidden; pointer-events: none; }
+.o-termscroll { display: flex; flex-direction: column; overflow: hidden; }
+.o-tscreen { flex: 1; min-height: 0; min-width: 0; padding: 12px 6px 8px 14px; }
+.o-xt { width: 100%; height: 100%; }
+.o-xt .xterm-viewport { background: transparent !important; }
+.o-termbox { position: relative; }
+.o-notrun { place-content: center; text-align: center; padding: 24px; }
+.o-notrun .o-acts { justify-content: center; }
+.o-ended { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px 10px 18px; border-top: .5px solid var(--hair); font-size: 13px; color: var(--ink-2); }
+.o-ended span { flex: 1; min-width: 120px; }
+.o-ended .o-btn { min-height: 30px; }
+.o-tvoice { display: flex; justify-content: flex-end; padding: 0 8px 6px; }
+
+/* pane */
+.o-pane .o-why { margin-top: 10px; font-size: 12px; line-height: 1.417; color: var(--ink-3); text-wrap: pretty; }
+.o-pane .o-why.o-lift { margin: -14px 0 24px; color: var(--ink-2); }
+.o-pane .o-cp { font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  .o-pane .o-cp:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+}
+.o-flist { list-style: none; }
+.o-frow .o-mono { display: flex; }
+.o-frow .o-mono i { flex: 0 1 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; }
+.o-lw { color: var(--ink-3); }
+.o-mrow.o-still { cursor: default; }
+.o-notes summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+.o-notes .o-well { margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.o-pilltext { display: inline-grid; align-items: center; height: 100%; }
+span.o-pill { display: inline-flex; align-items: center; }
+.o-second, .o-autobox { margin-top: 18px; padding-top: 14px; border-top: .5px solid var(--hair); }
+.o-second .o-acts { margin-top: 10px; }
+.o-second .o-pick { max-width: 100%; }
+.o-prone .o-acts { margin-top: 0; }
+.o-verdicts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; font-size: 13px; line-height: 1.43; }
+.o-verdicts li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.o-verdicts .o-tag { justify-self: start; }
+.o-verdicts a { overflow-wrap: anywhere; }
+.o-verdicts small { display: block; font-size: 12px; color: var(--ink-3); }
+.o-up:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.o-sess :is(.o-prt, .o-srow a, .o-uw a, .o-verdicts a):hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* agent rooms */
+.o-roomcard { position: absolute; z-index: 2; width: 226px; padding: 10px 12px; border-radius: 12px; background: var(--glass-solid); box-shadow: var(--sh-card); font-size: 13px; line-height: 1.385; pointer-events: none; }
+.o-roomcard b { display: block; font-weight: 600; }
+.o-roomcard small { display: block; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a subagent's dialog */
+.o-agentdlg { --hue-azure: var(--h6); --hue-lime: var(--h4); --hue-orchid: var(--h2); --hue-cyan: var(--h5); --hue-sky: var(--h1); --hue-iris: var(--h3); }
+.o-agm { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.o-agm i { width: 10px; height: 10px; border-radius: 3.5px; background: var(--c); flex: none; }
+.o-agentdlg section { margin-top: 22px; }
+.o-agentdlg h3 { display: flex; justify-content: space-between; font: 600 14px/1.4 var(--font); margin-bottom: 6px; }
+.o-agentdlg h3 small { font: 400 13px/1.4 var(--font); color: var(--ink-3); }
+.o-agentdlg .o-agp { max-height: 200px; overflow: auto; }
+.o-agentdlg .o-steps li { justify-content: space-between; }
+.o-agentdlg .o-steps .o-age { flex: none; font-size: 12px; color: var(--ink-3); }
+.o-agask { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding: 12px 12px 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--perm) 14%, transparent); }
+.o-agask p { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .o-rnote { padding-left: 16px; }
+  .o-cmds li { padding-inline: 12px; }
+  .o-again .o-btn { min-height: 42px; }
+}

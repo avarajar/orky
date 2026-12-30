@@ -1,7 +1,6 @@
 import { signal } from '@preact/signals'
-import { useEffect } from 'preact/hooks'
 import type { CWSession, TaskReviewState } from '@forge-dev/core'
-import { sessionDirOf } from '../config/types.js'
+import { sessionDirOf, keyOf } from '../config/types.js'
 
 type ReviewAnswer = { state: TaskReviewState; error: null } | { state: null; error: string }
 // at: when the answer arrived
@@ -10,10 +9,7 @@ export type ReviewEntry = ReviewAnswer & { at: number }
 export const reviewEntries = signal<Record<string, ReviewEntry>>({})
 // the sessions whose state is being read now
 export const reviewLoading = signal<ReadonlySet<string>>(new Set())
-// bumped when the task list refreshes, so mounted cards fetch again
-const reviewEpoch = signal(0)
 
-const POLL_MS = 60_000
 const inFlight = new Map<string, Promise<ReviewEntry>>()
 
 // Each review state runs git and gh (about a second), and the task list asks for one per row at once. A browser
@@ -46,10 +42,8 @@ function release(): void {
   waiting.shift()?.go()
 }
 
-export const reviewKeyOf = (s: CWSession): string => `${s.project}::${sessionDirOf(s)}`
-
 export function loadReviewState(session: CWSession, fresh = false, first = fresh): Promise<ReviewEntry> {
-  const key = reviewKeyOf(session)
+  const key = keyOf(session)
   const pending = inFlight.get(key)
   if (pending && !fresh) {
     if (first) promote(key)
@@ -75,21 +69,4 @@ export function loadReviewState(session: CWSession, fresh = false, first = fresh
   inFlight.set(key, request)
   reviewLoading.value = new Set(inFlight.keys())
   return request
-}
-
-export function refreshReviewStates(): void {
-  reviewEpoch.value++
-}
-
-// first: the task is open, so its request skips the line of task list rows
-export function useTaskReview(session: CWSession, { poll = false, first = false }: { poll?: boolean; first?: boolean } = {}): ReviewEntry | null {
-  const key = reviewKeyOf(session)
-  const epoch = reviewEpoch.value
-  useEffect(() => {
-    void loadReviewState(session, false, first)
-    if (!poll) return
-    const timer = setInterval(() => { void loadReviewState(session, true) }, POLL_MS)
-    return () => clearInterval(timer)
-  }, [key, poll, first, epoch])
-  return reviewEntries.value[key] ?? null
 }

@@ -46,9 +46,14 @@ export const tightest = (usage: AccountUsage[]): Tightest | null => {
   return best
 }
 
-// accounts whose limits could not be read right now
-export const unreadCount = (usage: AccountUsage[]): number => usage.filter(u => u.state !== 'ok').length
+// green is fine, amber close to the limit, red almost out
+export const warmTone = (percent: number, warnAt = 80, hotAt = 90): string =>
+  percent >= hotAt ? '--state-err' : percent >= warnAt ? '--state-wait' : '--green'
 
-// calm below the first threshold, warmer past it, red at the second
-export const warmTone = (percent: number, warnAt = 75, hotAt = 90): string =>
-  percent >= hotAt ? '--state-err' : percent >= warnAt ? '--state-wait' : '--run'
+// "40 m", "2 h 10 m"
+export const spanText = (ms: number): string => {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes} m`
+  const hours = Math.floor(minutes / 60)
+  return `${hours} h${minutes % 60 ? ` ${minutes % 60} m` : ''}`
+}

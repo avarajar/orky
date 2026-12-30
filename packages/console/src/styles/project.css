@@ -1,0 +1,116 @@
+/* The project page and its dialogs; the shared pieces are in shell.css. Classes start with o- */
+
+/* the page folds by the room it has, not by the window's */
+.o-sheet:has(.o-doc) > .o-scroll { container: project / inline-size; }
+.o-doc { max-width: 1080px; }
+.o-doc h1.o-title { text-wrap: balance; }
+@supports (field-sizing: content) {
+  .o-doc .o-edit { field-sizing: content; height: auto !important; }
+}
+.o-about .o-lk { border-radius: 6px; }
+.o-pagebody { grid-template-columns: minmax(0, 1fr) 264px; gap: 0 64px; }
+.o-main-col { min-width: 0; }
+.o-doc h2 { display: flex; align-items: baseline; gap: 8px; }
+.o-doc h2 small { font-weight: 400; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.o-doc .o-sub { margin: 6px 0 0; }
+
+.o-dec { margin-top: 36px; }
+.o-dec li { position: relative; padding-right: 36px; }
+.o-dec p { line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.o-dec .o-add { margin-top: 12px; }
+.o-dec .o-rm { position: absolute; right: 0; top: -4px; width: 28px; height: 28px; opacity: 0; transition: opacity .12s; }
+.o-dec .o-rm svg { width: 14px; height: 14px; }
+.o-dec li:is(:hover, :focus-within) .o-rm { opacity: 1; }
+.o-dsrc { display: block; font-size: 12px; line-height: 1.417; color: var(--ink-3); margin-top: 1px; }
+.o-dsrc button { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 3px; }
+
+.o-mat { margin-top: 40px; }
+.o-things { grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 28px 24px; }
+.o-photo { width: auto; max-width: 100%; height: auto; max-height: 160px; }
+.o-photo img { width: auto; height: auto; max-width: 100%; max-height: 160px; min-width: 48px; min-height: 32px; }
+.o-thing :is(.o-note, .o-web) { max-width: 100%; }
+.o-new textarea { height: 104px !important; }
+.o-cap .o-txt { font-size: 13px; }
+
+.o-beside { display: grid; align-content: start; gap: 28px; min-width: 0; font-size: 13px; }
+.o-beside > section { min-width: 0; }
+.o-beside ul { margin: 6px -10px 0; }
+.o-beside dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; margin-top: 10px; line-height: 1.385; }
+.o-beside dt { color: var(--ink-3); }
+.o-beside dd { overflow-wrap: anywhere; }
+.o-beside dd button { border-radius: 4px; }
+.o-prow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; }
+.o-prow:focus-visible { outline-offset: -2px; }
+.o-pt { flex: 1; min-width: 0; display: grid; }
+.o-pt small { font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.o-pt .o-tag { font-size: 11px; line-height: 16px; padding: 0 6px; margin-left: 4px; }
+.o-prow .o-age { font-size: 12px; }
+.o-pull { display: flex; align-items: center; }
+.o-pull .o-prow { flex: 1; min-width: 0; }
+.o-pull .o-icon svg { width: 15px; height: 15px; }
+.o-allof { margin-top: 6px; font-size: 13px; }
+.o-loose { margin-top: 24px; max-width: 720px; }
+.o-loose ul { margin-inline: -10px; }
+.o-loose .o-prow { min-height: 52px; }
+.o-noread { display: grid; justify-items: start; gap: 12px; color: var(--ink-2); }
+.o-btn.o-unsaved { background: color-mix(in srgb, var(--err) 15%, transparent); color: color-mix(in oklab, var(--err) 82%, var(--ink)); }
+@media (hover: hover) {
+  .o-prow:hover { background: var(--hover); }
+  .o-beside dd button:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (hover: none) {
+  .o-dec .o-rm { opacity: 1; }
+}
+@container project (max-width: 860px) {
+  .o-pagebody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .o-beside { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 28px 40px; padding-top: 28px; border-top: .5px solid var(--hair); }
+}
+@media (max-width: 760px) {
+  .o-doc { display: block; }
+  .o-pagebody > .o-main-col { margin-top: 0; }
+  .o-things { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 24px 18px; }
+  .o-photo { width: auto; aspect-ratio: auto; }
+  .o-cap .o-txt, .o-allof { min-height: 32px; }
+}
+
+/* the folder walker */
+.o-wh .o-path { flex: 1; min-width: 0; height: 28px; border: 0; background: none; border-radius: 6px; padding: 0 6px; }
+.o-picked { color: var(--ok); display: grid; }
+.o-picked svg.o-i { width: 16px; height: 16px; }
+.o-wh .o-txt { font-size: 13px; }
+.o-walk > .o-sub { margin: 0; padding: 8px 12px; }
+.o-walk > .o-chosen { padding-bottom: 0; overflow-wrap: anywhere; }
+.o-walk > .o-clear { margin: 8px 12px; font-size: 13px; }
+.o-bad { color: var(--err); }
+.o-wl .o-tag { flex: none; }
+
+/* add a project */
+.o-newp .o-voiced { position: relative; }
+.o-newp .o-voiced textarea { display: block; padding-right: 44px; resize: vertical; }
+.o-newp .o-lab textarea.o-field { line-height: 1.45; }
+.o-newp .o-voiced .o-fvoice { left: auto; width: auto; margin: 0; }
+.o-newp .o-why { margin: 12px 0 0; min-height: 18px; }
+.o-newp .o-end { margin-top: 12px; }
+.o-dlg.o-newp { overflow: visible auto; }
+
+/* settings and instructions */
+.o-setup .o-cm + .o-mrow, .o-setup .o-mrow + .o-cm + .o-mrow { border-top: .5px solid var(--hair); }
+.o-setup .o-cm .o-field { width: auto; }
+.o-gone:focus { outline: none; }
+.o-ins .o-df { min-height: 1.4em; }
+.o-ins details { margin-top: 8px; }
+.o-ins .o-pgr details { margin-top: 0; }
+
+/* one piece of material, large */
+.o-lk-note { width: 100%; max-height: min(60vh, 560px); overflow: auto; padding: 24px 28px; border-radius: 4px 4px 18px 4px; background: var(--note); color: var(--paper-ink); box-shadow: var(--sh-obj); font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.o-dlg.o-look.o-paper { width: min(560px, calc(100vw - 24px)); }
+.o-lk-name { width: 100%; border: 0; border-radius: 6px; background: none; padding: 2px 6px; margin: -2px -6px 0; font-weight: 600; }
+.o-look .o-lk-in > img { width: auto; max-width: 100%; margin: 0 auto; }
+.o-look .o-ob .o-bars { width: auto; }
+@media (max-width: 420px) {
+  .o-setup .o-mrow { flex-wrap: wrap; }
+  .o-setup .o-ml { flex: 1 1 150px; }
+}
+@media (hover: hover) {
+  .o-lk-name:hover { background: var(--hover); }
+}

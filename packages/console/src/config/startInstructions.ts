@@ -30,12 +30,6 @@ export function isNotionUrl(url: string): boolean {
 // about four characters a token, the usual rough count for English and Spanish prose
 export const approxTokens = (text: string) => Math.ceil(text.length / 4)
 
-export function tokenLine(text: string): string {
-  if (!text.trim()) return 'Sessions get nothing extra at start.'
-  const t = approxTokens(text)
-  return `Every new session gets about ${t < 1000 ? t : `${(t / 1000).toFixed(1)}k`} tokens of this.`
-}
-
 // past this, a page pasted into every session crowds its context
 export const HEAVY_TOKENS = 4000
 

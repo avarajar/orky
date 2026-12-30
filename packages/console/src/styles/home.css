@@ -1,0 +1,78 @@
+/* Home, All sessions, the composer and voice; classes start with o- */
+
+/* composer */
+.o-comp:focus { outline: none; }
+.o-stops { display: grid; gap: 6px; }
+.o-stops[hidden] { display: none; }
+.o-stop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 12px; border-radius: 12px; font-size: 13px; background: color-mix(in srgb, var(--wait) 14%, transparent); overflow-wrap: anywhere; }
+.o-stop .o-txt { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.o-cmh > .o-usual { margin-right: 0; }
+.o-cnote { margin-top: 8px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.o-comp .o-pick { max-width: 220px; text-overflow: ellipsis; }
+.o-comp .o-pick:disabled { opacity: .6; cursor: default; }
+.o-comp .o-spin { transform-origin: center; }
+.o-send:disabled { cursor: default; }
+.o-comp .o-pill { background: var(--fill); }
+/* on a low window its options scroll instead of covering the page */
+.o-comp .o-more .o-in { max-height: min(46dvh, 420px); }
+.o-comp.o-open .o-more .o-in { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+/* voice */
+.o-voice { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.o-rec { font: 500 12px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--err); }
+.o-mic.o-wait svg { animation: o-spin 1.1s linear infinite; }
+.o-mic:disabled { cursor: default; opacity: .6; }
+.o-fvoice { position: absolute; right: 6px; top: 0; bottom: 0; display: flex; align-items: center; }
+.o-fvoice.o-low { top: auto; bottom: 6px; }
+
+/* the spoken start */
+.o-heard { position: fixed; z-index: 60; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 110px); overflow-y: auto; padding: 16px 20px; border-radius: 22px; background: var(--glass-solid); box-shadow: var(--sh-float); }
+[data-theme="dark"] .o-heard { --ink-2: #CFCFD4; --ink-3: #C1C1C7; }
+.o-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.o-hrow > .o-grow { flex: 1 1 200px; }
+.o-hrow .o-sub { margin: 0; }
+.o-hrow svg.o-i { width: 16px; height: 16px; }
+.o-hrow .o-k { opacity: 1; position: static; transform: none; }
+.o-heard .o-said { margin-bottom: 12px; font-size: 15px; line-height: 1.467; color: var(--ink); }
+.o-heard .o-tag { line-height: 24px; }
+.o-heard .o-stops { margin-top: 12px; }
+.o-heard .o-foot2 { margin-top: 16px; font-size: 13px; color: var(--ink-2); }
+.o-listening { color: var(--err); }
+
+/* home */
+.o-hello { margin-top: 4px; }
+.o-hello .o-acts { margin-top: 24px; }
+.o-card .o-well { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.o-card .o-well + .o-ctx { margin-top: 12px; }
+.o-card .o-ctx { overflow-wrap: anywhere; }
+.o-w .o-tag { flex: none; }
+.o-banners { margin-top: 40px; display: grid; gap: 12px; }
+.o-banners:empty { display: none; }
+
+/* all sessions */
+.o-x button.o-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.o-x .o-tt { min-width: 0; font-size: inherit; color: inherit; }
+.o-x .o-tk { flex: none; font-size: 12px; }
+.o-x .o-hm .o-pj { font-weight: 500; font-size: 13px; margin-right: 8px; color: color-mix(in oklab, var(--h) var(--tile-mix), var(--ink)); }
+.o-x .o-hm > .o-tag { margin-right: 6px; line-height: 18px; vertical-align: middle; }
+.o-none .o-acts { justify-content: center; margin-top: 0; }
+
+@media (max-width: 760px) {
+  .o-stop .o-txt { min-height: 32px; }
+  .o-comp .o-pick { max-width: 100%; height: 36px; }
+  .o-comp .o-line .o-pick.o-bare { max-width: 104px; }
+  .o-w .o-tag { display: none; }
+  .o-heard { bottom: 72px; padding: 14px 16px; }
+  .o-states { overflow-x: auto; scrollbar-width: none; }
+  .o-sbar .o-states button { flex: 1 0 auto; padding: 0 7px; }
+}
+@media (max-width: 420px) {
+  /* what you write gets the whole width; the project moves under it */
+  .o-open .o-line:has(> .o-pick) { flex-wrap: wrap; }
+  .o-open .o-line:has(> .o-pick) textarea { flex: 1 0 100%; padding-right: 10px; }
+  .o-open .o-line > .o-pick.o-bare { max-width: 200px; margin-right: auto; margin-left: -10px; }
+}
+@media (max-width: 370px) {
+  .o-comp:not(.o-open) .o-line > .o-pick { display: none; }
+  .o-sbar .o-states { display: grid; grid-template-columns: repeat(3, 1fr); height: auto; border-radius: 18px; }
+}

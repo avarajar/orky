@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { changedOnly, HEAVY_TOKENS, heavyLine, initialText, isNotionUrl, lineDiff, readAgo, startFrom, tokenLine, type ScopeView } from './startInstructions.js'
+import { changedOnly, HEAVY_TOKENS, heavyLine, initialText, isNotionUrl, lineDiff, readAgo, startFrom, type ScopeView } from './startInstructions.js'
 
 const view = (over: Partial<ScopeView>): ScopeView => ({ scope: { kind: 'account', name: 'a' }, config: null, inherits: null, legacy: [], file: '', composed: '', ...over })
 
@@ -24,11 +24,6 @@ describe('start instructions config', () => {
     expect(readAgo(undefined, now)).toBe('not read yet')
     expect(readAgo('2026-12-15T11:30:00Z', now)).toBe('read 30 min ago')
     expect(readAgo('2026-12-12T12:00:00Z', now)).toBe('read 3 days ago')
-  })
-
-  it('counts tokens roughly', () => {
-    expect(tokenLine('')).toBe('Sessions get nothing extra at start.')
-    expect(tokenLine('x'.repeat(8000))).toBe('Every new session gets about 2.0k tokens of this.')
   })
 
   it('prefills from work_init.md until something is saved', () => {

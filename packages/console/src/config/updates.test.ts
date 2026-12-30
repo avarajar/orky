@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SourceStatus, StoredUpdate } from '@forge-dev/core'
-import { avatarHue, risenCounts, figureTone, groupUpdates, initials, lastChecked, sourceFacts, sourceProblem, summaryLine } from './updates.js'
+import { risenCounts, groupUpdates, initials, lastChecked, sourceFacts, sourceProblem } from './updates.js'
 
 const item = (id: string, at: string, state: StoredUpdate['state']): StoredUpdate => ({ id, source: 'linear', where: 'ABC-1', author: 'Ana', body: 'b', at, url: null, state })
 const status = (over: Partial<SourceStatus>): SourceStatus => ({
@@ -41,32 +41,10 @@ describe('sourceFacts', () => {
   })
 })
 
-describe('figureTone and summaryLine', () => {
-  it('is amber while something is unseen, then red for a broken source, else quiet', () => {
-    const broken = status({ state: 'needs_auth', detail: 'Reconnect it in claude.ai.' })
-    expect(figureTone({ sources: [broken], items: [item('a', 'x', 'new')] })).toBe('new')
-    expect(figureTone({ sources: [broken], items: [] })).toBe('err')
-    expect(figureTone({ sources: [status({})], items: [] })).toBe('quiet')
-    expect(summaryLine({ sources: [broken], items: [] })).toEqual({ lead: "Linear can't be read.", rest: ' Reconnect it in claude.ai.' })
-    expect(summaryLine({ sources: [status({}), status({})], items: [] })).toEqual({ lead: 'Nothing new', rest: ' on 2 sources' })
-  })
-
-  it('names the first author and counts the others', () => {
-    const a = { ...item('a', '3', 'new'), author: 'Marta Ruiz' }
-    const b = { ...item('b', '2', 'new'), author: 'dleon' }
-    const c = { ...item('c', '1', 'new'), author: 'ci-bot' }
-    expect(summaryLine({ sources: [], items: [a, b, c] })).toEqual({ lead: '3 new', rest: ' from Marta Ruiz and 2 others' })
-    expect(summaryLine({ sources: [], items: [a] })).toEqual({ lead: '1 new', rest: ' from Marta Ruiz' })
-    expect(summaryLine({ sources: [], items: [{ ...a, kind: 'edit', author: 'Description' }, { ...b, kind: 'title', author: 'Title' }] }))
-      .toEqual({ lead: '2 new', rest: ' changes on the ticket' })
-  })
-})
-
 describe('avatars', () => {
-  it('gives initials and a steady hue', () => {
+  it('gives initials', () => {
     expect(initials('Marta Ruiz')).toBe('MR')
     expect(initials('github-actions[bot]')).toBe('GA')
-    expect(avatarHue('dleon')).toBe(avatarHue('dleon'))
   })
 })
 

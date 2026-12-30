@@ -28,7 +28,7 @@ export function useDictation(onText: (text: string) => void) {
     if (phase !== 'recording') return
     setSeconds(0)
     const timer = setInterval(() => setSeconds(s => s + 1), 1000)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(true) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); stop(true) } }
     window.addEventListener('keydown', onKey, true)
     return () => { clearInterval(timer); window.removeEventListener('keydown', onKey, true) }
   }, [phase])
