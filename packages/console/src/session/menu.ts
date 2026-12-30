@@ -12,7 +12,7 @@ function sure(s: SessionView, label: string, run: () => void): () => void {
   if (s.state !== 'working') return run
   return () => {
     const x = innerWidth - 24
-    dialog.value = { type: 'actions', label: 'It is working. This stops its turn.', x, y: 64, items: [{ icon: 'x', label, run, danger: true }] }
+    dialog.value = { type: 'actions', label: 'It is working. This stops its turn.', x, y: 112, items: [{ icon: 'x', label, run, danger: true }] }
   }
 }
 

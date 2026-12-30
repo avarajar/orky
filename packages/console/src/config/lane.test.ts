@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CWSession, SessionState, SessionStateEntry } from '@forge-dev/core'
-import { commentSessions, docTitle, isTypingTarget, laneSessions } from './lane.js'
+import { caretAtEdge, commentSessions, docTitle, isTypingTarget, laneSessions } from './lane.js'
 
 const s = (project: string, sessionDir: string) => ({ project, sessionDir, type: 'task' } as CWSession)
 const e = (state: SessionState, since: number, exitCode?: number) =>
@@ -49,5 +49,21 @@ describe('isTypingTarget', () => {
     expect(isTypingTarget(el({ closest: (sel: string) => (sel === '.xterm' ? {} : null) }))).toBe(true)
     expect(isTypingTarget(el({ tagName: 'BUTTON' }))).toBe(false)
     expect(isTypingTarget(null)).toBe(false)
+  })
+})
+
+describe('caretAtEdge', () => {
+  it('is true only where the arrow would not move the caret', () => {
+    expect(caretAtEdge('', 0, 0, 1)).toBe(true)
+    expect(caretAtEdge('fix it', 6, 6, 1)).toBe(true)
+    expect(caretAtEdge('fix it', 6, 6, -1)).toBe(false)
+    expect(caretAtEdge('fix it', 0, 0, -1)).toBe(true)
+    expect(caretAtEdge('fix it', 3, 3, 1)).toBe(false)
+  })
+
+  it('counts each line on its own and never drops a selection', () => {
+    expect(caretAtEdge('one\ntwo', 4, 4, -1)).toBe(true)
+    expect(caretAtEdge('one\ntwo', 3, 3, 1)).toBe(true)
+    expect(caretAtEdge('one', 0, 3, 1)).toBe(false)
   })
 })

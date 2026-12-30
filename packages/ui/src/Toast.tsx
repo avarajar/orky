@@ -31,7 +31,7 @@ export const ToastContainer: FunctionComponent = () => {
   return (
     <div
       class="fixed flex flex-col items-center gap-2 z-[70]"
-      style={{ top: '18px', left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
+      style={{ top: 'var(--toast-top, 18px)', left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
       role="status"
       aria-live="polite"
     >
