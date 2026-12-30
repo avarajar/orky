@@ -26,6 +26,8 @@ export interface Draft {
   name?: string
   // start even though the ticket cannot be read
   noTicket?: boolean
+  // a module's start: nobody saw that it would run without asking
+  asks?: boolean
 }
 
 // skips: it runs without asking for permission

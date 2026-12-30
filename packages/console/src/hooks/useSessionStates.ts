@@ -23,10 +23,15 @@ const becameUrgent = (prev: SessionStateEntry | undefined, next: SessionStateEnt
 
 let pending: Promise<void> | null = null
 
-// shared by the poll and by whoever just acted on a session
-export function refreshSessionStates(): Promise<void> {
+function poll(): Promise<void> {
   pending ??= load().finally(() => { pending = null })
   return pending
+}
+
+// after an action: a poll already on its way may have been answered before it
+export async function refreshSessionStates(): Promise<void> {
+  if (pending) await pending
+  return poll()
 }
 
 async function load(): Promise<void> {
@@ -47,14 +52,14 @@ async function load(): Promise<void> {
 
 const tick = () => {
   const every = document.visibilityState === 'visible' ? VISIBLE_MS : HIDDEN_MS
-  if (Date.now() - lastLoad >= every - 100) void refreshSessionStates()
+  if (Date.now() - lastLoad >= every - 100) void poll()
 }
 
 // listens for sessions that start needing the user; polling runs while anyone listens
 export function watchSessionStates(listener: Listener): () => void {
   listeners.add(listener)
   if (!timer) {
-    void refreshSessionStates()
+    void poll()
     timer = setInterval(tick, VISIBLE_MS)
   }
   return () => {

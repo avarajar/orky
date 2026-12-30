@@ -35,10 +35,12 @@ export interface PhoneSessionOptions {
 }
 
 const REPLY_MAX = 4000
+// on the Mac a log or a file is pasted too
+const REPLY_MAX_LOCAL = 20_000
 const ANSWERS = new Set<PermissionAnswer>(['allow', 'deny', 'allow-session'])
 
 // newlines stay (Claude Code's prompt takes them as new lines); every other control key, Esc included, is dropped
-export const replyText = (text: string) => text.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '')
+export const replyText = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '')
 
 const keyOf = (project: string, sessionDir: string) => `${project}::${sessionDir}`
 
@@ -72,10 +74,13 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     const { project, sessionDir } = c.req.param()
     const body = await c.req.json<{ text?: unknown }>().catch(() => ({} as { text?: unknown }))
     const text = typeof body.text === 'string' ? replyText(body.text).trim() : ''
-    if (!text || text.length > REPLY_MAX) return c.json({ error: `A reply of 1 to ${REPLY_MAX} characters is required` }, 400)
+    // the gateway names the device on everything a phone sends
+    const phone = c.req.header('x-forge-device') !== undefined
+    const max = phone ? REPLY_MAX : REPLY_MAX_LOCAL
+    if (!text || text.length > max) return c.json({ error: `A reply of 1 to ${max} characters is required` }, 400)
     // Claude Code runs a prompt starting with ! as a shell line and one starting with / as a command, past its
     // permission prompts; the phone's full control is Remote Control, behind the claude.ai sign-in
-    if (text.startsWith('!') || text.startsWith('/')) return c.json({ error: 'Shell lines (!) and slash commands (/) are not sent from the phone; use Open in Claude' }, 400)
+    if (phone && (text.startsWith('!') || text.startsWith('/'))) return c.json({ error: 'Shell lines (!) and slash commands (/) are not sent from the phone; use Open in Claude' }, 400)
     if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'Replies go to Claude Code sessions only' }, 400)
     if (deps.state(keyOf(project, sessionDir))?.state === 'permission') return c.json({ error: 'The session is asking for a permission' }, 409)
     if (!deps.typeLine(project, sessionDir, text)) return c.json({ error: 'The session has no live terminal' }, 409)

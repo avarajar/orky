@@ -22,6 +22,8 @@ export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
   useEffect(() => { if (slash) loadCommands() }, [slash])
   const found = slash && !shut ? matchCommands(text, commandsOf(s)) : []
   const picked = found[Math.min(at, found.length - 1)]
+  // Enter never swaps a typed command for one that only contains it
+  const completes = Boolean(picked) && picked.name !== text.trim() && (at > 0 || picked.name.startsWith(text.trim()))
   const list = `commands-${s.dir}`
 
   const write = (value: string) => { setDraft(key, { text: value }); setAt(0); setShut(false) }
@@ -41,7 +43,7 @@ export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
     if (picked && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       setAt((Math.min(at, found.length - 1) + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length)
-    } else if (picked && (e.key === 'Tab' || (e.key === 'Enter' && picked.name !== text.trim())) && !e.shiftKey) {
+    } else if (picked && (e.key === 'Tab' || (e.key === 'Enter' && completes)) && !e.shiftKey) {
       e.preventDefault()
       complete(picked.name)
     } else if (picked && e.key === 'Escape') {

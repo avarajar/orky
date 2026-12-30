@@ -5,7 +5,7 @@ import { prStatus } from '../config/review.js'
 import { getHarnessStyle, sessionDirOf, keyOf } from '../config/types.js'
 import type { ProjectMap } from '../config/quickStart.js'
 import { ago, dialogOf, gist, nameWords, toolWords, taskTitle, type ViewState } from '../config/words.js'
-import { lastAgentText, mergeConversation, type ConversationItem, type PromptInfo } from '../config/conversation.js'
+import { lastAgentText, mergeConversation, stillSending, type ConversationItem, type PromptInfo } from '../config/conversation.js'
 import { formatCost, formatTokens, parseMetrics, type TerminalMetrics } from '../config/metrics.js'
 import { loadReviewState, reviewEntries } from '../hooks/useTaskReview.js'
 import { sessionStates } from '../hooks/useSessionStates.js'
@@ -272,6 +272,9 @@ export const loadSpaces = () => once('spaces', async () => {
   try {
     const next = await get<CWSession[]>('spaces')
     if (!same(next, spaces.value)) spaces.value = next
+    // once listed, the list alone says whether it is still there
+    const listed = new Set(next.map(keyOf))
+    if (extras.value.some(x => listed.has(keyOf(x)))) extras.value = extras.value.filter(x => !listed.has(keyOf(x)))
     lost.value = false
   } catch (err) {
     // only a server that does not answer is lost; an error of its own is not
@@ -285,6 +288,12 @@ export const loadProjects = () => once('projects', async () => {
 })
 export const loadAccounts = () => once('accounts', async () => { accounts.value = await get<string[]>('accounts') })
 
+function settleSending(id: string, items: ConversationItem[]): void {
+  const mine = sending.value[id]
+  const left = mine && stillSending(mine, items, Date.now())
+  if (left && left.length !== mine.length) put(sending, id, left)
+}
+
 export const loadConversation = (id: string) => once(`conv ${id}`, async () => {
   const s = sessionOf(id)
   if (!s || s.harness !== 'claude') return
@@ -293,22 +302,27 @@ export const loadConversation = (id: string) => once(`conv ${id}`, async () => {
     items = (await get<{ items: ConversationItem[] }>(`conversation/${pathOf(id)}?limit=200`)).items
   } catch {
     if (!(id in conversations.value)) put(conversations, id, null)
+    settleSending(id, [])
     return
   }
   // the server reads the end of the transcript, so what was already here stays above it
   put(conversations, id, mergeConversation(conversations.value[id] ?? [], items))
-  const mine = sending.value[id]
-  const left = mine?.filter(p => !items.some(i => i.role === 'user' && (i.at ?? 0) >= p.at - 5000 && i.text?.trim().endsWith(p.text.trim())))
-  if (left && left.length !== mine.length) put(sending, id, left)
+  settleSending(id, items)
 })
 
 export const loadPrompt = (id: string) => once(`prompt ${id}`, async () => {
-  const [prompt, detail] = await Promise.all([
-    get<PromptInfo>(`permission/${pathOf(id)}`).catch(() => null),
-    get<{ screen: string }>(`screen/${pathOf(id)}`).then(r => dialogOf(r.screen), () => ''),
-  ])
-  put(prompts, id, prompt)
-  put(dialogs, id, detail)
+  // an answer read for an earlier question is never shown under the next one
+  for (;;) {
+    const since = sessionStates.value[id]?.since
+    const [prompt, detail] = await Promise.all([
+      get<PromptInfo>(`permission/${pathOf(id)}`).catch(() => null),
+      get<{ screen: string }>(`screen/${pathOf(id)}`).then(r => dialogOf(r.screen), () => ''),
+    ])
+    if (sessionStates.value[id]?.since !== since) continue
+    put(prompts, id, prompt)
+    put(dialogs, id, detail)
+    return
+  }
 })
 
 export const loadSubagents = (id: string) => once(`subs ${id}`, async () => {
@@ -352,6 +366,7 @@ export function addSession(cw: CWSession): string {
   return id
 }
 export const dropExtra = (id: string): void => { extras.value = extras.value.filter(x => keyOf(x) !== id) }
+export const dropExtrasOf = (project: string): void => { extras.value = extras.value.filter(x => x.project !== project) }
 
 /* ── Keeping up ── */
 

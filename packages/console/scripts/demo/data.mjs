@@ -60,7 +60,7 @@ export function buildWorld(now = Date.now()) {
         worktree: type === 'loop' ? '' : type === 'general' ? projects[project]?.path ?? '' : `${projects[project].path}/.tasks/${dir.replace(/^(task|review)-/, '')}`,
         notes: type === 'review' ? 'REVIEW_NOTES.md' : 'TASK_NOTES.md', status: 'active', opens: 3, sessionDir: dir, ...cw,
       },
-      state: state ? { confidence: 1, source: 'hooks', ...state } : null,
+      state: state ? { confidence: 1, source: 'hook', ...state } : null,
       items: [], ask: [], review: null, updates: { sources: [], items: [] }, subagents: { main: null, agents: [] },
       metrics: { context: 12, tokens: 24_000, cost: 0.42 }, files, disabledMcps: [], notes: '', ...rest,
     }

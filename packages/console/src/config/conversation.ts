@@ -44,3 +44,14 @@ export interface MenuOption { index: number; label: string; detail?: string; typ
 // any other Claude Code menu on screen (folder trust, a question Claude asks), from choice-menu.ts on the Mac
 export interface PromptMenu { question: string; options: MenuOption[]; selected: number; multi: boolean }
 export interface PromptInfo { prompt: { question: string; options: Array<{ key: string; label: string }> } | null; answers: PromptAnswer[]; menu?: PromptMenu }
+
+// what Claude Code runs as a slash command; a path such as /Users/me/a.png is text
+export const isCommand = (text: string): boolean => text.length <= 300 && /^\/[A-Za-z0-9][\w:.-]*( [^\x00-\x1f\x7f]*)?$/.test(text)
+
+export interface Pending { text: string; at: number }
+const PENDING_MS = 60_000
+const bare = (text: string) => text.replace(/[\s\x00-\x1f\x7f]+/g, '')
+
+// what was sent and the transcript does not show yet; one it never shows is let go
+export const stillSending = (mine: Pending[], items: ConversationItem[], now: number): Pending[] =>
+  mine.filter(p => now - p.at < PENDING_MS && !items.some(i => i.role === 'user' && (i.at ?? 0) >= p.at - 5000 && bare(i.text ?? '').endsWith(bare(p.text))))

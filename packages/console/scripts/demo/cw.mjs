@@ -39,7 +39,7 @@ export function createCw(world, { calm = false } = {}) {
   const setState = (key, state, more = {}) => {
     const s = sessions.get(key)
     if (!s) return
-    s.state = { state, confidence: 1, since: Date.now(), source: isClaude(s) ? 'hooks' : 'local', ...more }
+    s.state = { state, confidence: 1, since: Date.now(), source: isClaude(s) ? 'hook' : 'local', ...more }
     redraw(key)
   }
   const stop = (key) => { for (const t of timers.get(key) ?? []) clearTimeout(t); timers.delete(key) }
@@ -297,8 +297,7 @@ export function createCw(world, { calm = false } = {}) {
     }))
     r.post('/api/cw/reply/:project/:dir', withSession(({ body }, s, key) => {
       const text = String(body.text ?? '').trim()
-      if (!text || text.length > 4000) return refuse(400, 'A reply of 1 to 4000 characters is required')
-      if (/^[!/]/.test(text)) return refuse(400, 'Shell lines (!) and slash commands (/) are not sent from the phone; use Open in Claude')
+      if (!text || text.length > 20_000) return refuse(400, 'A reply of 1 to 20000 characters is required')
       if (!isClaude(s)) return refuse(400, 'Replies go to Claude Code sessions only')
       if (s.state?.state === 'permission') return refuse(409, 'The session is asking for a permission')
       if (!live(s)) return refuse(409, 'The session has no live terminal')

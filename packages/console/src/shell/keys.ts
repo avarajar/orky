@@ -8,6 +8,8 @@ import {
 // Every shortcut of the shell. Pages add their own on top of these.
 
 const typing = (t: EventTarget | null) => isTypingTarget(t)
+// a field with text in it keeps the arrows, for its caret
+const writing = (t: EventTarget | null) => typing(t) && !inTerminal(t) && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t.value !== '' : true)
 const inTerminal = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest('.xterm'))
 const modal = () => dialog.value !== null || document.querySelector('[aria-modal="true"], dialog[open]') !== null
 
@@ -39,7 +41,7 @@ function anywhere(e: KeyboardEvent): void {
   if (key === 'k' && (e.metaKey || !inTerminal(e.target))) run = () => { dialog.value = dialog.value?.type === 'palette' ? null : { type: 'palette' } }
   else if (modal()) return
   else if (digit) { if (nthTab(Number(digit[1]))) run = () => {} }
-  else if (key === 'arrowright' || key === 'arrowleft') { if (id || !typing(e.target)) run = () => stepTab(key === 'arrowright' ? 1 : -1) }
+  else if (key === 'arrowright' || key === 'arrowleft') { if (!writing(e.target)) run = () => stepTab(key === 'arrowright' ? 1 : -1) }
   else if (key === 'w') { if (id && !(e.ctrlKey && inTerminal(e.target))) run = () => dropTab(id) }
   else if (key === 'l') { if (id && !(e.ctrlKey && inTerminal(e.target))) run = () => go(HOME) }
   else if (key === 'j') { if (!(e.ctrlKey && inTerminal(e.target))) run = toggleTheme }
@@ -92,7 +94,8 @@ function plain(e: KeyboardEvent): void {
   if (e.key === 'Alt' || e.key === 'Meta' || e.key === 'Control') { if (!e.repeat && !typing(e.target)) hold(true); return }
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || modal()) return
   if (e.key === 'Escape') return escape(e)
-  if (typing(e.target) && !e.altKey) return
+  // Option types characters too: @ is Option+2 on some keyboards
+  if (typing(e.target)) return
   const key = keyOf(e)
   const r = route.value
   const id = openId.value

@@ -20,7 +20,7 @@ import { loadSkills } from '../hooks/useSkills.js'
 import { loadReviewState } from '../hooks/useTaskReview.js'
 import { watchUsage } from '../hooks/useUsage.js'
 import { begin, openSession, startFrom } from './actions.js'
-import { projectMap, sessionOf, sessions, needs, startLive, pathOf } from './live.js'
+import { projectMap, sessionOf, sessions, needs, loadSpaces, startLive, pathOf } from './live.js'
 import { pageRequest, sessionRequest, startRequest } from './moduleNav.js'
 import { go, openId, setPane, startNav, toPage, toSession } from './nav.js'
 import { notify } from './notifications.js'
@@ -29,7 +29,9 @@ import { notify } from './notifications.js'
 
 const seen = (id: string) => document.visibilityState === 'visible' && id === openId.value
 
-function notifyAbout(id: string, says: string, tag: string, open = () => go(toSession(id))): void {
+async function notifyAbout(id: string, says: string, tag: string, open = () => go(toSession(id))): Promise<void> {
+  // one started elsewhere while this window was hidden
+  if (!sessionOf(id)) await loadSpaces()
   const s = sessionOf(id)
   if (s) notify(`${s.title}: ${says}`, s.project, tag, open)
 }
@@ -49,7 +51,7 @@ async function openRequested(project: string, sessionDir: string): Promise<void>
 async function startRequested(project: string, task: string): Promise<void> {
   const account = projectMap.value[project]?.account ?? ''
   try {
-    go(toSession(await begin({ text: task, kind: 'dev' }, project, account)))
+    go(toSession(await begin({ text: task, kind: 'dev', asks: true }, project, account)))
   } catch (err) {
     startFrom(project, { text: task, kind: 'dev' })
     showToast(err instanceof Error ? err.message : 'It did not start', 'error')
@@ -69,10 +71,10 @@ export function watchEverything(): void {
   watchUsage()
   watchUpdateCounts()
   watchModules()
-  watchSessionStates((id, entry) => { if (!seen(id)) notifyAbout(id, stateLabel(entry).toLowerCase(), id) })
+  watchSessionStates((id, entry) => { if (!seen(id)) void notifyAbout(id, stateLabel(entry).toLowerCase(), id) })
   onUpdateCountsRise((id, count) => {
     if (seen(id)) return
-    notifyAbout(id, `${count} update${count === 1 ? '' : 's'} on its ticket or pull requests`, `updates:${id}`, () => {
+    void notifyAbout(id, `${count} update${count === 1 ? '' : 's'} on its ticket or pull requests`, `updates:${id}`, () => {
       go(toSession(id))
       setPane(id, { name: 'updates', open: true })
     })
@@ -82,7 +84,7 @@ export function watchEverything(): void {
     if (!s) return
     if (view.state === 'approved') void loadReviewState(s.cw, true)
     if (document.visibilityState === 'visible') showToast(`${s.title}: ${settledText(view)}`, view.state === 'approved' ? 'success' : 'info')
-    else notifyAbout(id, settledText(view), `auto-approve:${id}`)
+    else void notifyAbout(id, settledText(view), `auto-approve:${id}`)
   })
   watchModuleNotifications((n) => {
     const name = modules.value.find(m => m.id === n.moduleId)?.displayName ?? n.moduleId

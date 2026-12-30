@@ -12,10 +12,10 @@ import { loadAgents } from '../hooks/useModels.js'
 import { announceSessionEnv, type StartedEnv } from '../hooks/useInfra.js'
 import { loadUpdateCounts } from '../hooks/useSessionUpdates.js'
 import { refreshSessionStates, sessionStates } from '../hooks/useSessionStates.js'
-import type { MenuOption, PromptAnswer } from '../config/conversation.js'
+import { isCommand, type MenuOption, type PromptAnswer } from '../config/conversation.js'
 import {
   GENERAL, NO_PROJECT, addSession, loadConversation, loadProjects, loadPrompt, loadSpaces, loadUpdates, pathOf, projectMap, put, sending, sessionOf, splitKey,
-  type SessionView,
+  type SessionView, dropExtra, dropExtrasOf,
 } from './live.js'
 import { focusComposer, go, HOME, toPage, toProject, toSession } from './nav.js'
 
@@ -67,8 +67,9 @@ export async function launch(id: string): Promise<void> {
 async function awake(id: string): Promise<boolean> {
   for (let i = 0; i < 45; i++) {
     await refreshSessionStates()
-    const state = sessionStates.value[id]?.state
-    if (state === 'waiting' || state === 'working') { await wait(1200); return true }
+    const { state, source } = sessionStates.value[id] ?? {}
+    // a terminal counts as working from the moment it opens, so only its agent's own word is enough
+    if (state === 'waiting' || (state === 'working' && source === 'hook')) { await wait(1200); return true }
     if (state === 'permission') throw new Error('It asks something first. Answer that, then send again')
     await wait(1000)
   }
@@ -104,10 +105,19 @@ export async function startSession(body: StartBody): Promise<string> {
   const out = await postJson<{ session: CWSession; env?: StartedEnv }>('/api/cw/start', body)
   const id = addSession(out.session)
   announceSessionEnv(out.env, showToast)
-  await launch(id)
+  const first = body.type === 'general' && (body.harness ?? 'claude') === 'claude' ? body.description : undefined
+  try {
+    await launch(id)
+  } catch (err) {
+    // the session exists, so starting again would make a second one
+    if (first) setDraft(replyKey(id), { text: first })
+    showToast(`It was made, but its agent did not start: ${errorText(err)}`, 'error')
+    void loadSpaces()
+    return id
+  }
   void loadSpaces()
   // a conversation has no task file to read its first message from
-  if (body.type === 'general' && body.description && (body.harness ?? 'claude') === 'claude') tell(id, body.description)
+  if (first) tell(id, first)
   return id
 }
 
@@ -128,6 +138,7 @@ export async function begin(d: Draft, project: string, account: string): Promise
   const stop = checksFor(d, kind, project, account)[0]
   if (stop) throw new Error(stop.text)
   const plan = planStart(d, kind, project, account)
+  if (d.asks) plan.skips = false
   const off = plan.harness !== 'claude' ? [] : d.disabledMcps ?? await disabledMcpsFor(plan.project || undefined, account, 'defaults')
   const id = await startSession(startBody(d, kind, account, plan, off))
   if (kind === 'general' && plan.harness !== 'claude' && d.text.trim()) void handOver(d.text.trim(), plan.harness)
@@ -144,9 +155,13 @@ export async function connect(account: string, harness: string): Promise<void> {
 
 /* ── A session ── */
 
+const OPENING_MS = 45_000
+
 async function ensureLive(id: string): Promise<void> {
-  if (sessionOf(id)?.live) return
-  await launch(id)
+  const entry = sessionStates.value[id]
+  const opening = entry?.state === 'working' && entry.source !== 'hook' && Date.now() - entry.since < OPENING_MS
+  if (sessionOf(id)?.live && !opening) return
+  if (!opening) await launch(id)
   if (!(await awake(id))) throw new Error('It started, but is not listening yet. Try again in a moment')
 }
 
@@ -162,10 +177,11 @@ export async function sendUpdate(id: string, updateId: string): Promise<void> {
 }
 
 export async function say(id: string, text: string): Promise<void> {
-  if (text.startsWith('/') && pasted.value[id]) throw new Error('An update waits in its prompt. Send a reply first, then the command')
+  const command = isCommand(text)
+  if (command && pasted.value[id]) throw new Error('An update waits in its prompt. Send a reply first, then the command')
   await ensureLive(id)
   const [project, sessionDir] = splitKey(id)
-  if (text.startsWith('/')) {
+  if (command) {
     if (sessionStates.value[id]?.state === 'permission') throw new Error('Answer what it asks first')
     await postJson('/api/cw/terminal/command', { project, sessionDir, line: text })
   } else {
@@ -214,6 +230,7 @@ export async function restart(id: string): Promise<void> {
 export async function finish(s: SessionView): Promise<void> {
   const out = await postJson<{ envError?: string }>('/api/cw/done', { project: s.cw.project, task: s.cw.type === 'review' ? s.cw.pr : s.cw.task, type: s.cw.type, sessionDir: s.dir })
   if (out.envError) showToast(out.envError, 'error')
+  dropExtra(s.id)
   await loadSpaces()
   await refreshSessionStates()
 }
@@ -229,6 +246,7 @@ export async function moveProject(project: string, toAccount: string): Promise<v
 export async function removeProject(project: string, deleteFiles: boolean): Promise<boolean> {
   const out = await postJson<{ filesDeleted?: boolean }>('/api/cw/delete-project', { project, deleteFiles })
   await loadProjects()
+  if (!projectMap.value[project]) dropExtrasOf(project)
   await loadSpaces()
   if (projectMap.value[project]) throw new Error('CW could not remove it. It is still in the list')
   return out.filesDeleted === true
