@@ -454,6 +454,7 @@ export function createForgeServer(options: ServerOptions) {
         return true
       },
       typeLine: (project, sessionDir, text) => ptyManager.typeLine(project, sessionDir, text),
+      turnStopped: (key) => states.turnStopped(key),
       // hooks name it while the session runs; a general session keeps it, and CW's session id finds it after a restart
       transcript: (key) => {
         const live = subagents.sessionTranscript(key)

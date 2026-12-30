@@ -304,6 +304,11 @@ export function createCw(world, { calm = false } = {}) {
       reply(key, text)
       return { ok: true }
     }))
+    r.post('/api/cw/interrupt/:project/:dir', withSession((_, s, key) => {
+      if (s.state?.state !== 'working') return refuse(409, 'The session is not working')
+      type(key, '\x1b')
+      return { ok: true, restored: null }
+    }))
     r.get('/api/cw/screen/:project/:dir', ({ params }) => {
       const s = find(params)
       return live(s) ? { screen: plain(draw(s, 110)).split('\n').slice(-120).join('\n') } : refuse(404, 'The session has no live terminal')

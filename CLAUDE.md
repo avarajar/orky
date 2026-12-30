@@ -224,6 +224,7 @@ pnpm test             # Run all tests (packages/core, packages/console, and modu
 - `GET /auto-approve` `{ reviews: { 'project::sessionDir': { on, state: off|waiting|checking|missing|approved|error, detail, at, head, verdicts } } }`, `PUT /auto-approve/:project/:sessionDir` `{ on }` (local mode only, not on the phone; pull request reviews only)
 - `GET /editors`, `POST /open-in-editor` — Detected editors and opening a worktree (local mode only)
 - `POST /terminal/kill` — Kill a session's PTY
+- `POST /interrupt/:project/:sessionDir` — Ends a working Claude Code session's turn with Esc (the reply's Stop button; not on the phone): `{ ok, restored }`, where `restored` is a message Claude Code put back in its prompt because it had not begun to answer (cleared there with one Ctrl+C, read by `interrupt.ts`); 409 when it is not working or does not stop
 - `POST /terminal/command` — Types a slash command on one line (`slashLine` in `pty-manager.ts`) into a live Claude Code session's terminal; 400 for another harness, 409 without a terminal
 - `GET /subagents/:project/:sessionDir` — `{ main, agents }`: the main agent's latest tool and each subagent's type, task, state (working, permission, done), current tool, tool count, start and end, from its hooks
 - `GET /subagents/:project/:sessionDir/:agentId` — One subagent's transcript: `{ prompt, steps, answer }`, read from the path its hooks gave (404 before it writes one)

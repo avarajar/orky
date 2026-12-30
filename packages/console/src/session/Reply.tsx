@@ -5,12 +5,29 @@ import { plural } from '../config/words.js'
 import { AgentScreenButton } from '../shell/Ask.js'
 import { Icon } from '../shell/Icon.js'
 import { Growing } from '../shell/pieces.js'
-import { act, draftOf, isBusy, pasted, replyKey, say, setDraft } from '../state/actions.js'
+import { act, draftOf, interrupt, isBusy, pasted, replyKey, say, setDraft } from '../state/actions.js'
 import type { SessionView } from '../state/live.js'
 import { back, focusKey, paneOf, small } from '../state/nav.js'
 import { commandsOf, loadCommands } from './commands.js'
 import { addToReply } from './run.js'
 import { contextNote, matchCommands } from './conversation.js'
+
+// it lands where Send was, so the second click of a double click must not stop what the first one sent
+const SETTLE_MS = 500
+const StopTurn: FunctionComponent<{ s: SessionView }> = ({ s }) => {
+  const since = useRef(Date.now())
+  const busy = isBusy(`interrupt ${s.id}`)
+  const stop = () => {
+    if (Date.now() - since.current < SETTLE_MS) return
+    void act(`interrupt ${s.id}`, () => interrupt(s.id))
+    focusKey('reply')
+  }
+  return (
+    <button type="button" class="o-send o-halt" data-k="halt" aria-label={busy ? 'Stopping' : 'Stop this turn'} title={busy ? 'Stopping' : 'Stop this turn. The session stays open'} aria-disabled={busy} onClick={stop}>
+      <Icon name={busy ? 'spin' : 'halt'} class={busy ? 'o-spin' : ''} />
+    </button>
+  )
+}
 
 export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
   const key = replyKey(s.id)
@@ -98,6 +115,7 @@ export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
           />
           <span class="o-rmic"><VoiceButton tone="field" target="the reply" onText={(said) => { addToReply(s.id, said); focusKey('reply') }} /></span>
           <button type="button" class={`o-send ${text.trim() ? 'o-ready' : ''}`} data-k="send" aria-label="Send" title="Send (Enter)" disabled={busy} onClick={() => { void send() }}><Icon name="up" /></button>
+          {s.live && s.state === 'working' && s.harness === 'claude' && <StopTurn s={s} />}
         </div>
       </div>
     </>

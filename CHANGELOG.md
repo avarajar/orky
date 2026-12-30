@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A Stop button next to Send while a Claude Code session works: it ends the turn and leaves the session open. A message it had not begun to answer comes back to your reply.
+
 ## 0.1.88 (2026-12-30)
 
 ### Added

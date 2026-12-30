@@ -47,6 +47,7 @@ const PATHS = {
   down: '<path d="m6 9.500 6 6 6-6"/>',
   talk: '<path d="M4 5h16v11H11l-4.500 4v-4H4z"/>',
   brief: '<path d="M6 3h12v18H6zM9.500 8h5M9.500 12h5"/>',
+  halt: '<rect x="7" y="7" width="10" height="10" rx="2.200" fill="currentColor"/>',
   spin: '<path d="M12 4a8 8 0 1 0 8 8"/>',
   full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
   info: '<path d="M4 7h6M14 7h6M4 12h10M18 12h2M4 17h3M11 17h9"/>',
