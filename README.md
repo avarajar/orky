@@ -45,7 +45,7 @@ Every task runs in its own git worktree, on the account and harness you pick. Fr
 - **The session** — read the conversation and reply, answer permissions and menus, or open the agent's own screen; beside it are the changes against the base branch, the pull requests with checks, review and merge, a plain terminal in the same folder, the context, tokens and cost, the MCPs, the plugins and the subagents at work
 - **Updates from your sources** — new comments and edits on the Linear issue, the Notion page or the pull request arrive in the session they belong to, and can be sent to its agent
 - **All sessions** — search and filter by state, project, account, kind and agent
-- **Move fast** — ⌘K searches everything, ⌘← and ⌘→ go through your open sessions, Space goes to the next one that waits, and holding ⌥ shows every key
+- **Move fast** — ⌘K searches everything, ⌘← and ⌘→ go through the sessions on the bar, Space goes to the next one that waits, and holding ⌥ shows every key
 - **Usage limits** — each account's 5-hour and weekly windows for Claude Code and Codex, with when they reset and whether you are ahead of pace
 - **Any harness** — run a session on Claude Code, Codex, Pi or OpenCode (needs CW 0.3.0)
 - **Safe close** — Mark as done asks first when there are uncommitted changes, unpushed commits or an open pull request
@@ -269,7 +269,7 @@ Design tokens (colours, shadows, motion) live in `styles/theme.css` for both the
 | `N` | New session |
 | `P` | Add a project |
 | `M` | Pages |
-| `⌘←` `⌘→` | Previous or next open session, with the caret in its reply |
+| `⌘←` `⌘→` | Previous or next session on the bar, with the caret in its reply |
 | `⌘1`–`⌘9` | Go to an open session |
 | `⌘W` | Close the session's tab |
 | `⌘L` | Home |

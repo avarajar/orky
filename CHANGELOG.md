@@ -11,6 +11,7 @@
 
 - Open sessions sit in a bar over the page instead of at the foot. On a small window they stay at the foot.
 - Opening a session puts the caret in its reply, also with ⌘← and ⌘→, so you can write right away. When a session asks something with buttons, 1, 2 and 3 still answer it. Esc leaves the reply for the other shortcuts.
+- ⌘← and ⌘→ go through the whole bar, also the sessions that wait and are not open yet, so they work with one session open or none.
 - ⌘← and ⌘→ also move between sessions from a reply with a draft, once the caret has nothing left to cross.
 
 ### Fixed
