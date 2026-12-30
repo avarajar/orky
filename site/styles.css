@@ -139,8 +139,12 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 8px; border-radius: 6
 
 .start { display: grid; gap: 40px; padding-block: 72px 120px; }
 .start::before { margin-bottom: 8px; }
-.start-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }
-.cmd { display: flex; align-items: center; gap: 24px; padding: 8px 8px 8px 24px; border-radius: 26px; background: var(--sheet); box-shadow: 0 0 0 1px var(--hair); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.way { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 32px; border-radius: 24px; background: var(--sheet); box-shadow: 0 0 0 1px var(--hair); }
+.way h3 { font-size: 22px; line-height: 28px; }
+.way h3 + p { flex: 1; }
+.way .quiet { min-height: 72px; }
+.cmd { display: flex; align-items: center; gap: 24px; padding: 8px 8px 8px 24px; border-radius: 26px; background: var(--well); box-shadow: 0 0 0 1px var(--hair); }
 .cmd code { font-size: 19px; }
 .install { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 48px; counter-reset: step; }
 .install li { counter-increment: step; }
@@ -153,7 +157,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 8px; border-radius: 6
 .footer .mark { color: var(--ink); }
 
 @media (max-width: 900px) {
-  .hero-text, .problem, .feature-text, .pair, .phone, .local, .how { grid-template-columns: minmax(0, 1fr); }
+  .hero-text, .problem, .feature-text, .pair, .phone, .local, .how, .ways { grid-template-columns: minmax(0, 1fr); }
   .pair { gap: 96px; }
   .pair .feature { display: block; }
   .hero-text { margin-bottom: 40px; }
@@ -164,6 +168,8 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 8px; border-radius: 6
   .nav { display: none; }
   .icon-btn { margin-left: auto; }
   .more dl, .install { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .way { padding: 24px 20px; }
+  .way .quiet { min-height: 0; }
   .vid-stage { border-radius: 12px; }
   .steps { grid-auto-flow: row; gap: 0; margin-top: 12px; }
   .step-btn { min-height: 44px; }

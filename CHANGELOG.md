@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- The Mac app comes as a DMG on every release, linked from the website and the README.
+- The Mac app installs and updates CW by itself, like the npm package, so it works on a Mac that never had it. If it cannot, it says why.
+
+### Changed
+
+- Open sessions sit in a bar over the page instead of at the foot. On a small window they stay at the foot.
+- Opening a session puts the caret in its reply, also with ⌘← and ⌘→, so you can write right away. When a session asks something with buttons, 1, 2 and 3 still answer it. Esc leaves the reply for the other shortcuts.
+- ⌘← and ⌘→ also move between sessions from a reply with a draft, once the caret has nothing left to cross.
+
+### Fixed
+
+- A session's terminal pane no longer takes the caret from the reply when you move to that session.
+
 ## 0.1.87 (2026-12-30)
 
 ### Added
