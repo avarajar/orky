@@ -5,8 +5,9 @@ name: Release
 # Bump CW is published as it is. The packed tarball must start and answer /api/health first.
 # The release commit and tag are pushed with GITHUB_TOKEN, which starts no workflow, so it never loops.
 # Uses npm trusted publishing (OIDC): no token, set up once on npmjs.com for this workflow.
-# Each published version also gets a GitHub Release with Orky.app (packages/desktop) zipped,
-# signed ad hoc only: after downloading, `xattr -dr com.apple.quarantine Orky.app` lets it open.
+# Each published version also gets a GitHub Release with Orky.app (packages/desktop) as a DMG and a zip.
+# The DMG has the same name in every version: the site links to releases/latest/download/Orky-mac-arm64.dmg.
+# It is not notarized, so macOS asks for Open Anyway in Privacy & Security the first time.
 
 on:
   push:
@@ -205,7 +206,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           node packages/desktop/scripts/ensure-electron.mjs
-          node packages/desktop/scripts/pack.mjs
+          node packages/desktop/scripts/pack.mjs --dmg
 
       # the app must start its own server and serve the console before it is attached
       - name: Start the app
@@ -230,12 +231,14 @@ jobs:
           arch=$(basename "$(dirname "$app")" | sed 's/^Orky-darwin-//')
           zip="Orky-$VERSION-mac-$arch.zip"
           ditto -c -k --keepParent "$app" "$zip"
+          dmg="packages/desktop/out/Orky-mac-$arch.dmg"
+          hdiutil verify -quiet "$dmg"
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            gh release upload "v$VERSION" "$zip" --clobber
+            gh release upload "v$VERSION" "$dmg" "$zip" --clobber
           else
             # this version's CHANGELOG section, without its heading
             awk -v v="$VERSION" '$0 ~ "^## " v " " {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
             signed=$([ -n "${FORGE_SIGN_IDENTITY:-}" ] && echo 'self-signed' || echo 'signed ad hoc')
-            printf '\n---\n\n**Orky.app** (formerly Forge.app; %s, %s, not notarized): unzip, move it to Applications, then run `xattr -dr com.apple.quarantine /Applications/Orky.app` once so macOS opens it.\n' "$arch" "$signed" >> notes.md
-            gh release create "v$VERSION" "$zip" --title "forge-cw $VERSION" --notes-file notes.md --verify-tag
+            printf '\n---\n\n**Orky for Mac** (%s, %s, not notarized): open `Orky-mac-%s.dmg` and drag Orky to Applications. The first time, macOS blocks it: open System Settings, Privacy & Security, and choose Open Anyway. The zip holds the same app.\n' "$arch" "$signed" "$arch" >> notes.md
+            gh release create "v$VERSION" "$dmg" "$zip" --title "forge-cw $VERSION" --notes-file notes.md --verify-tag
           fi
