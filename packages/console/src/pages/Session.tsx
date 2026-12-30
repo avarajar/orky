@@ -1,15 +1,16 @@
 import { type FunctionComponent } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect } from 'preact/hooks'
 import { ago } from '../config/words.js'
 import { AgentScreen, Pane, PaneTabs } from '../session/Pane.js'
 import { firstPane, shownPane, tabsOf } from '../session/panes.js'
 import { Reply } from '../session/Reply.js'
 import { pageItems } from '../session/menu.js'
+import { arrive } from '../session/run.js'
 import { Talk } from '../session/Talk.js'
 import { Icon } from '../shell/Icon.js'
 import { openActions } from '../shell/menus.js'
 import { Glyph, IconButton, KindTag, ProjectName, Sheet } from '../shell/pieces.js'
-import { STATE_WORD, NO_PROJECT, needs, sessionOf, type SessionView, clock } from '../state/live.js'
+import { STATE_WORD, NO_PROJECT, needs, ready, sessionOf, type SessionView, clock } from '../state/live.js'
 import { dialog, go, paneOf, setPane, toProject } from '../state/nav.js'
 
 const Title: FunctionComponent<{ s: SessionView }> = ({ s }) => {
@@ -50,6 +51,9 @@ const Page: FunctionComponent<{ s: SessionView }> = ({ s }) => {
   const open = pane.open && tabsOf(s).length > 0
   // chosen once, so it does not turn while you read it
   useEffect(() => { if (!pane.name) setPane(s.id, { name: firstPane(s) }) }, [s.id])
+  // before the first answers every session looks paused
+  const known = ready.value
+  useLayoutEffect(() => (known ? arrive(s.id) : undefined), [s.id, known])
   const head = { title: <Title s={s} />, actions: <Actions s={s} open={open} /> }
   return (
     <main class={`o-view o-sess ${open ? 'o-with' : ''} ${open && pane.full ? 'o-full' : ''} ${talks ? '' : 'o-codex'}`} tabIndex={-1}>

@@ -259,8 +259,20 @@ describe('POST /interrupt/:project/:sessionDir', () => {
     expect((await setup({ state: working, readScreen: reads(RUNNING) }).post('/interrupt/app/task-1', {})).status).toBe(409)
   })
 
-  it('writes nothing at rest, in a permission, without a terminal or on another harness', async () => {
-    for (const over of [{}, { state: inPermission }, { state: working, hasTerminal: () => false }, { state: working, session: () => ({ harness: 'codex' }) }]) {
+  it('is fine with a turn that ended before the press, and writes nothing', async () => {
+    const { post, writes } = setup({ readScreen: reads(screen('⏺ Done')) })
+    expect(await (await post('/interrupt/app/task-1', {})).json()).toEqual({ ok: true, restored: null })
+    expect(writes).toEqual([])
+  })
+
+  it('stops a turn its screen shows running, whatever the state says', async () => {
+    const { post, writes } = setup({ readScreen: reads(RUNNING, screen(STOPPED)) })
+    expect((await post('/interrupt/app/task-1', {})).status).toBe(200)
+    expect(writes).toEqual([['app::task-1', '\x1b']])
+  })
+
+  it('writes nothing in a permission, without a terminal or on another harness', async () => {
+    for (const over of [{ state: inPermission }, { state: working, hasTerminal: () => false }, { state: working, session: () => ({ harness: 'codex' }) }]) {
       const { post, writes } = setup(over)
       expect((await post('/interrupt/app/task-1', {})).status).toBeGreaterThanOrEqual(400)
       expect(writes).toEqual([])
