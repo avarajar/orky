@@ -1,0 +1,13 @@
+{
+  "name": "orky-site-capture",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Records the real console over the demo server, for the site and the README",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "record": "node capture.mjs",
+    "shots": "node capture.mjs --shots"
+  },
+  "dependencies": { "playwright": "1.57.0" }
+}
