@@ -131,8 +131,8 @@ describe('phoneRoute', () => {
 describe('pairMessage', () => {
   it('reads why a scanned code was refused from the redirect', () => {
     expect(pairMessage('?pair=invalid')).toBe('That code is not valid')
-    expect(pairMessage('?pair=expired')).toBe('That code expired — make a new one on the Mac')
-    expect(pairMessage('?pair=locked')).toBe('Too many tries — make a new code on the Mac')
+    expect(pairMessage('?pair=expired')).toBe('That code expired. Make a new one on the Mac')
+    expect(pairMessage('?pair=locked')).toBe('Too many tries. Make a new code on the Mac')
     expect(pairMessage('?pair=other')).toBe('')
     expect(pairMessage('')).toBe('')
   })

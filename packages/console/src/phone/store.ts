@@ -2,8 +2,10 @@ import { signal } from '@preact/signals'
 import type { CWSession, SessionStateEntry, UpdatesView } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
 import { phoneFetch, phonePost } from './phoneApi.js'
-import { lastAgentLine, type ConversationItem, type PhoneMe, type PromptInfo } from './config.js'
+import { type PhoneMe } from './config.js'
+import { gist } from '../config/words.js'
 import { sessionMcpsUrl, toolsUrl, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
+import { lastAgentLine, type ConversationItem, type PromptInfo, lastAgentText, type PromptAnswer } from '../config/conversation.js'
 
 // the phone's own copies of what the desktop console polls, read through phoneFetch so a 401 or a dead Mac shows
 export const phoneSpaces = signal<CWSession[] | null>(null)
@@ -68,7 +70,7 @@ export function watchPhoneData(): () => void {
 
 // a session with no terminal starts on the Mac with no console open; Orky leaves a live one as it is
 export async function resumeSession(project: string, sessionDir: string): Promise<boolean> {
-  const res = await phonePost<{ ok: true; live: boolean }>(`/api/cw/launch/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`, {})
+  const res = await phonePost<{ ok: true; live: boolean }>(sessionApi('launch', project, sessionDir), {})
   if (!res.ok) {
     if (res.kind === 'refused') showToast(`Could not resume it: ${res.error}`, 'error')
     return false
@@ -80,13 +82,11 @@ export async function resumeSession(project: string, sessionDir: string): Promis
 
 /* ── Acting on one session ── */
 
-const sessionApi = (what: string, project: string, sessionDir: string) =>
+export const sessionApi = (what: string, project: string, sessionDir: string) =>
   `/api/cw/${what}/${encodeURIComponent(project)}/${encodeURIComponent(sessionDir)}`
 
-export type PermissionAnswer = 'allow' | 'deny' | 'allow-session'
-
 // the Mac re-reads the prompt first: one already answered there comes back refused, and the card refreshes
-export async function answerPermission(project: string, sessionDir: string, answer: PermissionAnswer): Promise<boolean> {
+export async function answerPermission(project: string, sessionDir: string, answer: PromptAnswer): Promise<boolean> {
   const res = await phonePost<{ ok: true; option: { key: string; label: string } }>(sessionApi('permission', project, sessionDir), { answer })
   if (!res.ok) {
     if (res.kind === 'refused') showToast(res.status === 409 ? `Not sent: ${res.error}` : `Could not answer: ${res.error}`, 'error')
@@ -119,16 +119,19 @@ export async function openRemoteControl(project: string, sessionDir: string): Pr
 export const conversationUrl = (project: string, sessionDir: string, query = '') => `${sessionApi('conversation', project, sessionDir)}${query}`
 
 // a waiting card shows what the session last said; read once per wait
-export const phoneAsks = signal<Record<string, string>>({})
+export interface PhoneAsk { text: string; asks: boolean }
+export const phoneAsks = signal<Record<string, PhoneAsk>>({})
 const askFor = new Map<string, number>()
 
 export async function loadAsk(key: string, project: string, sessionDir: string, since: number): Promise<void> {
   if (askFor.get(key) === since) return
   askFor.set(key, since)
   const res = await phoneFetch<{ items: ConversationItem[] }>(conversationUrl(project, sessionDir, '?limit=20'))
-  const line = res.ok ? lastAgentLine(res.data.items) : null
+  const items = res.ok ? res.data.items : []
+  const line = lastAgentLine(items)
+  const said = gist(lastAgentText(items))
   const next = { ...phoneAsks.value }
-  if (line) next[key] = line
+  if (line) next[key] = { text: said.text || line, asks: said.asks }
   else delete next[key]
   phoneAsks.value = next
 }

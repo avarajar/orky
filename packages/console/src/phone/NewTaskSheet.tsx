@@ -2,15 +2,17 @@ import type { FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { signal } from '@preact/signals'
 import { showToast } from '@forge-dev/ui'
-import { QUICK_TYPES, TYPE_STYLES, getHarnessStyle, quickLabel, sessionTypeOf, type QuickType } from '../config/types.js'
+import { QUICK_TYPES, getHarnessStyle, quickLabel, sessionTypeOf, type QuickType } from '../config/types.js'
 import { parseVoiceCommand, ticketPrefixesOf, type VoiceCommand } from '../config/voiceCommand.js'
 import { quickHarness, quickModel, quickStart, type ProjectMap, type QuickStart } from '../config/quickStart.js'
 import { loadHarnesses } from '../hooks/useHarnesses.js'
 import { loadAgents } from '../hooks/useModels.js'
 import { useDictation } from '../hooks/useDictation.js'
+import { KindIcon } from '../shell/marks.js'
+import { MicButton, PhoneSheet } from './bits.js'
 import { phoneFetch, phonePost } from './phoneApi.js'
 import { phoneStartFrom } from './config.js'
-import { loadSpaces, loadStates, phoneSpaces } from './store.js'
+import { loadSpaces, loadStates, phoneSpaces, sessionApi } from './store.js'
 
 export type SheetMode = 'voice' | 'type'
 // the dock opens it in either mode
@@ -18,12 +20,6 @@ export const newTaskSheet = signal<SheetMode | null>(null)
 
 // long enough to read what was understood and cancel, short enough to feel hands-free
 const COUNTDOWN_MS = 3000
-
-export const MicIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-  </svg>
-)
 
 const projectsLoaded = signal<ProjectMap | null>(null)
 
@@ -39,13 +35,13 @@ const accountsOf = (projects: ProjectMap) => [...new Set(Object.values(projects)
 async function runStart(q: QuickStart): Promise<boolean> {
   const outcome = await quickStart(q)
   if (outcome.kind === 'drawer') {
-    showToast('Finish this one on the Mac: it needs a choice only New task offers', 'info')
+    showToast('Finish this one on the Mac: it needs a choice the phone does not offer', 'info')
     return false
   }
   if (outcome.kind !== 'started') return false
   const s = outcome.session
   if (s?.sessionDir) {
-    const launched = await phonePost(`/api/cw/launch/${encodeURIComponent(s.project)}/${encodeURIComponent(s.sessionDir)}`, {})
+    const launched = await phonePost(sessionApi('launch', s.project, s.sessionDir), {})
     if (!launched.ok) showToast(launched.kind === 'unreachable' ? "Can't reach the Mac: it may be asleep, offline or off Tailscale." : `Started, but it did not run yet: ${launched.error ?? 'unknown error'}`, 'error')
   }
   void loadSpaces()
@@ -74,30 +70,29 @@ const Heard: FunctionComponent<{ cmd: VoiceCommand; projects: ProjectMap; onCanc
     return () => clearTimeout(timer)
   }, [])
 
-  const facts: Array<[string, string]> = [['type', quickLabel(cmd.type)]]
-  if (cmd.project) facts.push(['project', cmd.project])
+  const facts: Array<[string, string]> = [['Kind', quickLabel(cmd.type)]]
+  if (cmd.project) facts.push(['Project', cmd.project])
   if (!('finishOnMac' in plan)) {
-    facts.push(['account', plan.account])
+    facts.push(['Account', plan.account])
     const harness = quickHarness(plan)
-    const model = quickModel(plan, harness)
-    facts.push(['agent', `${getHarnessStyle(harness).label} · ${model || 'default'}`])
+    facts.push(['Agent', getHarnessStyle(harness).label], ['Model', quickModel(plan, harness) || 'Default'])
   }
   return (
     <div class="ph-heard">
       <q>{cmd.transcript}</q>
-      <div class="ph-parsed">{facts.map(([k, v]) => <span key={k}>{k} <b>{v}</b></span>)}</div>
+      <dl class="ph-group">{facts.map(([k, v]) => <div key={k} class="ph-row still"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {'finishOnMac' in plan ? <>
-        <p class="ph-hint" style={{ margin: '0 0 10px' }}>Finish this one on the Mac: {plan.finishOnMac}.</p>
+        <p class="ph-note">Finish this one on the Mac: {plan.finishOnMac}.</p>
         <div class="ph-acts">
-          <button class="ph-btn" onClick={onCancel}>Try again</button>
-          <button class="ph-btn primary" onClick={onEdit}>Edit</button>
+          <button type="button" class="ph-btn" onClick={onCancel}>Try again</button>
+          <button type="button" class="ph-btn main" onClick={onEdit}>Edit</button>
         </div>
       </> : <>
         {!busy && <div class="ph-count"><i /></div>}
         <div class="ph-acts">
-          <button class="ph-btn" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button class="ph-btn" disabled={busy} onClick={onEdit}>Edit</button>
-          <button class="ph-btn primary" disabled={busy} onClick={() => void go(plan)}>{busy ? 'Starting…' : 'Start now'}</button>
+          <button type="button" class="ph-btn main wide" disabled={busy} onClick={() => void go(plan)}>{busy ? 'Starting' : 'Start now'}</button>
+          <button type="button" class="ph-btn" disabled={busy} onClick={onCancel}>Cancel</button>
+          <button type="button" class="ph-btn" disabled={busy} onClick={onEdit}>Edit</button>
         </div>
       </>}
     </div>
@@ -116,23 +111,22 @@ const SayIt: FunctionComponent<{ projects: ProjectMap; onEdit: (d: Draft) => voi
       onEdit={() => onEdit({ type: cmd.type, project: cmd.project ?? '', text: cmd.description ?? cmd.task ?? cmd.transcript })} />
   }
   const { phase } = dictation
+  if (dictation.setupOpen) {
+    return (
+      <div class="ph-say">
+        <p class="ph-note">Voice input is not set up on the Mac yet. Set it up from a microphone in Orky on the Mac, or type it.</p>
+        <button type="button" class="ph-btn" onClick={() => { dictation.closeSetup(); onEdit({ type: 'dev', project: '', text: '' }) }}>Type it</button>
+      </div>
+    )
+  }
   return (
-    <div class="ph-voicebox">
-      {dictation.setupOpen ? <>
-        <p class="ph-hint" style={{ margin: 0, textAlign: 'center' }}>Voice input is not set up on the Mac yet. Set it up from a microphone in Orky on the Mac, or type it.</p>
-        <button class="ph-btn" style={{ flex: 'none', padding: '0 18px' }} onClick={() => { dictation.closeSetup(); onEdit({ type: 'dev', project: '', text: '' }) }}>Type it</button>
-      </> : <>
-        <button
-          class={phase === 'recording' ? 'ph-mic big rec' : 'ph-mic big'}
-          aria-label={phase === 'recording' ? 'Stop' : 'Talk'}
-          disabled={phase === 'opening' || phase === 'transcribing'}
-          onClick={() => phase === 'recording' ? dictation.stop() : void dictation.start()}
-        ><MicIcon /></button>
-        {phase === 'recording' && <div class="ph-wave" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ animationDelay: `${i * 0.07}s` }} />)}</div>}
-        <div class="ph-hint" style={{ margin: 0 }}>
-          {phase === 'recording' ? `Listening… ${dictation.seconds} s · tap to stop` : phase === 'transcribing' ? 'Reading what you said…' : phase === 'opening' ? 'Opening the microphone…' : 'Tap to talk · tap again to stop'}
-        </div>
-      </>}
+    <div class="ph-say">
+      <p>Say the kind, the project and what to do</p>
+      <p class="ph-note">“task in lighthouse: export the report to CSV”</p>
+      <MicButton dictation={dictation} label="Talk" class="big" />
+      <p class="ph-note" role="status">
+        {phase === 'recording' ? `Listening, ${dictation.seconds} s. Tap to stop` : phase === 'transcribing' ? 'Reading what you said' : phase === 'opening' ? 'Opening the microphone' : 'Tap to talk, tap again to stop'}
+      </p>
     </div>
   )
 }
@@ -150,26 +144,24 @@ const TypeIt: FunctionComponent<{ projects: ProjectMap; draft: Draft; onChange: 
     if (ok) newTaskSheet.value = null
   }
   return (
-    <div>
-      <div class="ph-lbl">Type</div>
-      <div class="ph-chips">
+    <div class="ph-form">
+      <div class="ph-kinds" role="group" aria-label="Kind">
         {QUICK_TYPES.map(t => (
-          <button key={t.key} class={draft.type === t.key ? 'ph-chip on' : 'ph-chip'} style={TYPE_STYLES[sessionTypeOf(t.key)].vars} onClick={() => onChange({ ...draft, type: t.key })}>{quickLabel(t.key)}</button>
+          <button key={t.key} type="button" aria-pressed={draft.type === t.key} aria-label={quickLabel(t.key)} onClick={() => onChange({ ...draft, type: t.key })}><KindIcon kind={sessionTypeOf(t.key)} /><span>{quickLabel(t.key)}</span></button>
         ))}
       </div>
-      <div class="ph-lbl">Project{general ? ' (optional)' : ''}</div>
-      <div class="ph-chips">
-        {names.length === 0 && <span class="ph-hint" style={{ margin: 0 }}>No CW projects yet</span>}
-        {names.map(name => (
-          <button key={name} class={draft.project === name ? 'ph-chip on' : 'ph-chip'} onClick={() => onChange({ ...draft, project: draft.project === name && general ? '' : name })}>{name}</button>
-        ))}
+      <div class="ph-group">
+        <label class="ph-row still ph-pick">
+          <span>Project</span>
+          <select value={draft.project} onChange={e => onChange({ ...draft, project: e.currentTarget.value })}>
+            <option value="">{names.length === 0 ? 'No CW projects yet' : general ? 'None' : 'Choose'}</option>
+            {names.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        {!general && <textarea class="ph-what" aria-label="What should it do" placeholder="What should it do? A ticket id, a PR number or a sentence" value={draft.text} onInput={e => onChange({ ...draft, text: e.currentTarget.value })} />}
       </div>
-      {!general && <>
-        <div class="ph-lbl">What should it do</div>
-        <textarea class="ph-textarea" placeholder="Ticket id, PR number or a sentence…" value={draft.text} onInput={e => onChange({ ...draft, text: (e.currentTarget as HTMLTextAreaElement).value })} />
-      </>}
-      <div class="ph-acts"><button class="ph-btn primary" disabled={!ready || busy} onClick={start}>{busy ? 'Starting…' : 'Start'}</button></div>
-      <div class="ph-hint" style={{ margin: '10px 0 0' }}>Account, harness and model come from the Agents page defaults.</div>
+      <p class="ph-note">Account, agent and model come from the Agents page. It asks before it acts.</p>
+      <button type="button" class="ph-btn main" disabled={!ready || busy} onClick={() => void start()}>{busy ? 'Starting' : 'Start'}</button>
     </div>
   )
 }
@@ -185,22 +177,15 @@ export const NewTaskSheet: FunctionComponent = () => {
     void loadAgents()
   }, [mode])
   const projects = projectsLoaded.value ?? {}
-  const close = () => { newTaskSheet.value = null }
 
-  return <>
-    <div class={mode ? 'ph-scrim on' : 'ph-scrim'} onClick={close} />
-    <div class={mode ? 'ph-sheet on' : 'ph-sheet'} role="dialog" aria-modal="true" aria-label="New task" aria-hidden={!mode}>
-      <div class="ph-grab" />
-      <div class="ph-seg">
-        <button class={mode === 'voice' ? 'on' : ''} onClick={() => { newTaskSheet.value = 'voice' }}>Say it</button>
-        <button class={mode === 'type' ? 'on' : ''} onClick={() => { newTaskSheet.value = 'type' }}>Type it</button>
+  return (
+    <PhoneSheet open={mode !== null} title="New session" onClose={() => { newTaskSheet.value = null }}>
+      <div class="ph-seg" role="group" aria-label="How to start it">
+        <button type="button" aria-pressed={mode === 'voice'} onClick={() => { newTaskSheet.value = 'voice' }}>Say it</button>
+        <button type="button" aria-pressed={mode === 'type'} onClick={() => { newTaskSheet.value = 'type' }}>Type it</button>
       </div>
-      {mode === 'voice' && <>
-        <h3>Say what to start</h3>
-        <div class="ph-hint">“task en orky: export the session list to CSV”</div>
-        <SayIt projects={projects} onEdit={(d) => { setDraft(d); newTaskSheet.value = 'type' }} />
-      </>}
+      {mode === 'voice' && <SayIt projects={projects} onEdit={(d) => { setDraft(d); newTaskSheet.value = 'type' }} />}
       {mode === 'type' && <TypeIt projects={projects} draft={draft} onChange={setDraft} />}
-    </div>
-  </>
+    </PhoneSheet>
+  )
 }

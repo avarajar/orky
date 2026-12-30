@@ -3,6 +3,8 @@ import { laneSessions } from '../config/lane.js'
 import { sessionKey, sessionLabel } from '../config/types.js'
 import { missingFor, type VoiceCommand, type VoiceMissing } from '../config/voiceCommand.js'
 import type { ProjectMap, QuickStart } from '../config/quickStart.js'
+import { taskTitle, type ViewState } from '../config/words.js'
+import type { MenuOption, PromptAnswer, PromptInfo } from '../config/conversation.js'
 import { loadedMcps, type SessionMcps, type ToolsInfo } from '../config/mcps.js'
 
 type States = Record<string, SessionStateEntry>
@@ -39,6 +41,21 @@ function cardOf(session: CWSession, states: States, now: number): PhoneCard {
     action: !live ? 'resume' : entry!.state === 'permission' ? 'permission' : entry!.state === 'waiting' ? 'reply' : 'open',
     live,
   }
+}
+
+// a session's name as a title: "fix-login" reads "Fix login", a ticket keeps its id
+export function phoneTitle(s: CWSession): string {
+  if ((s.type === 'task' || s.type === 'loop') && s.task) return taskTitle(s.task)
+  return s.type === 'review' ? `Review of #${s.pr}` : sessionLabel(s)
+}
+
+// the console's state for a live entry; asks: its last message, or the open menu, is a question
+export function viewState(entry: SessionStateEntry | undefined, asks = false): ViewState {
+  if (!entry || entry.state === 'idle') return 'idle'
+  if (entry.state === 'exited') return entry.exitCode ? 'error' : 'idle'
+  if (entry.state === 'permission') return asks || entry.permission?.tool === 'AskUserQuestion' ? 'question' : 'permission'
+  if (entry.state === 'waiting') return asks ? 'question' : 'unread'
+  return entry.state
 }
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
@@ -151,30 +168,6 @@ export function phoneStartFrom(cmd: VoiceCommand, projects: ProjectMap, accounts
   }
 }
 
-/* ── The conversation, from /api/cw/conversation ── */
-
-// one line of a session's Claude Code conversation; a tool call is a pointer, never its output
-export interface ConversationItem { id: string; role: 'user' | 'agent' | 'tool'; text?: string; tool?: string; target?: string; at: number | null }
-
-// polling with ?after= hands back what came since; anything seen twice is kept once, in order
-export function mergeConversation(prev: ConversationItem[], next: ConversationItem[]): ConversationItem[] {
-  if (!next.length) return prev
-  const seen = new Set(prev.map(i => i.id))
-  const added = next.filter(i => !seen.has(i.id))
-  return added.length ? [...prev, ...added] : prev
-}
-
-const ASK_MAX = 200
-
-// what a waiting session last said, short enough for its card
-export function lastAgentLine(items: ConversationItem[]): string | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const text = items[i]!.role === 'agent' ? items[i]!.text?.replace(/\s+/g, ' ').trim() : ''
-    if (text) return text.length > ASK_MAX ? `${text.slice(0, ASK_MAX - 1)}…` : text
-  }
-  return null
-}
-
 // what the bottom of a session's page offers: a reply box (Claude Code with a terminal), Resume (no terminal), or nothing to type into
 export function composerMode(card: PhoneCard, harness: string | undefined): 'reply' | 'resume' | 'readonly' {
   if ((harness ?? 'claude') !== 'claude') return 'readonly'
@@ -216,12 +209,6 @@ export function pushState(env: { supported: boolean; standalone: boolean; ios: b
 
 /* ── The open prompt ── */
 
-export type PromptAnswer = 'allow' | 'allow-session' | 'deny'
-export interface MenuOption { index: number; label: string; detail?: string; typed?: boolean }
-// any other Claude Code menu on screen (folder trust, a question Claude asks), from choice-menu.ts on the Mac
-export interface PromptMenu { question: string; options: MenuOption[]; selected: number; multi: boolean }
-export interface PromptInfo { prompt: { question: string; options: Array<{ key: string; label: string }> } | null; answers: PromptAnswer[]; menu?: PromptMenu }
-
 export type PermissionView =
   | { kind: 'loading' }
   | { kind: 'answer'; answers: PromptAnswer[] }
@@ -239,4 +226,12 @@ export function permissionView(info: PromptInfo | undefined): PermissionView {
   const options = menu.options.filter(o => !o.typed)
   if (!options.length) return { kind: 'elsewhere' }
   return { kind: 'menu', question: menu.question, options, typed: options.length < menu.options.length }
+}
+
+/* ── The visible part of the screen ── */
+
+// what the keyboard leaves of the page; null while nothing covers it or the page is zoomed in
+export function visibleArea(pageHeight: number, view: { height: number; offsetTop: number; scale: number }): { height: number; top: number } | null {
+  if (view.scale > 1.01 || pageHeight - view.height < 120) return null
+  return { height: Math.round(view.height), top: Math.round(view.offsetTop) }
 }

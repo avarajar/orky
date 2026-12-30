@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { CWSession, SessionStateEntry } from '@forge-dev/core'
-import { ageText, allTasks, awakeLine, blockText, composerMode, permissionView, pushState, lastAgentLine, toolBlock, mergeConversation, phoneSections, phoneStartFrom, shortWait, type ConversationItem } from './config.js'
+import { ageText, allTasks, awakeLine, blockText, composerMode, permissionView, pushState, toolBlock, phoneSections, phoneStartFrom, phoneTitle, shortWait, viewState, visibleArea } from './config.js'
 import { parseVoiceCommand } from '../config/voiceCommand.js'
+import { lastAgentLine, mergeConversation, turnsOf, type ConversationItem } from '../config/conversation.js'
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime()
 const MIN = 60_000
@@ -281,5 +282,45 @@ describe('permissionView', () => {
       kind: 'menu', question: 'Which colour do you prefer?', options: [{ index: 0, label: 'Red', detail: 'Choose red' }, { index: 1, label: 'Blue' }], typed: true,
     })
     expect(permissionView({ prompt: null, answers: [], menu: { ...menu, multi: true } })).toEqual({ kind: 'elsewhere' })
+  })
+})
+
+describe('phoneTitle', () => {
+  it('reads as a title and keeps a ticket as its id', () => {
+    expect(phoneTitle(session('fix-login'))).toBe('Fix login')
+    expect(phoneTitle(session('acn-214'))).toBe('ACN-214')
+    expect(phoneTitle(session('', NOW, { type: 'review', pr: '12' }))).toBe('Review of #12')
+    expect(phoneTitle(session('', NOW, { type: 'general', task: undefined, firstPrompt: 'why is a/b slow?' }))).toBe('why is a/b slow?')
+  })
+})
+
+describe('viewState', () => {
+  it('tells a question from a permission and from work that is ready', () => {
+    expect(viewState(undefined)).toBe('idle')
+    expect(viewState(entry('working', NOW))).toBe('working')
+    expect(viewState(entry('waiting', NOW))).toBe('unread')
+    expect(viewState(entry('waiting', NOW), true)).toBe('question')
+    expect(viewState(entry('permission', NOW, { permission: { tool: 'Bash', target: 'ls' } }))).toBe('permission')
+    expect(viewState(entry('permission', NOW, { permission: { tool: 'AskUserQuestion' } }))).toBe('question')
+    expect(viewState(entry('exited', NOW, { exitCode: 1 }))).toBe('error')
+    expect(viewState(entry('exited', NOW, { exitCode: 0 }))).toBe('idle')
+  })
+})
+
+describe('turnsOf', () => {
+  it('folds steps in a row and leaves the items as they were', () => {
+    const item = (id: string, role: ConversationItem['role']): ConversationItem => ({ id, role, at: null })
+    const items = [item('1', 'user'), item('2', 'tool'), item('3', 'tool'), item('4', 'agent'), item('5', 'tool')]
+    expect(turnsOf(items).map(t => (t.kind === 'steps' ? t.items.map(i => i.id) : t.id))).toEqual(['1', ['2', '3'], '4', ['5']])
+    expect(turnsOf(items)).toEqual(turnsOf(items))
+  })
+})
+
+describe('visibleArea', () => {
+  it('is what the keyboard leaves, and nothing while it is closed or the page is zoomed', () => {
+    expect(visibleArea(844, { height: 844, offsetTop: 0, scale: 1 })).toBeNull()
+    expect(visibleArea(844, { height: 790, offsetTop: 0, scale: 1 })).toBeNull()
+    expect(visibleArea(844, { height: 508.4, offsetTop: 12.2, scale: 1 })).toEqual({ height: 508, top: 12 })
+    expect(visibleArea(844, { height: 422, offsetTop: 0, scale: 2 })).toBeNull()
   })
 })

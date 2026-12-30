@@ -1,10 +1,14 @@
 import type { FunctionComponent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { getHarnessStyle, getTypeStyle, projectOf, sessionKey, sessionLabel, stateLabel } from '../config/types.js'
+import { sessionKey } from '../config/types.js'
+import { STATE_WORD } from '../config/words.js'
 import { useNow } from '../hooks/useNow.js'
+import { Icon } from '../shell/Icon.js'
+import { Glyph } from '../shell/marks.js'
+import { projectName } from './bits.js'
 import { phoneFetch } from './phoneApi.js'
 import { goBack } from './nav.js'
-import { shortWait } from './config.js'
+import { phoneTitle, shortWait, viewState } from './config.js'
 import { phoneSpaces, phoneStates, resumeSession, watchPhoneData } from './store.js'
 
 const REFRESH_MS = 2000
@@ -44,12 +48,7 @@ export const ScreenView: FunctionComponent<{ project: string; sessionDir: string
 
   const session = (phoneSpaces.value ?? []).find(s => s.project === project && s.sessionDir === sessionDir)
   const entry = session ? phoneStates.value[sessionKey(session)] : phoneStates.value[`${project}::${sessionDir}`]
-  const facts = [
-    session ? getTypeStyle(session.type).label : null,
-    session ? projectOf(session) : project,
-    session?.harness ? getHarnessStyle(session.harness).label : null,
-    entry ? `${stateLabel(entry)} ${shortWait(now - entry.since)}` : null,
-  ].filter(Boolean).join(' · ')
+  const state = viewState(entry)
 
   const resume = async () => {
     setResuming(true)
@@ -58,26 +57,26 @@ export const ScreenView: FunctionComponent<{ project: string; sessionDir: string
 
   return (
     <div class="ph-view">
-      <header class="ph-chathdr">
-        <button class="ph-back" aria-label="Back" onClick={goBack}>‹</button>
+      <header class="ph-bar">
+        <button type="button" class="ph-round bare" aria-label="Back" onClick={goBack}><Icon name="back" /></button>
         <div class="ph-ti">
-          <b>{session ? sessionLabel(session) : sessionDir}</b>
-          <span>{facts}</span>
+          <h1>{session ? phoneTitle(session) : sessionDir}</h1>
+          <p><Glyph state={state} /><span>{STATE_WORD[state]}{entry ? ` ${shortWait(now - entry.since)}` : ''}</span><span>{projectName({ project })}</span></p>
         </div>
         <span class="ph-tag">Read only</span>
       </header>
       {screen.kind === 'text' ? (
-        <pre ref={box} class="ph-screen" onScroll={e => {
+        <pre ref={box} class="ph-screen" tabIndex={0} aria-label="Its terminal on the Mac" onScroll={e => {
           const el = e.currentTarget as HTMLPreElement
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
         }}>{screen.text}</pre>
       ) : (
-        <div class="ph-screen-note">
-          {screen.kind === 'loading' && <p>Reading the terminal…</p>}
+        <div class="ph-none">
+          {screen.kind === 'loading' && <p>Reading the terminal</p>}
           {screen.kind === 'failed' && <p>{screen.error}</p>}
           {screen.kind === 'none' && <>
             <p>This session has no live terminal on the Mac.</p>
-            <button class="ph-btn primary" style={{ flex: 'none', padding: '0 22px' }} disabled={resuming} onClick={resume}>{resuming ? 'Resuming…' : 'Resume'}</button>
+            <button type="button" class="ph-btn main" disabled={resuming} onClick={() => void resume()}>{resuming ? 'Resuming' : 'Resume'}</button>
           </>}
         </div>
       )}
