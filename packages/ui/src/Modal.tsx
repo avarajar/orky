@@ -1,5 +1,5 @@
 import { type FunctionComponent, type ComponentChildren } from 'preact'
-import { useLayoutEffect } from 'preact/hooks'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import { createPortal } from 'preact/compat'
 
 interface ModalProps {
@@ -15,17 +15,25 @@ export const CloseButton: FunctionComponent<{ onClick: () => void; label?: strin
   <button
     type="button"
     aria-label={label}
-    class="grid place-items-center shrink-0 cursor-pointer transition-all duration-180 ease-spring hover:text-ink"
-    style={{ width: '26px', height: '26px', borderRadius: '50%', border: 0, background: 'var(--card)', boxShadow: 'var(--shadow-s)', color: 'var(--ink-2)' }}
+    class="ui-close"
     onClick={onClick}
   >
-    <span class="i-lucide-x" style={{ width: '13px', height: '13px' }} />
+    <span class="i-lucide-x" aria-hidden="true" style={{ width: '16px', height: '16px' }} />
   </button>
 )
 
 export const Modal: FunctionComponent<ModalProps> = ({
   open, title, onClose, footer, width = 540, children
 }) => {
+  const panel = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true })
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }) }
+  }, [open])
+
   useLayoutEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -39,29 +47,26 @@ export const Modal: FunctionComponent<ModalProps> = ({
   return createPortal(
     <div
       class="fixed inset-0 z-[55] flex items-start justify-center overflow-auto"
-      style={{ background: 'var(--scrim)', padding: '56px 16px 16px' }}
+      style={{ background: 'var(--scrim)', padding: 'min(9vh, 72px) 12px 12px' }}
       onClick={onClose}
     >
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        class="flex flex-col overflow-hidden"
-        style={{
-          width: `min(${width}px, 100%)`, maxHeight: 'calc(100vh - 72px)', borderRadius: 'var(--r-lg)',
-          background: 'var(--bg-2)', boxShadow: 'var(--shadow-l)',
-          animation: 'popIn .26s var(--ease) both',
-        }}
+        tabIndex={-1}
+        class="ui-dialog flex flex-col overflow-hidden outline-none"
+        style={{ width: `min(${width}px, 100%)` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="flex items-center gap-2.5 shrink-0" style={{ padding: '16px 20px', borderBottom: '1px solid var(--hair)' }}>
-          <h2 style={{ font: '400 22px/1.2 var(--serif)', letterSpacing: '-0.01em' }}>{title}</h2>
-          <span class="flex-1" />
+        <div class="flex items-center gap-2.5 shrink-0" style={{ padding: '20px 18px 8px 24px' }}>
+          <h2 class="ui-title flex-1">{title}</h2>
           <CloseButton onClick={onClose} />
         </div>
-        <div class="overflow-auto min-h-0" style={{ padding: '18px 20px' }}>{children}</div>
+        <div class="overflow-auto min-h-0" style={{ padding: '8px 24px 20px', overscrollBehavior: 'contain' }}>{children}</div>
         {footer && (
-          <div class="flex items-center gap-2.5 shrink-0" style={{ padding: '14px 20px', borderTop: '1px solid var(--hair)' }}>
+          <div class="flex items-center flex-wrap gap-2 shrink-0" style={{ padding: '12px 24px 20px' }}>
             {footer}
           </div>
         )}

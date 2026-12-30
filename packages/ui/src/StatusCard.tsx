@@ -15,27 +15,22 @@ const statusColors = {
   neutral: 'var(--ink-3)'
 }
 
+const STATUS_WORD = { good: 'Good', warn: 'Needs a look', bad: 'Bad', neutral: 'No status' }
+
 export const StatusCard: FunctionComponent<StatusCardProps> = ({
   icon, label, value, trend, status
 }) => {
   return (
-    <div class="relative overflow-hidden"
-      style={{ padding: '10px 12px', borderRadius: '13px', background: 'var(--card)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-s)' }}>
-      <div class="flex items-center gap-2" style={{ fontSize: '11.5px', color: 'var(--ink-2)' }}>
-        <span>{icon}</span>
-        <span>{label}</span>
+    <div class="ui-group" style={{ padding: '14px 18px' }}>
+      <div class="flex items-center gap-2" style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
+        <span aria-hidden="true">{icon}</span>
+        <span class="flex-1">{label}</span>
+        <span title={STATUS_WORD[status]} role="img" aria-label={STATUS_WORD[status]} style={{ width: '8px', height: '8px', borderRadius: '50%', background: statusColors[status] }} />
       </div>
-      <div class="mono" style={{ fontSize: '19px', fontWeight: 650, marginTop: '2px' }}>{value}</div>
+      <div class="num" style={{ fontSize: '24px', lineHeight: '30px', fontWeight: 600, letterSpacing: '-0.018em', marginTop: '4px' }}>{value}</div>
       {trend && (
-        <div class="mono"
-          style={{ fontSize: '11.5px', marginTop: '2px', color: trend.startsWith('-') ? 'var(--red)' : 'var(--green)' }}>
-          {trend}
-        </div>
+        <div class="num" style={{ fontSize: '13px', marginTop: '2px', color: trend.startsWith('-') ? 'var(--red)' : 'var(--green)' }}>{trend}</div>
       )}
-      <div
-        class="absolute bottom-0 left-0 right-0 h-0.5"
-        style={{ backgroundColor: statusColors[status] }}
-      />
     </div>
   )
 }

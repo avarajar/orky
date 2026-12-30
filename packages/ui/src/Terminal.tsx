@@ -36,18 +36,18 @@ const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace'
 
 // the xterm palettes behind --term / --term-ink in theme.css; light is ink on paper
 const DARK_THEME = {
-  background: '#1F1E1B',
-  foreground: '#e3e3e8',
-  cursor: '#e3e3e8',
-  selectionBackground: 'rgba(232,228,218,0.22)',
+  background: '#121213',
+  foreground: '#E6E6EA',
+  cursor: '#E6E6EA',
+  selectionBackground: 'rgba(255,255,255,.2)',
 }
 
 const LIGHT_THEME = {
-  background: '#FAF9F4',
-  foreground: '#34322D',
-  cursor: '#34322D',
-  selectionBackground: 'rgba(38,37,33,0.18)',
-  black: '#34322D',
+  background: '#FFFFFF',
+  foreground: '#2A2A2E',
+  cursor: '#2A2A2E',
+  selectionBackground: 'rgba(0,0,0,.15)',
+  black: '#2A2A2E',
   red: '#B3261E',
   green: '#1E6B35',
   yellow: '#80570A',
@@ -62,7 +62,7 @@ const LIGHT_THEME = {
   brightBlue: '#2858B8',
   brightMagenta: '#7A3A9E',
   brightCyan: '#076A7D',
-  brightWhite: '#34322D',
+  brightWhite: '#2A2A2E',
 }
 
 const themeFor = (mode: 'dark' | 'light') => (mode === 'dark' ? DARK_THEME : LIGHT_THEME)
