@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.90 (2026-12-30)
+
 ### Changed
 
 - Opening a paused session starts it where it was, with no "Open it again" to press. One marked as done still asks first.
