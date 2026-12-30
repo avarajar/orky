@@ -69,7 +69,7 @@ export interface SessionEnvHooks {
   teardown: (project: string, sessionDir: string) => Promise<unknown>
 }
 
-export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string; updates?: SessionUpdates; reviewStates?: ReviewStates; autoApprove?: AutoApprove } = {}): Hono {
+export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManager; localOnly?: boolean; runner?: Runner; editors?: DetectedEditor[]; cwDoneTimeoutMs?: number; usage?: UsageClientDeps; connectors?: ClaudeConnectorsDeps; events?: EventEmitter; general?: GeneralSessions; killSession?: (key: string) => void; liveMcps?: (key: string) => string[] | null; mcpDefaultsFile?: string; agentsFile?: string; models?: ModelListDeps; sessionEnv?: SessionEnvHooks; projectSettingsFile?: string; updates?: SessionUpdates; reviewStates?: ReviewStates; autoApprove?: AutoApprove; onSessionDone?: (key: string) => void; onProjectRemoved?: (project: string) => void } = {}): Hono {
   const app = new Hono()
   const cwBin = resolveCwBin(reader.cwHome)
   const logins = options.loginManager ?? new LoginManager(cwBin)
@@ -567,6 +567,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
       const key = `${project}::${sessionDir}`
       options.killSession?.(key)
       options.general?.forget(key)
+      options.onSessionDone?.(key)
       return c.json({ ok: true })
     }
     const sessionDirName = sessionDir ?? (type === 'review' ? `review-pr-${task}` : type === 'loop' ? `loop-${task}` : `task-${task}`)
@@ -580,6 +581,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     // CW closes the session itself; a failed close leaves it active so nothing is lost silently
     const result = await runCw(cwBin, args, cwDoneTimeoutMs)
     if (result.code === 0) {
+      options.onSessionDone?.(`${project}::${sessionDirName}`)
       const session = reader.getSession(project, sessionDirName)
       options.events?.emit('task.done', {
         project, sessionDir: sessionDirName, type: session?.type ?? type, account: session?.account,
@@ -646,6 +648,7 @@ export function cwRoutes(reader: CWReader, options: { loginManager?: LoginManage
     } catch {
       // May not be registered, continue anyway
     }
+    options.onProjectRemoved?.(project)
 
     // Always clean up session data for this project
     if (existsSync(sessionsDir)) {
