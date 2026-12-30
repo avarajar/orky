@@ -30,7 +30,7 @@ export const ConfirmActionHost: FunctionComponent = () => {
       onClose={() => settle(false)}
       footer={
         <>
-          <span class="flex-1" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>{p.module} asks for this</span>
+          <span class="flex-1" style={{ fontSize: '13px', color: 'var(--ink-3)' }}>{p.module} asks for this</span>
           <ActionButton label="Cancel" variant="secondary" onClick={() => settle(false)} />
           <ActionButton label={c.confirmLabel} variant="destructive" onClick={() => settle(true)} />
         </>
@@ -38,11 +38,11 @@ export const ConfirmActionHost: FunctionComponent = () => {
     >
       {c.body && <p style={{ fontSize: '13px', color: 'var(--ink-2)', whiteSpace: 'pre-wrap', marginBottom: c.items?.length ? '12px' : 0 }}>{c.body}</p>}
       {c.items && c.items.length > 0 && (
-        <ul class="flex flex-col" style={{ gap: '8px' }}>
+        <ul class="ui-group ui-list">
           {c.items.map((item, i) => (
-            <li key={i} style={{ padding: '9px 11px', borderRadius: '10px', background: 'var(--card)', border: '1px solid var(--hair)' }}>
-              <div style={{ fontSize: '13px', fontWeight: 600 }}>{item.label}</div>
-              {item.detail && <div style={{ marginTop: '4px', fontSize: '12.5px', color: 'var(--ink-2)', whiteSpace: 'pre-wrap' }}>{item.detail}</div>}
+            <li key={i} style={{ padding: '10px 0', borderTop: i ? '.5px solid var(--hair)' : 0 }}>
+              <div style={{ fontSize: '13px', fontWeight: 500 }}>{item.label}</div>
+              {item.detail && <div style={{ marginTop: '2px', fontSize: '13px', color: 'var(--ink-2)', whiteSpace: 'pre-wrap' }}>{item.detail}</div>}
             </li>
           ))}
         </ul>

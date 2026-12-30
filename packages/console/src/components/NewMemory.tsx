@@ -4,7 +4,7 @@ import { ActionButton, Drawer, Tabs, showToast } from '@forge-dev/ui'
 import type { KiokuBrain, KiokuSaveResult } from '@forge-dev/core'
 import { Field, inputValue } from './Field.js'
 import { errorText, postJson } from '../config/api.js'
-import { PAGE_TYPES, pageNote as note, soft } from '../config/types.js'
+import { PAGE_TYPES } from '../config/types.js'
 import { brainName, chainFor, kioku, loadKioku } from '../hooks/useKioku.js'
 import { AreaForm } from './BrainForms.js'
 
@@ -77,7 +77,7 @@ export const NewMemory: FunctionComponent<NewMemoryProps> = ({ project, onClose 
       </Field>
 
       {brain && namespaces.length === 0 && (
-        <div class="flex items-center" style={{ ...note, gap: '12px', background: soft('--orange') }}>
+        <div class="o-pg-note o-pg-orange flex items-center" style={{ gap: '12px' }}>
           <span class="flex-1">{brainName(brain)} has no areas yet. Each page goes in one, and a person names them.</span>
           <ActionButton label="Add area" variant="secondary" size="sm" onClick={() => setAddingArea(true)} />
         </div>
@@ -92,7 +92,7 @@ export const NewMemory: FunctionComponent<NewMemoryProps> = ({ project, onClose 
       )}
 
       <div class="flex">
-        <Tabs size="sm" label="Page type" tabs={PAGE_TYPES.map(t => ({ id: t.id, label: t.label }))} active={type} onChange={(id) => { setType(id); setSimilar(null) }} />
+        <Tabs size="xs" fill label="Page type" tabs={PAGE_TYPES.map(t => ({ id: t.id, label: t.label }))} active={type} onChange={(id) => { setType(id); setSimilar(null) }} />
       </div>
 
       <Field label="Title">
@@ -109,17 +109,17 @@ export const NewMemory: FunctionComponent<NewMemoryProps> = ({ project, onClose 
       ))}
 
       {similar && (
-        <div style={{ ...note, background: soft('--orange') }}>
+        <div class="o-pg-note o-pg-orange">
           <p style={{ fontWeight: 600, marginBottom: '6px' }}>{brain ? brainName(brain) : 'The brain'} already has pages on this:</p>
           <ul class="flex flex-col" style={{ gap: '4px', paddingLeft: '16px', listStyle: 'disc' }}>
-            {similar.map(p => <li key={p.path}><b>{p.title}</b>{p.summary ? ` — ${p.summary}` : ''}</li>)}
+            {similar.map(p => <li key={p.path}><b>{p.title}</b>{p.summary ? `: ${p.summary}` : ''}</li>)}
           </ul>
           <p style={{ marginTop: '6px', color: 'var(--ink-2)' }}>Save it anyway to keep both; kioku links them under See also.</p>
         </div>
       )}
 
       {brain?.remote && (
-        <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+        <p class="o-pg-p">
           Kioku commits to {brainName(brain)}'s main branch and pushes it; it has no review step.
         </p>
       )}

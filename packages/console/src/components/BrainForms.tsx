@@ -4,7 +4,6 @@ import { ActionButton, Drawer, Modal, Tabs, showToast } from '@forge-dev/ui'
 import type { KiokuBrain } from '@forge-dev/core'
 import { Field, inputValue } from './Field.js'
 import { errorText, postJson } from '../config/api.js'
-import { pageNote as note, soft } from '../config/types.js'
 import { brainName, kioku, loadKioku } from '../hooks/useKioku.js'
 
 const TIERS = [
@@ -31,7 +30,7 @@ async function submit(url: string, body: unknown, done: string, onClose: () => v
 const brainsOf = (tiers: string[]): KiokuBrain[] => (kioku.value?.brains ?? []).filter(b => b.onDisk && tiers.includes(b.tier ?? ''))
 
 const LocalNote: FunctionComponent = () => (
-  <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+  <p class="o-pg-p">
     Kioku makes it on this machine only, with no repository. Publish on its card gives it one.
   </p>
 )
@@ -49,7 +48,7 @@ export const NewBrain: FunctionComponent<{ onClose: () => void }> = ({ onClose }
         <Tabs size="sm" label="Tier" tabs={TIERS} active={tier} onChange={setTier} />
       </div>
       <Field label="Repository · owner/repo, the one it gets once published">
-        <input type="text" class="field" value={repo} placeholder="monoku/brain-shop" onInput={(e) => setRepo(inputValue(e))} />
+        <input type="text" class="field" value={repo} placeholder="studio/brain-shop" onInput={(e) => setRepo(inputValue(e))} />
       </Field>
       {tier === 'project' && teams.length > 0 && <BrainPick label="Team brain" brains={teams} value={team} onValue={setTeam} />}
       <Field label="Language of its pages · optional">
@@ -101,7 +100,7 @@ export const LinkBrain: FunctionComponent<{ project: string; onClose: () => void
     <Drawer title={`A brain for ${project}`} onClose={onClose}>
       <BrainPick label="Project brain" brains={brainsOf(['project', 'client'])} value={brain} repo={brainRepo} placeholder={`monoku/brain-${project}`} onValue={setBrain} onRepo={setBrainRepo} />
       <BrainPick label="Team brain" brains={brainsOf(['team'])} value={team} repo={teamRepo} placeholder="monoku/brain" onValue={setTeam} onRepo={setTeamRepo} />
-      <p style={{ ...note, background: soft('--orange') }}>
+      <p class="o-pg-note o-pg-orange">
         Kioku writes <code>kioku.yaml</code> at the root of {project}'s repository, naming these brains. Commit it with the code so every clone loads them.
       </p>
       {(brain === NEW || team === NEW) && <LocalNote />}
@@ -125,7 +124,7 @@ export const AreaForm: FunctionComponent<{ brain: KiokuBrain; onClose: () => voi
         <Field label="What it is for · the agent reads it to choose where a page goes">
           <input type="text" class="field" value={summary} placeholder="How money comes in and goes out" onInput={(e) => setSummary(inputValue(e))} />
         </Field>
-        {brain.namespaces.length > 0 && <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>Areas now: {brain.namespaces.join(', ')}</p>}
+        {brain.namespaces.length > 0 && <p class="o-pg-p">Areas now: {brain.namespaces.join(', ')}</p>}
         <div class="flex justify-end" style={{ gap: '8px' }}>
           <ActionButton label="Cancel" variant="secondary" onClick={onClose} />
           <ActionButton label="Add area" variant="primary" disabled={!area.trim() || !summary.trim()} onClick={() => submit('/api/kioku/areas', { brain: brain.key, area, summary }, `Added ${area.trim()} to ${brainName(brain)}`, onClose)} />
@@ -142,19 +141,19 @@ export const PublishBrain: FunctionComponent<{ brain: KiokuBrain; onClose: () =>
   return (
     <Modal open title={`Publish ${name}`} onClose={onClose}>
       <div class="flex flex-col" style={{ gap: '12px' }}>
-        <div style={{ ...note, background: soft('--red') }}>
+        <div class="o-pg-note o-pg-red">
           <p style={{ fontWeight: 600, marginBottom: '4px' }}>This puts every page of {name} on a git host.</p>
           <p>Publishing a brain may need approval first, from your team, a client or your company. Whether it does, and whether you have it, is your call and your responsibility; Orky and kioku do not check.</p>
         </div>
         <Field label="Repository address · optional">
           <input type="text" class="field" value={to} placeholder="git@github.com:owner/repo.git" onInput={(e) => setTo(inputValue(e))} />
         </Field>
-        <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+        <p class="o-pg-p">
           {to.trim()
             ? 'It must be an empty repository that already exists; kioku makes nothing there.'
             : <>Left empty, kioku makes a private GitHub repository for <code>{brain.key}</code> with <code>gh</code>, unless it exists.</>}
         </p>
-        <label class="flex items-start cursor-pointer" style={{ gap: '8px', fontSize: '12.5px' }}>
+        <label class="flex items-start cursor-pointer" style={{ gap: '8px', fontSize: '13px' }}>
           <input type="checkbox" checked={understood} onChange={(e) => setUnderstood((e.target as HTMLInputElement).checked)} style={{ marginTop: '2px' }} />
           <span>I have the approval this needs, or it needs none. Publishing {name} is my decision.</span>
         </label>

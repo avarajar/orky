@@ -55,12 +55,12 @@ const SearchList: FunctionComponent<{
   let lastGroup: string | undefined
   return (
     <div
-      class="popover absolute right-0 top-full z-40 flex flex-col"
-      style={{ marginTop: '6px', width: '260px', maxHeight: '320px', padding: '6px', borderRadius: '12px', background: 'var(--card-2)', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
+      class="absolute right-0 top-full z-40 flex flex-col"
+      style={{ marginTop: '6px', width: 'max(100%, 260px)', maxWidth: 'calc(100vw - 32px)', maxHeight: '320px', padding: '8px', borderRadius: '14px', background: 'var(--raise)', boxShadow: 'var(--sh-float)' }}
       onKeyDown={onKeyDown}
     >
       <label class="relative block shrink-0">
-        <span class="i-lucide-search absolute pointer-events-none" style={{ left: '9px', top: '9px', width: '12px', height: '12px', color: 'var(--ink-3)' }} />
+        <span class="i-lucide-search absolute pointer-events-none" style={{ left: '10px', top: '10px', width: '12px', height: '12px', color: 'var(--ink-3)' }} />
         <input
           ref={inputRef}
           type="search"
@@ -70,12 +70,12 @@ const SearchList: FunctionComponent<{
           aria-label={`Search ${label.toLowerCase()}`}
           placeholder={`Search ${label.toLowerCase()}s`}
           value={query}
-          style={{ height: '30px', padding: '0 8px 0 27px', borderRadius: '8px', fontSize: '12.5px', background: 'var(--elev)' }}
+          style={{ height: '32px', padding: '0 8px 0 28px', fontSize: '13px' }}
           onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
         />
       </label>
       <div ref={listRef} role="listbox" aria-label={label} class="overflow-y-auto min-h-0" style={{ marginTop: '6px' }}>
-        {matches.length === 0 && <p style={{ padding: '8px 10px', fontSize: '12.5px', color: 'var(--ink-3)' }}>No match for “{query.trim()}”.</p>}
+        {matches.length === 0 && <p style={{ padding: '8px 10px', fontSize: '13px', color: 'var(--ink-3)' }}>No match for “{query.trim()}”.</p>}
         {matches.map((o, i) => {
           const header = o.group && o.group !== lastGroup ? o.group : null
           lastGroup = o.group
@@ -83,7 +83,7 @@ const SearchList: FunctionComponent<{
           const selected = o.value === value
           return (
             <div key={o.value || '__empty'}>
-              {header && <div style={{ padding: '7px 9px 3px', fontSize: '11px', fontWeight: 600, color: 'var(--ink-3)' }}>{header}</div>}
+              {header && <div style={{ padding: '7px 9px 3px', fontSize: '12px', fontWeight: 600, color: 'var(--ink-3)' }}>{header}</div>}
               <button
                 type="button"
                 role="option"
@@ -91,7 +91,7 @@ const SearchList: FunctionComponent<{
                 data-active={on}
                 tabIndex={-1}
                 class="flex items-center w-full text-left cursor-pointer"
-                style={{ gap: '8px', padding: '6px 9px', borderRadius: '8px', border: 0, background: on ? 'var(--elev)' : 'transparent', color: 'var(--ink)', fontSize: '13px' }}
+                style={{ gap: '8px', padding: '6px 9px', borderRadius: '8px', border: 0, background: on ? 'var(--fill)' : 'transparent', color: 'var(--ink)', fontSize: '13px' }}
                 onMouseMove={() => { if (!on) setActive(i) }}
                 onClick={() => onPick(o.value)}
               >
@@ -128,8 +128,8 @@ export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, optio
         aria-label={label}
         class="field flex items-center text-left cursor-pointer"
         style={sm
-          ? { width: width ?? 'auto', minWidth: '130px', maxWidth: '200px', height: '30px', padding: '0 9px 0 10px', borderRadius: '9px', fontSize: '12.5px', background: 'var(--bg-2)', gap: '6px' }
-          : { gap: '6px', boxShadow: 'var(--shadow-s)' }}
+          ? { width: width ?? 'auto', minWidth: '130px', maxWidth: '200px', height: '32px', padding: '0 10px', fontSize: '13px', gap: '6px' }
+          : { gap: '6px' }}
         onClick={() => setOpen(o => !o)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}
       >
@@ -148,12 +148,4 @@ export const Combobox: FunctionComponent<ComboboxProps> = ({ label, value, optio
       )}
     </div>
   )
-}
-
-// project options grouped by account, accounts in the given order
-export const projectOptions = (projects: Record<string, { account: string }>, accounts: string[], names = Object.keys(projects)): ComboOption[] => {
-  const order = (a: string) => { const i = accounts.indexOf(a); return i < 0 ? accounts.length : i }
-  return [...names]
-    .sort((a, b) => order(projects[a].account) - order(projects[b].account) || a.localeCompare(b))
-    .map(name => ({ value: name, label: name, group: projects[name].account }))
 }

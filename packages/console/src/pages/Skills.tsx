@@ -5,6 +5,7 @@ import type { SkillEntry, SkillDetail, ExploreResult, PluginEntry } from '@forge
 import { skills, loadSkills } from '../hooks/useSkills.js'
 import { plugins, loadPlugins } from '../hooks/usePlugins.js'
 import { PluginBrowser, PluginRailGroup, PluginPane, PluginSkillView, ProposeSkill } from './SkillPlugins.js'
+import { PageHeader } from '../components/PageHeader.js'
 import { PaneHeader } from '../components/PaneHeader.js'
 import { Field, labelStyle } from '../components/Field.js'
 import { VoiceTextarea } from '../components/VoiceButton.js'
@@ -234,7 +235,7 @@ const SkillEditor: FunctionComponent<{ skill: SkillEntry; accounts: string[]; pr
         <select
           class="field"
           aria-label="Copy to"
-          style={{ height: '30px', padding: '0 8px', fontSize: '12.5px', width: 'auto' }}
+          style={{ height: '30px', padding: '0 28px 0 12px', borderRadius: '15px', fontSize: '13px', width: 'auto' }}
           value=""
           disabled={!detail}
           onChange={(e) => {
@@ -248,14 +249,14 @@ const SkillEditor: FunctionComponent<{ skill: SkillEntry; accounts: string[]; pr
           {targets.map((t, i) => <option key={`${t.scope}/${t.scopeRef}`} value={i}>{scopeLabel(t)}</option>)}
         </select>
         <ActionButton label="Run in session" variant="secondary" size="sm" onClick={onRun} />
-        <ActionButton label={saving ? 'Saving…' : 'Save'} variant="primary" size="sm" loading={saving} disabled={!detail} onClick={handleSave} />
+        <ActionButton label={saving ? 'Saving' : 'Save'} variant="primary" size="sm" loading={saving} disabled={!detail} onClick={handleSave} />
       </PaneHeader>
-      <div class="flex items-center flex-wrap shrink-0" style={{ gap: '6px', padding: '10px 20px 0' }} role="tablist" aria-label="Files">
+      <div class="flex items-center flex-wrap shrink-0" style={{ gap: '4px', padding: '0 14px 10px' }} role="tablist" aria-label="Files">
         {files.map(f => {
           const on = activeFile === f
           return (
-            <span key={f} class="inline-flex items-center" style={{ gap: '4px', padding: on ? '5px 8px 5px 11px' : '5px 11px', borderRadius: 'var(--r-sm)', background: on ? 'var(--card)' : 'transparent', border: 0, boxShadow: on ? 'var(--lit), var(--shadow-s)' : 'none' }}>
-              <button type="button" role="tab" aria-selected={on} class="mono cursor-pointer" style={{ border: 0, background: 'none', padding: 0, fontSize: '12px', fontWeight: on ? 600 : 400, color: on ? 'var(--ink)' : 'var(--ink-2)' }} onClick={() => setActiveFile(f)}>{f}</button>
+            <span key={f} class="inline-flex items-center" style={{ gap: '4px', height: '28px', padding: on ? '0 8px 0 11px' : '0 11px', borderRadius: '14px', background: on ? 'var(--fill-2)' : 'transparent' }}>
+              <button type="button" role="tab" aria-selected={on} class="cursor-pointer" style={{ fontSize: '13px', fontWeight: 500, color: on ? 'var(--ink)' : 'var(--ink-2)' }} onClick={() => setActiveFile(f)}>{f}</button>
               {on && f !== 'SKILL.md' && (
                 <button type="button" aria-label={`Delete ${f}`} class="grid place-items-center cursor-pointer text-ink3 hover:text-red" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => handleDeleteReference(f)}>
                   <span class="i-lucide-x" style={{ width: '12px', height: '12px' }} />
@@ -267,17 +268,16 @@ const SkillEditor: FunctionComponent<{ skill: SkillEntry; accounts: string[]; pr
         <span class="flex-1" />
         <ActionButton variant="secondary" size="sm" icon="i-lucide-plus" label="Reference" disabled={!detail} onClick={handleAddReference} />
       </div>
-      <div class="flex-1 min-h-0" style={{ padding: '12px 20px 20px' }}>
+      <div class="flex flex-col flex-1 min-h-0" style={{ padding: '0 14px 14px' }}>
         {loading ? (
-          <p style={{ padding: '24px 0', textAlign: 'center', fontSize: '13px', color: 'var(--ink-2)' }}>Loading skill…</p>
+          <p style={{ padding: '24px 0', textAlign: 'center', fontSize: '13px', color: 'var(--ink-2)' }}>Loading the skill</p>
         ) : !detail ? (
           <p style={{ padding: '24px 0', textAlign: 'center', fontSize: '13px', color: 'var(--ink-2)' }}>Skill not found.</p>
         ) : (
           <textarea
-            class="field mono w-full h-full"
+            class="field o-pg-text"
             aria-label={activeFile}
             spellcheck={false}
-            style={{ height: '100%', padding: '14px 16px', borderRadius: '14px', border: '1px solid var(--hair)', background: 'var(--card)', color: 'var(--ink)', fontSize: '12.5px', lineHeight: 1.7, resize: 'none', outline: 'none', boxShadow: 'var(--shadow-s)', minHeight: '240px' }}
             value={activeFile === 'SKILL.md' ? content : (refContents[activeFile] ?? '')}
             onInput={(e) => {
               const val = (e.target as HTMLTextAreaElement).value
@@ -333,19 +333,16 @@ const SkillExplore: FunctionComponent<{ query: string; accounts: string[]; proje
   return (
     <>
       <PaneHeader title={`skills.sh · “${query}”`} sub={`Installs into ${scopeLabel(target)}`} />
-      <div class="flex-1 min-h-0 overflow-auto flex flex-col" style={{ padding: '14px 20px 20px', gap: '8px' }}>
-        <div class="flex flex-col" style={{ gap: '10px', maxWidth: '560px', marginBottom: '6px' }}>
+      <div class="flex-1 min-h-0 overflow-auto flex flex-col" style={{ padding: '4px 20px 20px' }}>
+        <div class="flex flex-col" style={{ gap: '12px', maxWidth: '560px', marginBottom: '14px' }}>
           <ScopeFields accounts={accounts} projects={projects} value={target} onChange={setTarget} />
         </div>
-        {results === null && <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Searching…</p>}
+        {results === null && <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Searching</p>}
         {results?.length === 0 && <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>No results on skills.sh.</p>}
-        {results?.map((r, i) => (
-          <div key={r.slug} class="flex items-center" style={{ gap: '12px', padding: '11px 15px', borderRadius: '13px', background: 'var(--card)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-s)', animation: `riseIn .3s var(--ease) ${Math.min(i, 8) * 40}ms both` }}>
-            <div class="flex-1 min-w-0">
-              <div class="truncate" style={{ fontSize: '13.5px', fontWeight: 600 }}>{r.name}</div>
-              <div class="mono truncate" style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>{r.repo} · {r.installs} installs</div>
-            </div>
-            <ActionButton label={installing === r.slug ? 'Installing…' : 'Install'} variant="secondary" size="sm" loading={installing === r.slug} disabled={!targetReady(target)} onClick={() => install(r)} />
+        {results?.map(r => (
+          <div key={r.slug} class="o-pg-row">
+            <div class="o-pg-t"><b>{r.name}</b><small>{r.repo} · {r.installs} installs</small></div>
+            <ActionButton label={installing === r.slug ? 'Installing' : 'Install'} variant="secondary" size="sm" loading={installing === r.slug} disabled={!targetReady(target)} onClick={() => install(r)} />
           </div>
         ))}
       </div>
@@ -395,7 +392,7 @@ const SkillCreate: FunctionComponent<{
     <>
       <PaneHeader title="New skill" sub="Write it yourself or let an agent draft it with skill-creator" />
       <div class="flex-1 min-h-0 overflow-auto">
-        <div class="flex flex-col" style={{ padding: '16px 20px 24px', gap: '14px', maxWidth: '560px' }}>
+        <div class="flex flex-col" style={{ padding: '4px 20px 24px', gap: '16px', maxWidth: '560px' }}>
           <ScopeFields accounts={accounts} projects={Object.keys(projects)} value={target} onChange={setTarget} />
           <Field label="Name">
             <input class="field" value={name} placeholder="my-skill" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
@@ -404,7 +401,7 @@ const SkillCreate: FunctionComponent<{
             <VoiceTextarea rows={3} placeholder="What does this skill do?" target="the description" value={description} onValue={setDescription} />
           </Field>
           <div class="flex flex-wrap" style={{ gap: '8px' }}>
-            <ActionButton label={creating ? 'Creating…' : 'Create'} variant="primary" loading={creating} disabled={!name.trim() || !targetReady(target)} onClick={create} />
+            <ActionButton label={creating ? 'Creating' : 'Create'} variant="primary" loading={creating} disabled={!name.trim() || !targetReady(target)} onClick={create} />
             {onCreateWithAI && (
               <ActionButton label="Create with AI" variant="secondary" disabled={!description.trim() || !targetReady(target)} title="Starts a session that drafts the skill" onClick={() => onCreateWithAI(scope, scopeRef, description.trim())} />
             )}
@@ -458,19 +455,17 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
   const selectedId = pane.kind === 'editor' ? skillId(pane.skill) : null
 
   return (
-    <main class="skills-page page-fill grid min-w-0" style={{ gridTemplateColumns: '292px minmax(0,1fr)' }}>
-      <div class="skills-rail flex flex-col min-h-0 overflow-hidden" style={{ background: 'var(--bg)', boxShadow: 'inset -1px 0 0 var(--hair-soft)' }}>
-        <div class="flex flex-col shrink-0" style={{ padding: '12px 14px', boxShadow: 'inset 0 -1px 0 var(--hair-soft)', gap: '10px' }}>
-          <div class="flex items-center" style={{ gap: '10px' }}>
-            <h1 style={{ font: '400 22px/1.2 var(--serif)', letterSpacing: '-0.01em' }}>Skills</h1>
-            <span class="flex-1" />
-            <ActionButton label="New" variant="primary" size="sm" onClick={() => setPane({ kind: 'create' })} />
-          </div>
+    <div class="o-pg-skills">
+      <PageHeader wide title="Skills" subtitle="What your agents know how to do, by account and project">
+        <ActionButton label="New skill" variant="primary" onClick={() => setPane({ kind: 'create' })} />
+      </PageHeader>
+      <div class="o-pg-split">
+      <div class="o-pg-rail">
+        <div class="flex flex-col shrink-0" style={{ gap: '10px' }}>
           <input
             class="field"
             type="search"
             aria-label="Search skills"
-            style={{ height: '32px', padding: '0 11px', borderRadius: 'var(--r-sm)', color: 'var(--ink)', fontSize: '13px', outline: 'none' }}
             placeholder="Search installed or skills.sh"
             value={search}
             onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
@@ -493,13 +488,13 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
             }}
           />
         </div>
-        <div class="overflow-auto min-h-0" style={{ padding: '8px' }}>
-          {loading && <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-2)' }}>Loading skills…</p>}
+        <div class="o-pg-list">
+          {loading && <p class="o-pg-p" style={{ padding: '10px' }}>Loading skills</p>}
           {!loading && rail === 'skills' && filtered.length === 0 && (
-            <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-2)' }}>{q ? 'No installed skill matches.' : 'No skills yet.'}</p>
+            <p class="o-pg-p" style={{ padding: '10px' }}>{q ? 'No installed skill matches.' : 'No skills yet.'}</p>
           )}
           {rail === 'plugins' && pluginList.length === 0 && (
-            <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-2)' }}>{plugins.value === null ? 'Loading plugins…' : 'No Claude Code plugins installed.'}</p>
+            <p class="o-pg-p" style={{ padding: '10px' }}>{plugins.value === null ? 'Loading plugins' : 'No Claude Code plugins installed.'}</p>
           )}
           {rail === 'skills' && filtered.map(s => {
             const on = selectedId === skillId(s)
@@ -508,16 +503,15 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
                 key={skillId(s)}
                 type="button"
                 aria-current={on ? 'true' : undefined}
-                class="block w-full text-left cursor-pointer transition-all duration-180 ease-spring hover:bg-elev"
-                style={{ padding: '9px 11px', marginBottom: '4px', borderRadius: 'var(--r-md)', border: 0, background: on ? 'var(--card)' : 'transparent', boxShadow: on ? 'var(--lit), var(--shadow-s)' : 'none', color: 'var(--ink)' }}
+                class="o-pg-item"
                 onClick={() => setPane({ kind: 'editor', skill: s })}
               >
                 <span class="flex items-center" style={{ gap: '8px' }}>
                   <span class="shrink-0" style={{ width: '7px', height: '7px', borderRadius: '50%', background: `var(${SCOPE_TOKEN[s.scope]})` }} />
-                  <span class="flex-1 min-w-0 truncate" style={{ fontSize: '13px', fontWeight: 600 }}>{s.name}</span>
-                  <span class="truncate" style={{ fontSize: '11px', color: 'var(--ink-3)', maxWidth: '90px' }}>{s.scope === 'global' ? 'global' : s.scopeRef}</span>
+                  <b class="flex-1 min-w-0 truncate">{s.name}</b>
+                  <span class="truncate o-pg-sm" style={{ maxWidth: '90px' }}>{s.scope === 'global' ? 'global' : s.scopeRef}</span>
                 </span>
-                {s.description && <span class="block truncate" style={{ fontSize: '12px', color: 'var(--ink-2)', marginTop: '2px' }}>{s.description}</span>}
+                {s.description && <span class="block truncate" style={{ fontSize: '13px', color: 'var(--ink-3)', paddingLeft: '15px' }}>{s.description}</span>}
               </button>
             )
           })}
@@ -531,8 +525,8 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
             <button
               type="button"
               aria-current={pane.kind === 'plugins' ? 'true' : undefined}
-              class="flex items-center w-full text-left cursor-pointer hover:bg-elev"
-              style={{ gap: '8px', padding: '9px 11px', marginTop: '6px', borderRadius: '11px', border: '1px dashed var(--hair-2)', background: 'transparent', color: 'var(--ink)', fontSize: '12.5px', fontWeight: 500 }}
+              class="o-pg-item flex items-center"
+              style={{ gap: '8px', color: 'var(--accent)', fontWeight: 500 }}
               onClick={() => setPane({ kind: 'plugins' })}
             >
               <span class="i-lucide-plus shrink-0" style={{ width: '13px', height: '13px' }} />
@@ -542,8 +536,8 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
           {q && (
             <button
               type="button"
-              class="flex items-center w-full text-left cursor-pointer hover:bg-elev"
-              style={{ gap: '8px', padding: '9px 11px', borderRadius: '11px', border: '1px dashed var(--hair-2)', background: 'transparent', color: 'var(--ink)', fontSize: '12.5px', fontWeight: 500 }}
+              class="o-pg-item flex items-center"
+              style={{ gap: '8px', color: 'var(--accent)', fontWeight: 500 }}
               onClick={() => setPane({ kind: 'explore', query: search.trim() })}
             >
               <span class="i-lucide-search shrink-0" style={{ width: '13px', height: '13px' }} />
@@ -553,7 +547,7 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
         </div>
       </div>
 
-      <div class="flex flex-col min-h-0 min-w-0">
+      <div class="o-pg-set o-pg-panebox">
         {pane.kind === 'editor' && (
           <SkillEditor
             key={skillId(pane.skill)}
@@ -600,12 +594,13 @@ export const Skills: FunctionComponent<SkillsProps> = ({ accounts, projects, onC
         {pane.kind === 'empty' && !loading && (
           <div class="flex-1 grid place-items-center" style={{ padding: '24px' }}>
             <div class="flex flex-col items-center text-center" style={{ gap: '12px' }}>
-              <p style={{ fontSize: '13.5px', color: 'var(--ink-2)' }}>Pick a skill to edit it, or write a new one.</p>
+              <p style={{ color: 'var(--ink-2)' }}>Pick a skill to edit it, or write a new one.</p>
               <ActionButton label="New skill" variant="primary" onClick={() => setPane({ kind: 'create' })} />
             </div>
           </div>
         )}
       </div>
-    </main>
+      </div>
+    </div>
   )
 }

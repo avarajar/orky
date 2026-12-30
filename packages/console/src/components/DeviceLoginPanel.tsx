@@ -144,14 +144,14 @@ export const DeviceLoginPanel: FunctionComponent<DeviceLoginPanelProps> = ({
   const exited = login?.status === 'exited'
 
   return (
-    <div class="flex flex-col" style={{ gap: '12px', padding: '14px 16px', borderRadius: '16px', background: 'var(--bg-2)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-s)', animation: 'riseIn .3s var(--ease) both' }}>
+    <div class="flex flex-col" style={{ gap: '12px', padding: '16px 18px', borderRadius: '12px', background: 'var(--fill)' }}>
       <div class="flex items-center" style={{ gap: '10px' }}>
-        <h3 style={{ fontSize: '14px', fontWeight: 650 }}>Connect {account} on {label}</h3>
+        <h3 class="o-pg-h">Connect {account} on {label}</h3>
         <span class="flex-1" />
         <ActionButton label="Cancel" variant="secondary" size="sm" onClick={cancel} />
       </div>
 
-      {!login && <p style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>Starting the login…</p>}
+      {!login && <p class="o-pg-p">Starting the login</p>}
 
       {login && !exited && (
         <>
@@ -161,51 +161,51 @@ export const DeviceLoginPanel: FunctionComponent<DeviceLoginPanelProps> = ({
                 href={login.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 transition-all duration-180 ease-spring hover:-translate-y-px hover:brightness-106"
-                style={{ padding: '6px 14px', borderRadius: '9px', background: 'var(--ink)', color: 'var(--on-accent)', fontSize: '12.5px', fontWeight: 600, boxShadow: 'var(--shadow-m)', textDecoration: 'none' }}
+                class="ui-btn ui-btn-primary"
+                style={{ textDecoration: 'none' }}
               >
                 Open login <span class="i-lucide-external-link" style={{ width: '12px', height: '12px' }} />
               </a>
             )}
             {login.code && (
               <>
-                <span class="mono" style={{ fontSize: '19px', fontWeight: 650, letterSpacing: '.12em' }}>{login.code}</span>
+                <span class="num" style={{ fontSize: '24px', fontWeight: 600, letterSpacing: '.1em' }}>{login.code}</span>
                 <ActionButton label="Copy" variant="secondary" size="sm" onClick={() => copyText(login.code ?? '', 'Code')} />
               </>
             )}
           </div>
           {login.code && (
-            <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>If the code is rejected, use the one shown in Output.</p>
+            <p class="o-pg-sm">If the code is rejected, use the one shown in Output.</p>
           )}
-          <p style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>
-            {login.url || login.code ? 'Checks every 3 s. The status turns Connected on its own.' : 'Waiting for the login URL…'}
+          <p class="o-pg-p">
+            {login.url || login.code ? 'Checks every 3 s. The status turns Connected on its own.' : 'Waiting for the login address'}
           </p>
         </>
       )}
 
       {exited && checking && (
-        <p style={{ fontSize: '12.5px', color: 'var(--ink-2)' }}>Checking the connection…</p>
+        <p class="o-pg-p">Checking the connection</p>
       )}
 
       {exited && !checking && (
-        <div class="flex items-center" style={{ gap: '10px', fontSize: '12.5px' }}>
+        <div class="flex items-center" style={{ gap: '10px', fontSize: '13px' }}>
           <span style={{ color: 'var(--red)' }}>The login ended before connecting.</span>
           <ActionButton label="Retry" variant="secondary" size="sm" onClick={() => setAttempt(n => n + 1)} />
         </div>
       )}
 
       {login && login.output.length > 0 && (
-        <details style={{ fontSize: '12.5px' }}>
+        <details style={{ fontSize: '13px' }}>
           <summary class="cursor-pointer" style={{ color: 'var(--ink-2)' }}>Output</summary>
-          <pre class="overflow-x-auto" style={{ marginTop: '8px', padding: '10px 12px', borderRadius: 'var(--r-md)', background: 'var(--term)', color: 'var(--term-ink)', fontSize: '11.5px' }}>
+          <pre class="overflow-x-auto" style={{ marginTop: '8px', padding: '10px 12px', borderRadius: 'var(--r-md)', background: 'var(--term)', color: 'var(--term-ink)', fontSize: '12px' }}>
             {login.output.join('\n')}
           </pre>
         </details>
       )}
 
       {canUseApiKey && (
-        <div class="flex flex-col" style={{ gap: '8px', paddingTop: '12px', borderTop: '1px solid var(--hair)' }}>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--ink-3)' }}>Or with an API key</span>
+        <div class="flex flex-col" style={{ gap: '8px', paddingTop: '14px', borderTop: '.5px solid var(--hair)' }}>
+          <span class="o-pg-p">Or with an API key</span>
           <div class="flex items-center" style={{ gap: '8px' }}>
             <input
               type="password"
@@ -218,7 +218,7 @@ export const DeviceLoginPanel: FunctionComponent<DeviceLoginPanelProps> = ({
             />
             <ActionButton label="Save" variant="secondary" size="sm" loading={savingKey} disabled={!apiKey.trim()} onClick={saveKey} />
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--ink-3)' }}>Sent to cw over stdin. Orky never stores or shows it.</p>
+          <p class="o-pg-sm">Sent to cw over stdin. Orky never stores or shows it.</p>
         </div>
       )}
     </div>

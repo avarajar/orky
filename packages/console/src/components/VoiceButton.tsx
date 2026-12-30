@@ -6,11 +6,8 @@ import { VOICE_LANGUAGES, appendText, languageLabel, loadVoiceStatus, setVoiceLa
 import { useDictation, useRightOption } from '../hooks/useDictation.js'
 import type { VoiceStatus } from '@forge-dev/core'
 import { Command } from './Command.js'
+import { IconButton } from '../shell/pieces.js'
 import { inputValue } from './Field.js'
-
-// the terminal bar is dark in both themes; a form field follows the theme
-const INK = { terminal: 'var(--term-chrome)', field: 'var(--ink-3)' }
-const RED = '#ff453a'
 
 const formatMb = (bytes: number) => `${Math.round(bytes / 1048576)} MB`
 
@@ -21,71 +18,47 @@ interface VoiceButtonProps {
   active?: boolean
   // what the text goes into, for the tooltip
   target?: string
-  tone?: keyof typeof INK
+  // a terminal's bar also picks the language here
+  tone?: 'terminal' | 'field'
 }
 
+// nothing to pick until this machine can transcribe
+export const VoiceLanguage: FunctionComponent = () => voiceStatus.value?.ready ? (
+  <select class="o-pick o-bare" aria-label="Dictation language" title="The language you dictate in" value={voiceLanguage.value} onChange={(e) => setVoiceLanguage(e.currentTarget.value)}>
+    {VOICE_LANGUAGES.map(code => <option key={code} value={code}>{code === 'auto' ? 'Speak any language' : `Speak ${languageLabel(code)}`}</option>)}
+  </select>
+) : null
+
 export const VoiceButton: FunctionComponent<VoiceButtonProps> = ({ onText, disabled, active = true, target = 'the terminal', tone = 'terminal' }) => {
-  const chrome = INK[tone]
-  // a form field keeps the language picked in a terminal bar
-  const picker = tone === 'terminal'
-  const button = useRef<HTMLButtonElement>(null)
+  const button = useRef<HTMLSpanElement>(null)
   const { phase, phaseRef, seconds, setupOpen, closeSetup, start, stop } = useDictation(onText)
 
   // with Shift, right Option is the spoken start (VoiceCommand), not dictation
   useRightOption(active && !disabled, { accepts: (e) => !e.shiftKey, phaseRef, start, stop, element: () => button.current })
 
-  const status = voiceStatus.value
   const recording = phase === 'recording'
-  const title = recording ? 'Stop and paste the text (release or tap right ⌥; Esc cancels)'
-    : phase === 'opening' ? 'Opening the microphone…'
-    : phase === 'transcribing' ? 'Transcribing on this machine…'
-    : status?.ready ? `Dictate into ${target}: hold right ⌥ to talk, or tap it to start and stop (transcribed locally with Whisper)`
-    : 'Set up voice input'
+  const waiting = phase === 'opening' || phase === 'transcribing'
+  const label = recording ? 'Stop and write it' : phase === 'opening' ? 'Opening the microphone' : phase === 'transcribing' ? 'Writing what you said'
+    : voiceStatus.value && !voiceStatus.value.ready ? 'Set up voice input' : 'Speak instead of typing'
+  const hint = recording ? 'Stop and write it. Esc cancels'
+    : label === 'Speak instead of typing' ? `Dictate into ${target}. Hold right Option to talk, or tap it to start and stop` : label
 
   return (
-    <span class="flex items-center" style={{ gap: '4px' }}>
-      {recording && <span class="mono" style={{ fontSize: '11px', color: RED }}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
-      {picker && <select
-        class="mono cursor-pointer"
-        aria-label="Dictation language"
-        title="Dictation language"
-        value={voiceLanguage.value}
-        onChange={(e) => setVoiceLanguage((e.target as HTMLSelectElement).value)}
-        style={{ fontSize: '11px', color: chrome, background: 'transparent', border: 0, outline: 'none' }}
-      >
-        {VOICE_LANGUAGES.map(code => <option key={code} value={code}>{languageLabel(code)}</option>)}
-      </select>}
-      <button
-        ref={button}
-        type="button"
-        class="grid place-items-center cursor-pointer transition-colors duration-180"
-        aria-label={title}
-        aria-pressed={recording}
-        title={title}
-        disabled={disabled || phase === 'opening' || phase === 'transcribing'}
-        onClick={() => recording ? stop() : void start()}
-        style={{
-          width: '22px', height: '22px', borderRadius: '50%', border: 0,
-          background: recording ? `color-mix(in srgb, ${RED} 22%, transparent)` : 'transparent',
-          color: recording ? RED : chrome,
-          opacity: disabled ? 0.4 : status && !status.ready && !recording ? 0.6 : 1,
-        }}
-      >
-        <span class={phase === 'opening' || phase === 'transcribing' ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-mic'} style={{ width: '13px', height: '13px' }} />
-      </button>
+    <span class="o-voice" ref={button}>
+      {recording && <span class="o-rec">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
+      {tone === 'terminal' && <VoiceLanguage />}
+      <IconButton class={`o-mic ${recording ? 'o-on' : ''} ${waiting ? 'o-wait' : ''}`} icon={waiting ? 'spin' : 'mic'} label={label} hint={hint} aria-pressed={recording} aria-busy={waiting} disabled={disabled || waiting} onClick={() => (recording ? stop() : void start())} />
       {setupOpen && <VoiceSetup onClose={closeSetup} />}
     </span>
   )
 }
 
 // right padding a field gives its microphone
-export const FIELD_MIC_PAD = '40px'
+export const FIELD_MIC_PAD = '44px'
 
 // a microphone pinned inside a text field's right edge; the field needs FIELD_MIC_PAD
 export const FieldVoice: FunctionComponent<{ target: string; onText: (text: string) => void; disabled?: boolean; bottom?: boolean }> = ({ bottom, ...props }) => (
-  <span class="absolute flex items-center" style={bottom ? { right: '9px', bottom: '9px' } : { right: '9px', top: 0, bottom: 0 }}>
-    <VoiceButton tone="field" {...props} />
-  </span>
+  <span class={`o-fvoice ${bottom ? 'o-low' : ''}`}><VoiceButton tone="field" {...props} /></span>
 )
 
 // a textarea whose microphone appends what it hears
@@ -128,9 +101,9 @@ export const VoiceSetup: FunctionComponent<{ onClose: () => void }> = ({ onClose
   return (
     <Modal open title="Voice input" onClose={onClose} footer={footer} width={480}>
       <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: '0 0 14px' }}>
-        Dictation works with every harness: Orky records, transcribes on this machine with Whisper and pastes the text into the terminal without pressing Enter. The audio never leaves the machine.
+        Dictation works with every harness: Orky records, transcribes on this machine with Whisper and writes the text where you are, without sending it. The audio never leaves the machine.
       </p>
-      {!status ? <p style={{ fontSize: '12px', color: 'var(--ink-3)', margin: 0 }}>Reading what this machine has…</p> : (
+      {!status ? <p style={{ fontSize: '12px', color: 'var(--ink-3)', margin: 0 }}>Reading what this machine has</p> : (
         <>
           <Step done={!!status.binary} title="Install whisper.cpp">
             {status.binary
@@ -146,7 +119,7 @@ export const VoiceSetup: FunctionComponent<{ onClose: () => void }> = ({ onClose
             {status.model.present
               ? <span class="mono" style={{ fontSize: '12px' }}>{status.model.path}</span>
               : progress
-                ? <span style={{ fontSize: '12px' }}>Downloading… {formatMb(progress.received)}{progress.total ? ` of ${formatMb(progress.total)}` : ''}</span>
+                ? <span style={{ fontSize: '12px' }}>Downloading, {formatMb(progress.received)}{progress.total ? ` of ${formatMb(progress.total)}` : ''}</span>
                 : (
                   <span class="flex items-center" style={{ gap: '8px' }}>
                     <ActionButton label="Download" variant="primary" size="sm" onClick={download} />

@@ -17,11 +17,11 @@ interface Props {
 }
 
 const ViewError: FunctionComponent<{ title: string; message: string; onReload: () => void }> = ({ title, message, onReload }) => (
-  <div style={{ margin: '24px 22px', padding: '16px 18px', borderRadius: '14px', background: 'var(--card)', border: '1px solid color-mix(in srgb, var(--red) 45%, var(--hair))' }}>
-    <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--red)' }}>{title}</div>
+  <div class="o-pg-col o-pg-wide"><div role="alert" class="o-pg-note o-pg-red">
+    <div class="o-pg-h">{title}</div>
     <pre class="mono" style={{ marginTop: '8px', fontSize: '12px', color: 'var(--ink-2)', whiteSpace: 'pre-wrap' }}>{message}</pre>
     <div style={{ marginTop: '12px' }}><ActionButton label="Reload view" variant="secondary" size="sm" onClick={onReload} /></div>
-  </div>
+  </div></div>
 )
 
 // settings stay in Forge's database, so installing the module again brings them back
@@ -51,7 +51,7 @@ const RemoveModule: FunctionComponent<{ status: ModuleStatus; onClose: () => voi
         </>
       }
     >
-      <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
+      <p class="o-pg-p">
         Orky uninstalls <span class="mono">{status.name}</span> and stops it now. Its settings stay saved, so installing it again brings them back.
       </p>
     </Modal>
@@ -87,13 +87,13 @@ export const ModuleView: FunctionComponent<Props> = ({ moduleId, cwProject, onBa
   const warning = status ? moduleWarning(status) : null
 
   const header = (
-    <PageHeader title={status?.view?.title ?? name} subtitle={status ? `${status.name} ${status.version}` : undefined}>
-      {warning && <span class="mono truncate" title={warning} style={{ maxWidth: '320px', fontSize: '11.5px', color: 'var(--orange)' }}>⚠ {warning}</span>}
+    <PageHeader wide title={status?.view?.title ?? name} subtitle={status ? `${status.name} ${status.version}` : undefined}>
+      {warning && <span class="inline-flex items-center min-w-0" title={warning} style={{ gap: '6px', maxWidth: '320px', fontSize: '13px', color: 'var(--orange)' }}><span class="i-lucide-triangle-alert shrink-0" aria-hidden="true" /><span class="truncate">{warning}</span></span>}
       {((status?.settingsSchema && Object.keys(status.settingsSchema).length > 0) || status?.banner) && (
-        <ActionButton label="Settings" icon="i-lucide-settings" variant="secondary" size="sm" onClick={() => setSettingsOpen(true)} />
+        <ActionButton label="Settings" icon="i-lucide-settings" variant="secondary" onClick={() => setSettingsOpen(true)} />
       )}
       {status?.removable && (
-        <ActionButton label="Remove" icon="i-lucide-trash-2" variant="secondary" size="sm" onClick={() => setRemoving(true)} />
+        <ActionButton label="Remove" icon="i-lucide-trash-2" variant="secondary" onClick={() => setRemoving(true)} />
       )}
       {removing && status && <RemoveModule status={status} onClose={() => setRemoving(false)} onRemoved={onBack} />}
     </PageHeader>
@@ -103,8 +103,8 @@ export const ModuleView: FunctionComponent<Props> = ({ moduleId, cwProject, onBa
     return (
       <div>
         {header}
-        <div style={{ padding: '56px 22px' }}>
-          <EmptyState icon="i-lucide-package-x" title={`${name} was removed`} description="The module is no longer installed." action={{ label: 'Back to Tasks', onClick: onBack }} />
+        <div class="o-pg-col o-pg-wide">
+          <EmptyState icon="i-lucide-package-x" title={`${name} was removed`} description="The module is no longer installed." action={{ label: 'Go home', onClick: onBack }} />
         </div>
       </div>
     )
@@ -128,10 +128,10 @@ export const ModuleView: FunctionComponent<Props> = ({ moduleId, cwProject, onBa
         <ViewError title={`${name}'s view did not load`} message={current.error} onReload={() => setAttempt(a => a + 1)} />
       ) : Panel ? (
         <ErrorBoundary key={`${version}-${attempt}`} fallback={error => <ViewError title={`${name}'s view crashed`} message={error.message} onReload={() => setAttempt(a => a + 1)} />}>
-          <Panel moduleId={moduleId} projectId={null} cwProject={cwProject} forge={client} />
+          <div class="o-pg-mod"><Panel moduleId={moduleId} projectId={null} cwProject={cwProject} forge={client} /></div>
         </ErrorBoundary>
       ) : (
-        <div class="py-20 text-center text-ink2">Loading {name}…</div>
+        <div class="o-pg-col o-pg-wide"><p class="o-pg-p" role="status">Loading {name}</p></div>
       )}
       {settingsOpen && (status.settingsSchema || status.banner) && (
         <ModuleSettings moduleId={moduleId} displayName={name} schema={status.settingsSchema ?? {}} banner={status.banner} onClose={() => setSettingsOpen(false)} onSaved={() => { void client.reloadSettings(); void refreshModules() }} />

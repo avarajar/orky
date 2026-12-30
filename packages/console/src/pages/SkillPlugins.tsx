@@ -1,6 +1,6 @@
 import { type FunctionComponent } from 'preact'
 import { useState, useEffect, useRef } from 'preact/hooks'
-import { ActionButton, showToast } from '@forge-dev/ui'
+import { ActionButton, Badge, showToast } from '@forge-dev/ui'
 import type { FoundPlugin, PluginEntry, PluginInstall, PluginSearch } from '@forge-dev/core'
 import { PaneHeader } from '../components/PaneHeader.js'
 import { RunCommand } from '../components/RunCommand.js'
@@ -22,7 +22,7 @@ export const matchingSkills = (p: PluginEntry, q: string) =>
 
 /* ── Rail ── */
 
-const groupLabel = { padding: '6px 11px', fontSize: '11px', fontWeight: 600, color: 'var(--ink-3)' } as const
+const groupLabel = { padding: '10px 10px 4px', fontSize: '13px', color: 'var(--ink-3)' } as const
 
 // plugins without a version are pinned to a commit
 const shortVersion = (v: string) => /^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : v
@@ -38,7 +38,7 @@ export const PluginRailGroup: FunctionComponent<{
 }> = ({ list, query, selected, onSelect }) => {
   const shown = list.filter(p => !query || matchingSkills(p, query).length > 0 || p.name.toLowerCase().includes(query))
   if (list.length === 0) return null
-  if (shown.length === 0) return <p style={{ padding: '12px', fontSize: '12.5px', color: 'var(--ink-2)' }}>No plugin matches.</p>
+  if (shown.length === 0) return <p class="o-pg-p" style={{ padding: '10px' }}>No plugin matches.</p>
   // one group per marketplace: a hub such as meridian-plugin-hub ships several plugins
   const groups = new Map<string, PluginEntry[]>()
   for (const p of shown) groups.set(p.marketplace, [...(groups.get(p.marketplace) ?? []), p])
@@ -56,17 +56,16 @@ export const PluginRailGroup: FunctionComponent<{
                 key={p.id}
                 type="button"
                 aria-current={on ? 'true' : undefined}
-                class="block w-full text-left cursor-pointer transition-all duration-180 ease-spring hover:bg-elev"
-                style={{ padding: '9px 11px', marginBottom: '4px', borderRadius: '11px', border: `1px solid ${on ? 'var(--hair)' : 'transparent'}`, background: on ? 'var(--card)' : 'transparent', boxShadow: on ? 'var(--shadow-s)' : 'none', color: 'var(--ink)' }}
+                class="o-pg-item"
                 onClick={() => onSelect(p.id)}
               >
                 <span class="flex items-center" style={{ gap: '8px' }}>
                   <span class="i-lucide-package shrink-0" style={{ width: '13px', height: '13px', color: 'var(--ink-3)' }} />
-                  <span class="flex-1 min-w-0 truncate" style={{ fontSize: '13px', fontWeight: 600 }}>{p.name}</span>
-                  {next && <span class="mono shrink-0" title={`Update to ${next} available`} style={{ fontSize: '10.5px', fontWeight: 600, padding: '1px 6px', borderRadius: '6px', color: 'var(--orange)', background: 'color-mix(in srgb, var(--orange) 18%, transparent)' }}>↑ {next}</span>}
+                  <b class="flex-1 min-w-0 truncate">{p.name}</b>
+                  {next && <span class="shrink-0" title={`Update to ${next} available`}><Badge label={`Update ${next}`} color="var(--blue)" /></span>}
                 </span>
-                <span class="flex items-center" style={{ gap: '8px', marginTop: '2px', paddingLeft: '21px', fontSize: '11.5px', color: 'var(--ink-3)' }}>
-                  <span class="mono truncate" style={{ maxWidth: '150px' }}>{versions}</span>
+                <span class="flex items-center" style={{ gap: '6px', paddingLeft: '21px', fontSize: '13px', color: 'var(--ink-3)' }}>
+                  <span class="truncate" style={{ maxWidth: '150px' }}>{versions}</span>
                   <span>·</span>
                   <span class="shrink-0">{p.skills.length === 1 ? '1 skill' : `${p.skills.length} skills`}</span>
                 </span>
@@ -80,9 +79,6 @@ export const PluginRailGroup: FunctionComponent<{
 }
 
 /* ── Pane ── */
-
-const sectionTitle = { fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', margin: '0 0 8px' }
-const rowStyle = { gap: '10px', padding: '9px 12px', borderRadius: '11px', border: '1px solid var(--hair)', background: 'var(--card)' }
 
 const AccountRow: FunctionComponent<{ plugin: PluginEntry; install: PluginInstall }> = ({ plugin, install }) => {
   const [busy, setBusy] = useState<'update' | 'uninstall' | null>(null)
@@ -109,17 +105,15 @@ const AccountRow: FunctionComponent<{ plugin: PluginEntry; install: PluginInstal
 
   // latest comes from the account's marketplace clone; Update refreshes the clone first, so it also catches newer releases
   const status = install.update
-    ? { text: `${install.latest} available`, color: 'var(--orange)' }
+    ? { text: `${install.latest} available`, color: 'var(--blue)' }
     : install.latest ? { text: 'up to date', color: 'var(--green)' } : { text: 'version not published', color: 'var(--ink-3)' }
 
   return (
-    <div class="flex items-center" style={rowStyle}>
-      <span class="flex-1 min-w-0 truncate" style={{ fontSize: '13px', fontWeight: 600 }}>{label}</span>
-      <span class="mono" style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>{install.version}</span>
-      <span style={{ fontSize: '11.5px', color: status.color }}>{status.text}</span>
-      <span style={{ fontSize: '11.5px', color: install.enabled ? 'var(--green)' : 'var(--ink-3)' }}>{install.enabled ? 'on' : 'off'}</span>
+    <div class="o-pg-row">
+      <span class="o-pg-t"><b>{label}</b><small>{install.version} · <span style={{ color: status.color }}>{status.text}</span></small></span>
+      <Badge label={install.enabled ? 'On' : 'Off'} color={install.enabled ? 'var(--green)' : 'var(--ink-3)'} />
       <ActionButton
-        label={busy === 'update' ? 'Updating…' : install.update ? `Update to ${install.latest}` : 'Check & update'}
+        label={busy === 'update' ? 'Updating' : install.update ? `Update to ${install.latest}` : 'Check & update'}
         variant={install.update ? 'primary' : 'secondary'}
         size="sm"
         loading={busy === 'update'}
@@ -127,8 +121,8 @@ const AccountRow: FunctionComponent<{ plugin: PluginEntry; install: PluginInstal
         onClick={runUpdate}
       />
       <ActionButton
-        label={busy === 'uninstall' ? 'Uninstalling…' : 'Uninstall'}
-        variant="secondary"
+        label={busy === 'uninstall' ? 'Uninstalling' : 'Uninstall'}
+        variant="danger"
         size="sm"
         loading={busy === 'uninstall'}
         disabled={busy !== null}
@@ -146,10 +140,9 @@ const MissingRow: FunctionComponent<{ plugin: PluginEntry; account: string }> = 
     setBusy(false)
   }
   return (
-    <div class="flex items-center" style={rowStyle}>
-      <span class="flex-1" style={{ fontSize: '13px', color: 'var(--ink-2)' }}>{account}</span>
-      <span style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>not installed</span>
-      <ActionButton label={busy ? 'Installing…' : 'Install'} variant="secondary" size="sm" loading={busy} onClick={install} />
+    <div class="o-pg-row">
+      <span class="o-pg-t"><b>{account}</b><small>Not installed</small></span>
+      <ActionButton label={busy ? 'Installing' : 'Install'} variant="secondary" size="sm" loading={busy} onClick={install} />
     </div>
   )
 }
@@ -174,14 +167,14 @@ export const PluginSkillView: FunctionComponent<{ plugin: PluginEntry; name: str
       <PaneHeader title={name} sub={`${plugin.name} · read-only`}>
         <ActionButton label="Back" variant="secondary" size="sm" onClick={onBack} />
       </PaneHeader>
-      <div class="flex-1 min-h-0 overflow-auto" style={{ padding: '12px 20px 20px' }}>
-        <p style={{ fontSize: '12.5px', color: 'var(--ink-2)', margin: '0 0 10px' }}>Comes from the plugin. To change it, propose the change in the repository.</p>
+      <div class="flex-1 min-h-0 overflow-auto" style={{ padding: '0 20px 20px' }}>
+        <p class="o-pg-p" style={{ margin: '0 0 12px' }}>Comes from the plugin. To change it, propose the change in the repository.</p>
         {failed ? (
           <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Skill not found.</p>
         ) : content === null ? (
-          <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Loading skill…</p>
+          <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Loading the skill</p>
         ) : (
-          <pre class="mono" style={{ margin: 0, padding: '14px 16px', borderRadius: '14px', border: '1px solid var(--hair)', background: 'var(--card)', fontSize: '12.5px', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', boxShadow: 'var(--shadow-s)' }}>{content}</pre>
+          <pre class="mono" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--well)', boxShadow: 'var(--well-in)', fontSize: '12.5px', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{content}</pre>
         )}
       </div>
     </>
@@ -201,31 +194,30 @@ export const PluginPane: FunctionComponent<{
     <>
       <PaneHeader title={plugin.name} sub={plugin.repo ? `${plugin.repo} · Claude Code only` : 'Claude Code only'}>
         {plugin.repo && (
-          <a href={`https://github.com/${plugin.repo}`} target="_blank" rel="noreferrer" style={{ fontSize: '12.5px', color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: '2px' }}>GitHub</a>
+          <a href={`https://github.com/${plugin.repo}`} target="_blank" rel="noreferrer" class="o-pg-link">GitHub</a>
         )}
         {plugin.project && onPropose && <ActionButton label="Propose a skill" variant="primary" size="sm" onClick={onPropose} />}
       </PaneHeader>
       <div class="flex-1 min-h-0 overflow-auto">
-        <div class="flex flex-col" style={{ padding: '16px 20px 24px', gap: '18px', maxWidth: '720px' }}>
-          {plugin.description && <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: 0 }}>{plugin.description}</p>}
+        <div class="flex flex-col" style={{ padding: '4px 20px 24px', gap: '26px', maxWidth: '820px' }}>
+          {plugin.description && <p style={{ color: 'var(--ink-2)' }}>{plugin.description}</p>}
           {!plugin.project && plugin.repo && (
-            <p style={{ fontSize: '12.5px', color: 'var(--ink-3)', margin: 0 }}>Register <span class="mono">{plugin.repo}</span> as a CW project to propose skills.</p>
+            <p class="o-pg-p">Register <span class="mono">{plugin.repo}</span> as a CW project to propose skills.</p>
           )}
           <section>
-            <h3 style={sectionTitle}>Accounts · versions</h3>
-            <div class="flex flex-col" style={{ gap: '6px' }}>
+            <h3 class="o-pg-h">Accounts and versions</h3>
+            <div>
               {plugin.installs.map(i => <AccountRow key={`${i.scope}/${i.scopeRef}`} plugin={plugin} install={i} />)}
               {missing.map(a => <MissingRow key={a} plugin={plugin} account={a} />)}
             </div>
           </section>
           {plugin.commands.length > 0 && (
             <section>
-              <h3 style={sectionTitle}>Commands ({plugin.commands.length})</h3>
-              <div class="flex flex-col" style={{ gap: '4px' }}>
+              <h3 class="o-pg-h">Commands <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>{plugin.commands.length}</span></h3>
+              <div>
                 {plugin.commands.map(c => (
-                  <div key={c.name} class="flex items-center" style={{ gap: '10px', padding: '8px 11px' }}>
-                    <span class="mono shrink-0" style={{ fontSize: '12.5px', fontWeight: 600 }}>{c.name}{c.argumentHint ? ` ${c.argumentHint}` : ''}</span>
-                    <span class="flex-1 min-w-0 truncate" style={{ fontSize: '12px', color: 'var(--ink-2)' }}>{c.description}</span>
+                  <div key={c.name} class="o-pg-row">
+                    <span class="o-pg-t"><b class="mono" style={{ fontSize: '13px' }}>{c.name}{c.argumentHint ? ` ${c.argumentHint}` : ''}</b><small>{c.description}</small></span>
                     <RunCommand command={c.argumentHint ? `${c.name} ${c.argumentHint}` : c.name} plugin={plugin.name} />
                   </div>
                 ))}
@@ -233,21 +225,20 @@ export const PluginPane: FunctionComponent<{
             </section>
           )}
           <section>
-            <h3 style={sectionTitle}>Skills ({plugin.skills.length})</h3>
+            <h3 class="o-pg-h">Skills <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>{plugin.skills.length}</span></h3>
             {plugin.skills.length === 0 && (
-              <p style={{ fontSize: '12.5px', color: 'var(--ink-3)', margin: 0 }}>No skills: this plugin brings MCP servers, commands or hooks.</p>
+              <p class="o-pg-p">No skills: this plugin brings MCP servers, commands or hooks.</p>
             )}
-            <div class="flex flex-col" style={{ gap: '4px' }}>
+            <div>
               {matchingSkills(plugin, query).map(s => (
-                <div key={s.name} class="flex items-center hover:bg-elev" style={{ gap: '10px', paddingRight: '11px', borderRadius: '10px' }}>
+                <div key={s.name} class="o-pg-row" style={{ flexWrap: 'nowrap' }}>
                   <button
                     type="button"
                     class="flex flex-1 min-w-0 items-center text-left cursor-pointer"
-                    style={{ gap: '10px', padding: '8px 11px', border: 0, background: 'transparent', color: 'var(--ink)' }}
+                    style={{ gap: '10px' }}
                     onClick={() => onSelectSkill(s.name)}
                   >
-                    <span class="shrink-0" style={{ fontSize: '13px', fontWeight: 600 }}>{s.name}</span>
-                    <span class="flex-1 min-w-0 truncate" style={{ fontSize: '12px', color: 'var(--ink-2)' }}>{s.description}</span>
+                    <span class="o-pg-t"><b>{s.name}</b><small class="truncate">{s.description}</small></span>
                     <span class="i-lucide-chevron-right shrink-0" style={{ width: '13px', height: '13px', color: 'var(--ink-3)' }} />
                   </button>
                   {/* a skill takes free text after its name, so with no hint the input stays optional */}
@@ -311,8 +302,8 @@ export const PluginBrowser: FunctionComponent<{ accounts: string[] }> = ({ accou
   return (
     <>
       <PaneHeader title="Add a plugin" sub={account ? `Claude Code only · installs into ${account}` : 'Claude Code only'} />
-      <div class="flex-1 min-h-0 overflow-auto flex flex-col" style={{ padding: '14px 20px 20px', gap: '8px' }}>
-        <div class="flex flex-col" style={{ gap: '10px', maxWidth: '640px', marginBottom: '6px' }}>
+      <div class="flex-1 min-h-0 overflow-auto flex flex-col" style={{ padding: '4px 20px 20px' }}>
+        <div class="flex flex-col" style={{ gap: '10px', maxWidth: '680px', marginBottom: '6px' }}>
           {accounts.length === 0 && <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: 0 }}>Plugins install into a CW account. Add one in Accounts first.</p>}
           <div class="flex" style={{ gap: '8px' }}>
             <input
@@ -330,31 +321,29 @@ export const PluginBrowser: FunctionComponent<{ accounts: string[] }> = ({ accou
               </select>
             )}
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--ink-3)', margin: 0, minHeight: '16px' }}>
-            {searching && query.trim() ? 'Looking in your accounts and on GitHub…' : heading}
+          <p class="o-pg-p" style={{ minHeight: '19px' }}>
+            {searching && query.trim() ? 'Looking in your accounts and on GitHub' : heading}
           </p>
         </div>
         {result?.note && <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: 0 }}>{result.note}</p>}
         {result && !searching && found.length === 0 && !result.note && (
           <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: 0 }}>{result.query === 'all' ? 'None yet. Paste a GitHub link or type a name to find one.' : 'Nothing found. Try a GitHub link to the repository.'}</p>
         )}
-        {found.map((p, i) => {
+        {found.map(p => {
           const link = githubUrl(p.source)
           return (
-            <div key={p.id} class="flex items-center" style={{ gap: '12px', padding: '11px 15px', borderRadius: '13px', background: 'var(--card)', border: '1px solid var(--hair)', boxShadow: 'var(--shadow-s)', animation: `riseIn .3s var(--ease) ${Math.min(i, 8) * 40}ms both` }}>
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center min-w-0" style={{ gap: '8px' }}>
-                  <span class="truncate" style={{ fontSize: '13.5px', fontWeight: 600 }}>{p.name}</span>
-                  {p.category && <span class="mono shrink-0" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>{p.category}</span>}
-                </div>
-                {p.description && <div class="truncate" style={{ fontSize: '12px', color: 'var(--ink-2)' }} title={p.description}>{p.description}</div>}
-                <div class="mono truncate" style={{ fontSize: '11px', color: 'var(--ink-3)', marginTop: '2px' }}>
-                  {link ? <a href={link} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{p.source}</a> : p.source}
-                </div>
+            <div key={p.id} class="o-pg-row">
+              <div class="o-pg-t">
+                <span class="flex items-center flex-wrap" style={{ gap: '2px 8px' }}>
+                  <b>{p.name}</b>
+                  {p.category && <Badge label={p.category} variant="neutral" />}
+                </span>
+                {p.description && <div class="truncate" style={{ fontSize: '13px', color: 'var(--ink-2)' }} title={p.description}>{p.description}</div>}
+                <small class="truncate">{link ? <a href={link} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{p.source}</a> : p.source}</small>
               </div>
               {installed.has(p.id)
-                ? <span style={{ fontSize: '12px', color: 'var(--green)' }}>Installed</span>
-                : <ActionButton label={installing === p.id ? 'Installing…' : 'Install'} variant="secondary" size="sm" loading={installing === p.id} disabled={installing !== null || !account} onClick={() => install(p)} />}
+                ? <Badge label="Installed" color="var(--green)" />
+                : <ActionButton label={installing === p.id ? 'Installing' : 'Install'} variant="secondary" size="sm" loading={installing === p.id} disabled={installing !== null || !account} onClick={() => install(p)} />}
             </div>
           )
         })}
@@ -394,8 +383,8 @@ export const ProposeSkill: FunctionComponent<{
     <>
       <PaneHeader title="Propose a skill" sub={`${plugin.repo ?? plugin.name} · project ${plugin.project ?? ''}`} />
       <div class="flex-1 min-h-0 overflow-auto">
-        <div class="flex flex-col" style={{ padding: '16px 20px 24px', gap: '14px', maxWidth: '560px' }}>
-          <p style={{ fontSize: '12.5px', color: 'var(--ink-2)', margin: 0 }}>
+        <div class="flex flex-col" style={{ padding: '4px 20px 24px', gap: '16px', maxWidth: '560px' }}>
+          <p class="o-pg-p">
             Starts a task in <span class="mono">{plugin.project}</span> that writes the skill and opens a pull request for review.
           </p>
           <Field label="What the skill does and when to use it">
@@ -416,7 +405,7 @@ export const ProposeSkill: FunctionComponent<{
             </Field>
           )}
           <div class="flex flex-wrap" style={{ gap: '8px' }}>
-            <ActionButton label={starting ? 'Starting…' : 'Start task'} variant="primary" loading={starting} disabled={!text.trim() || !account} onClick={submit} />
+            <ActionButton label={starting ? 'Starting' : 'Start task'} variant="primary" loading={starting} disabled={!text.trim() || !account} onClick={submit} />
             <ActionButton label="Cancel" variant="secondary" onClick={onCancel} />
           </div>
         </div>
