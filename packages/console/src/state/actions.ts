@@ -193,6 +193,18 @@ export async function say(id: string, text: string): Promise<void> {
   setTimeout(() => { void loadConversation(id) }, 700)
 }
 
+// ends the turn, not the session; a message it had not begun to answer comes back to an empty reply
+export async function interrupt(id: string): Promise<void> {
+  const { restored } = await postJson<{ restored: string | null }>(`/api/cw/interrupt/${pathOf(id)}`, {})
+  if (restored) {
+    put(pasted, id, 0)
+    put(sending, id, [])
+    if (!draftOf(replyKey(id)).text) setDraft(replyKey(id), { text: restored })
+  }
+  await refreshSessionStates()
+  void loadConversation(id)
+}
+
 export async function answer(id: string, value: PromptAnswer): Promise<void> {
   await postJson(`/api/cw/permission/${pathOf(id)}`, { answer: value })
   await refreshSessionStates()

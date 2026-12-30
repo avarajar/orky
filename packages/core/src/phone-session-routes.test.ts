@@ -9,6 +9,7 @@ const FIXTURE = join(import.meta.dirname, '__fixtures__', 'transcripts', 'sessio
 function setup(over: Partial<PhoneSessionDeps> = {}) {
   const writes: Array<[string, string]> = []
   const typed: Array<[string, string, string]> = []
+  const stopped: string[] = []
   const deps: PhoneSessionDeps = {
     session: () => ({ harness: 'claude', account: 'work' }),
     state: () => undefined,
@@ -16,12 +17,13 @@ function setup(over: Partial<PhoneSessionDeps> = {}) {
     hasTerminal: () => true,
     write: (key, data) => { writes.push([key, data]); return true },
     typeLine: (project, sessionDir, text) => { typed.push([project, sessionDir, text]); return true },
+    turnStopped: (key) => { stopped.push(key) },
     transcript: () => null,
     ...over,
   }
-  const app = phoneSessionRoutes(deps)
+  const app = phoneSessionRoutes(deps, { interrupt: { pollMs: 1, timeoutMs: 60 } })
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) => app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
-  return { app, post, writes, typed }
+  return { app, post, writes, typed, stopped }
 }
 
 // the gateway puts this on everything a phone sends
@@ -215,5 +217,53 @@ describe('menus: GET /permission and POST /choice', () => {
     expect((await post({ index: 3, label: 'Type something else' })).status).toBe(409)
     expect((await post({ index: 'x' })).status).toBe(400)
     expect(writes).toEqual([])
+  })
+})
+
+describe('POST /interrupt/:project/:sessionDir', () => {
+  const working = () => ({ state: 'working' as const, confidence: 1, since: 1, source: 'hook' })
+  const rule = '─'.repeat(40)
+  const screen = (above: string, prompt = '') => `${above}\n${rule}\n❯ ${prompt}\n${rule}\n  auto mode on`
+  const RUNNING = screen('❯ do it\n✻ Slithering… (3s · ↓ 106 tokens)')
+  const STOPPED = '⎿  Interrupted · What should Claude do instead?'
+  // each read after the first shows the next screen, and the last one stays
+  const reads = (...screens: string[]) => async () => (screens.length > 1 ? screens.shift()! : screens[0])
+
+  it('sends one Esc and answers once the turn is marked as interrupted, leaving the prompt alone', async () => {
+    const { post, writes, stopped } = setup({ state: working, readScreen: reads(RUNNING, RUNNING, screen(STOPPED, 'typed before')) })
+    const res = await post('/interrupt/app/task-1', {})
+    expect(await res.json()).toEqual({ ok: true, restored: null })
+    expect(writes).toEqual([['app::task-1', '\x1b']])
+    expect(stopped).toEqual([])
+  })
+
+  it('counts as stopped when a queued message starts right after', async () => {
+    const { post } = setup({ state: working, readScreen: reads(RUNNING, `${STOPPED}\n${RUNNING}`) })
+    expect((await post('/interrupt/app/task-1', {})).status).toBe(200)
+  })
+
+  it('clears a message Claude Code put back in its prompt and answers it', async () => {
+    const { post, writes, stopped } = setup({ state: working, readScreen: reads(RUNNING, screen('', 'first line\n  second line')) })
+    expect(await (await post('/interrupt/app/task-1', {})).json()).toEqual({ ok: true, restored: 'first line\nsecond line' })
+    expect(writes.map(w => w[1])).toEqual(['\x1b', '\x03'])
+    expect(stopped).toEqual(['app::task-1'])
+  })
+
+  it('does not press Ctrl+C when nothing came back', async () => {
+    const { post, writes } = setup({ state: working, readScreen: reads(RUNNING, screen('⏺ Done')) })
+    expect(await (await post('/interrupt/app/task-1', {})).json()).toEqual({ ok: true, restored: null })
+    expect(writes).toHaveLength(1)
+  })
+
+  it('says so when it keeps working', async () => {
+    expect((await setup({ state: working, readScreen: reads(RUNNING) }).post('/interrupt/app/task-1', {})).status).toBe(409)
+  })
+
+  it('writes nothing at rest, in a permission, without a terminal or on another harness', async () => {
+    for (const over of [{}, { state: inPermission }, { state: working, hasTerminal: () => false }, { state: working, session: () => ({ harness: 'codex' }) }]) {
+      const { post, writes } = setup(over)
+      expect((await post('/interrupt/app/task-1', {})).status).toBeGreaterThanOrEqual(400)
+      expect(writes).toEqual([])
+    }
   })
 })

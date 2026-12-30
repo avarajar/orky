@@ -228,6 +228,8 @@ h1 { font: 600 34px/1.176 var(--font); letter-spacing: -.022em; text-wrap: balan
 [data-theme="dark"] :is(.o-comp, .o-dock) { --ink-2: #CBCBD0; }
 .o-send { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fill-2); color: var(--ink-2); transition: background .15s, color .15s; }
 .o-send.o-ready { background: var(--btn-b); color: var(--btn-ink); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.o-send.o-halt { color: var(--ink); animation: o-halt .15s ease-out; }
+@keyframes o-halt { from { opacity: 0; } }
 .o-comp .o-more { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows .22s var(--ease), opacity .16s, visibility .22s; }
 .o-comp.o-open .o-more { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
 .o-more .o-in { min-height: 0; overflow: hidden; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 12px; }

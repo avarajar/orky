@@ -221,6 +221,14 @@ export class StateTracker {
     return true
   }
 
+  // a turn stopped before it answered leaves no mark on the screen and fires no hook
+  turnStopped(key: string): void {
+    const tracked = this.sessions.get(key)
+    if (!tracked || tracked.entry.state !== 'working') return
+    tracked.version++
+    this.apply(tracked, { state: 'waiting', confidence: 0.95, source: 'local' })
+  }
+
   resize(key: string, cols: number, rows: number): void {
     this.sessions.get(key)?.screen.resize(cols, rows)
   }

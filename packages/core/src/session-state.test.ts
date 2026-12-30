@@ -140,6 +140,16 @@ describe('StateTracker with Claude Code hooks', () => {
     expect(state()).toMatchObject({ state: 'waiting', source: 'local' })
   })
 
+  it('waits after a turn stopped before it answered, and only when it was working', () => {
+    started()
+    tracker.hookEvent('p::a', { name: 'UserPromptSubmit', sessionId: 'lead' })
+    tracker.turnStopped('p::a')
+    expect(state()).toMatchObject({ state: 'waiting' })
+    tracker.hookEvent('p::a', { name: 'PermissionRequest', sessionId: 'lead' })
+    tracker.turnStopped('p::a')
+    expect(state().state).toBe('permission')
+  })
+
   it('still takes an error from the screen, and the next hook event replaces it', () => {
     started()
     tracker.hookEvent('p::a', { name: 'UserPromptSubmit', sessionId: 'lead' })

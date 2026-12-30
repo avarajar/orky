@@ -3,6 +3,7 @@ import type { SessionStateEntry } from './session-state.js'
 import { readConversation } from './conversation.js'
 import { optionFor, parsePermissionPrompt, type PermissionAnswer } from './permission-prompt.js'
 import { keysToReach, parseChoiceMenu } from './choice-menu.js'
+import { interruptedMarks, isBusyScreen, promptText } from './interrupt.js'
 import { findRemoteControlUrl, remoteControlConfirmation, remoteControlEchoes, remoteControlProblem } from './remote-control.js'
 
 // What the phone does with one session, mounted under /api/cw: read its conversation, reply to it, answer
@@ -23,6 +24,8 @@ export interface PhoneSessionDeps {
   write: (key: string, data: string) => boolean
   // a line and then Enter, as PTYManager.typeLine
   typeLine: (project: string, sessionDir: string, text: string) => boolean
+  // the turn ended with no hook to say so
+  turnStopped: (key: string) => void
   // the session's Claude Code transcript, when one is known
   transcript: (key: string) => string | null
 }
@@ -32,6 +35,8 @@ export interface PhoneSessionOptions {
   remoteControl?: { pollMs?: number; timeoutMs?: number }
   // how often and how long a menu's selection is watched before Enter
   choice?: { pollMs?: number; timeoutMs?: number }
+  // how often and how long the screen is read after Esc
+  interrupt?: { pollMs?: number; timeoutMs?: number }
 }
 
 const REPLY_MAX = 4000
@@ -55,6 +60,8 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
   const timeoutMs = options.remoteControl?.timeoutMs ?? 15_000
   const choicePollMs = options.choice?.pollMs ?? 100
   const choiceTimeoutMs = options.choice?.timeoutMs ?? 2000
+  const interruptPollMs = options.interrupt?.pollMs ?? 200
+  const interruptTimeoutMs = options.interrupt?.timeoutMs ?? 5000
 
   // the session's conversation from its transcript; ?after=<cursor> answers only newer items
   app.get('/conversation/:project/:sessionDir', async (c) => {
@@ -85,6 +92,38 @@ export function phoneSessionRoutes(deps: PhoneSessionDeps, options: PhoneSession
     if (deps.state(keyOf(project, sessionDir))?.state === 'permission') return c.json({ error: 'The session is asking for a permission' }, 409)
     if (!deps.typeLine(project, sessionDir, text)) return c.json({ error: 'The session has no live terminal' }, 409)
     return c.json({ ok: true })
+  })
+
+  // Esc ends the turn and leaves the session open; a message queued behind it runs next, as in Claude Code
+  app.post('/interrupt/:project/:sessionDir', async (c) => {
+    const { project, sessionDir } = c.req.param()
+    const key = keyOf(project, sessionDir)
+    const gone = () => c.json({ error: 'The session has no live terminal' }, 409)
+    if (!isClaude(deps.session(project, sessionDir))) return c.json({ error: 'Only Claude Code sessions are stopped from here' }, 400)
+    if (!deps.hasTerminal(key)) return gone()
+    // Esc would answer a prompt, and at rest a second one opens the rewind menu
+    if (deps.state(key)?.state !== 'working') return c.json({ error: 'The session is not working' }, 409)
+    const before = (await deps.readScreen(key)) ?? ''
+    if (!deps.write(key, '\x1b')) return gone()
+    const deadline = Date.now() + interruptTimeoutMs
+    let screen = before
+    for (let quiet = 0; quiet < 2;) {
+      if (Date.now() >= deadline) return c.json({ error: 'It did not stop. Look at its screen' }, 409)
+      await sleep(interruptPollMs)
+      screen = (await deps.readScreen(key)) ?? ''
+      if (interruptedMarks(screen) > interruptedMarks(before)) return c.json({ ok: true, restored: null })
+      quiet = isBusyScreen(screen) ? 0 : quiet + 1
+    }
+    // stopped before it answered, Claude Code puts the message back in its prompt, where the next reply would join it
+    const back = promptText(screen)
+    if (!back || back === promptText(before) || deps.state(key)?.state !== 'working') return c.json({ ok: true, restored: null })
+    if (!deps.write(key, '\x03')) return gone()
+    deps.turnStopped(key)
+    const path = deps.transcript(key)
+    const said = (path ? await readConversation(path, { limit: 200 }) : null)?.items.filter(i => i.role === 'user').pop()?.text
+    // the screen wraps long lines, so the transcript's copy is used when it is the same message
+    const flat = (text: string) => text.replace(/\s+/g, '')
+    return c.json({ ok: true, restored: said && flat(said) === flat(back) ? said : back })
   })
 
   // the prompt on screen and which answers the phone can give it; none for a prompt it cannot read (a plan, a
