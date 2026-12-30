@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.87 (2026-12-30)
+
 ### Added
 
 - Home shows what waits on you: the most urgent session, permissions first, is in front with its exact command or question, and 1, 2 or 3 answers it and brings the next one.
