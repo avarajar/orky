@@ -28,7 +28,8 @@ interface PrView {
 type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T }
 
 const soft = (token: string, pct = 16) => `color-mix(in srgb, var(${token}) ${pct}%, transparent)`
-const card = { background: 'var(--card)', border: '1px solid var(--hair)', borderRadius: '12px' }
+const card = { background: 'var(--raise)', boxShadow: 'var(--sh-back)', borderRadius: 'var(--r-lg)' }
+const inner = { background: 'var(--fill)', borderRadius: '10px' }
 const CHECK_TONE = { pass: '--green', fail: '--red', warn: '--orange' } as const
 
 function useAction(moduleId: string, projectId: string | null, cwProject?: string | null) {
@@ -41,20 +42,20 @@ function useAction(moduleId: string, projectId: string | null, cwProject?: strin
       })
       return await res.json() as ActionResponse
     } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Forge no respondió' }
+      return { error: err instanceof Error ? err.message : 'Orky did not answer' }
     }
   }, [moduleId, projectId, cwProject])
 }
 
 function GhError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div style={{ ...card, padding: '18px 20px', borderColor: soft('--red', 50) }}>
-      <h3 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>No se pudo leer GitHub</h3>
+    <div style={{ padding: '16px 18px', borderRadius: '12px', background: soft('--red', 12) }}>
+      <h3 style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>GitHub could not be read</h3>
       <p style={{ fontSize: '13px', color: 'var(--ink-2)', marginBottom: '10px' }}>
-        Ejecuta <code style={{ fontFamily: 'var(--mono)' }}>gh auth login</code> en una terminal y comprueba que el proyecto es un repositorio de GitHub.
+        Run <code style={{ fontFamily: 'var(--mono)' }}>gh auth login</code> in a terminal and check that the project is a GitHub repository.
       </p>
-      <pre style={{ fontFamily: 'var(--mono)', fontSize: '11.5px', color: 'var(--ink-3)', whiteSpace: 'pre-wrap', marginBottom: '12px' }}>{message}</pre>
-      <ActionButton label="Reintentar" variant="secondary" size="sm" onClick={onRetry} />
+      <pre style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--ink-3)', whiteSpace: 'pre-wrap', marginBottom: '12px' }}>{message}</pre>
+      <ActionButton label="Try again" variant="secondary" size="sm" onClick={onRetry} />
     </div>
   )
 }
@@ -62,17 +63,17 @@ function GhError({ message, onRetry }: { message: string; onRetry: () => void })
 function Kpis({ stats }: { stats: Load<WeekStats> }) {
   const value = (pick: (s: WeekStats) => number) => stats.state === 'ok' ? String(pick(stats.data)) : '–'
   const items = [
-    { label: 'PRs esta semana', value: value((s) => s.total), tone: '--ink' },
-    { label: 'Aprobados solos', value: value((s) => s.auto), tone: '--green' },
-    { label: 'Escalados', value: value((s) => s.escalated), tone: '--orange' },
-    { label: 'Bloqueados', value: value((s) => s.blocked), tone: '--red' },
+    { label: 'This week', value: value((s) => s.total), tone: '--ink' },
+    { label: 'Approved on their own', value: value((s) => s.auto), tone: '--green' },
+    { label: 'Left to a person', value: value((s) => s.escalated), tone: '--orange' },
+    { label: 'Blocked', value: value((s) => s.blocked), tone: '--red' },
   ]
   return (
     <div class="grid gap-2.5 mb-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
       {items.map((k) => (
-        <div key={k.label} style={{ ...card, borderRadius: '10px', padding: '10px 12px', minWidth: 0 }}>
-          <span style={{ fontSize: '11.5px', color: 'var(--ink-2)' }}>{k.label}</span>
-          <b style={{ display: 'block', fontSize: '20px', fontVariantNumeric: 'tabular-nums', color: `var(${k.tone})` }}>{k.value}</b>
+        <div key={k.label} style={{ ...card, padding: '14px 18px', minWidth: 0 }}>
+          <span style={{ fontSize: '12px', color: 'var(--ink-2)' }}>{k.label}</span>
+          <b style={{ display: 'block', fontSize: '26px', fontWeight: 600, letterSpacing: '-.018em', fontVariantNumeric: 'tabular-nums', color: `var(${k.tone})` }}>{k.value}</b>
         </div>
       ))}
     </div>
@@ -82,10 +83,9 @@ function Kpis({ stats }: { stats: Load<WeekStats> }) {
 function Chip({ label, tone }: { label: string; tone?: string }) {
   return (
     <span style={{
-      fontSize: '11.5px', borderRadius: '6px', padding: '3px 8px',
-      border: `1px solid ${tone ? `var(${tone})` : 'var(--hair)'}`,
+      fontSize: '12px', fontWeight: 500, borderRadius: '6px', padding: '3px 8px',
       color: tone ? `var(${tone})` : 'var(--ink)',
-      background: tone ? soft(tone) : 'var(--elev)',
+      background: tone ? soft(tone) : 'var(--fill)',
     }}>{label}</span>
   )
 }
@@ -101,18 +101,18 @@ function DecisionView({ decision }: { decision: Decision }) {
       </div>
       {decision.findings.length > 0 && (
         <div>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '6px' }}>Hallazgos</div>
+          <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '6px' }}>Findings</div>
           <ul class="flex flex-col gap-1.5" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {decision.findings.map((f, i) => (
-              <li key={i} style={{ ...card, borderRadius: '8px', padding: '8px 10px', fontSize: '12.5px' }}>
-                <div class="flex flex-wrap gap-1.5 mb-1" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>
+              <li key={i} style={{ ...inner, padding: '10px 12px', fontSize: '13px' }}>
+                <div class="flex flex-wrap gap-1.5 mb-1" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
                   <span>{f.check}</span><span>· {f.kind}</span>
                   {f.journey && <span>· {f.journey}</span>}
                   {f.severity && <span>· {f.severity}</span>}
                 </div>
                 <div>{f.message}</div>
                 {(f.file || f.artifact) && (
-                  <code style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-2)' }}>{f.file ?? f.artifact}</code>
+                  <code style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>{f.file ?? f.artifact}</code>
                 )}
               </li>
             ))}
@@ -123,7 +123,7 @@ function DecisionView({ decision }: { decision: Decision }) {
   )
 }
 
-// las imágenes viven en la rama qa-pilot/evidence; se leen con gh porque el repo puede ser privado
+// the images live on the qa-pilot/evidence branch, read with gh because the repository may be private
 function EvidenceImage({ file, label, run, onOpen }: {
   file?: EvidenceFile
   label: string
@@ -142,18 +142,18 @@ function EvidenceImage({ file, label, run, onOpen }: {
     return () => { live = false }
   }, [file?.ref, file?.path, run])
 
-  const frame = { ...card, borderRadius: '8px', overflow: 'hidden', aspectRatio: '4 / 3', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--elev)' }
+  const frame = { ...inner, overflow: 'hidden', aspectRatio: '4 / 3', display: 'flex', alignItems: 'center', justifyContent: 'center' }
   return (
     <figure style={{ margin: 0, minWidth: 0 }}>
-      <figcaption style={{ fontSize: '11.5px', color: 'var(--ink-2)', marginBottom: '4px' }}>{label}</figcaption>
+      <figcaption style={{ fontSize: '12px', color: 'var(--ink-2)', marginBottom: '4px' }}>{label}</figcaption>
       {!file ? (
-        <div style={{ ...frame, fontSize: '12px', color: 'var(--ink-3)' }}>—</div>
+        <div style={{ ...frame, fontSize: '12px', color: 'var(--ink-3)' }}>No image</div>
       ) : img.state === 'loading' ? (
         <div style={frame} class="animate-pulse" />
       ) : img.state === 'error' ? (
-        <div style={{ ...frame, fontSize: '11.5px', color: 'var(--ink-3)', padding: '8px', textAlign: 'center' }}>{img.message}</div>
+        <div style={{ ...frame, fontSize: '12px', color: 'var(--ink-3)', padding: '8px', textAlign: 'center' }}>{img.message}</div>
       ) : (
-        <button type="button" onClick={() => onOpen(img.data, label)} class="cursor-zoom-in" style={{ ...frame, padding: 0 }} title="Ver en grande">
+        <button type="button" onClick={() => onOpen(img.data, label)} class="cursor-zoom-in" style={{ ...frame, padding: 0 }} title="See it large">
           <img src={img.data} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </button>
       )}
@@ -173,31 +173,32 @@ function VisualChanges({ changes, run }: { changes: VisualChange[]; run: ReturnT
 
   return (
     <div>
-      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '6px' }}>Cambios visuales</div>
+      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '6px' }}>Visual changes</div>
       <ul class="flex flex-col gap-2.5" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {changes.map((c) => (
-          <li key={c.name} style={{ ...card, borderRadius: '10px', padding: '10px 12px' }}>
-            <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{c.name}{c.journey ? ` · ${c.journey}` : ''}</div>
+          <li key={c.name} style={{ ...inner, padding: '12px 14px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 600 }}>{c.name}{c.journey ? ` · ${c.journey}` : ''}</div>
             {c.ai && (
               <p style={{ fontSize: '13px', margin: '4px 0 0' }}>
-                {c.ai} <span title="Descripción hecha por Claude mirando Antes y Después; puede equivocarse" style={{ fontSize: '10.5px', padding: '1px 5px', borderRadius: '4px', background: soft('--purple'), color: 'var(--purple)' }}>IA</span>
+                {c.ai} <span title="Written by Claude from Before and After; it can be wrong" style={{ fontSize: '12px', padding: '1px 5px', borderRadius: '4px', background: soft('--purple'), color: 'var(--purple)' }}>AI</span>
               </p>
             )}
-            {c.summary && <p style={{ fontSize: '12px', color: 'var(--ink-2)', margin: '3px 0 0' }}>Cambió: {c.summary}</p>}
+            {c.summary && <p style={{ fontSize: '12px', color: 'var(--ink-2)', margin: '3px 0 0' }}>Changed: {c.summary}</p>}
             <div class="grid gap-2 mt-2" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-              <EvidenceImage file={c.before} label="Antes" run={run} onOpen={show} />
-              <EvidenceImage file={c.after} label="Después" run={run} onOpen={show} />
-              <EvidenceImage file={c.diff} label="Diferencia" run={run} onOpen={show} />
+              <EvidenceImage file={c.before} label="Before" run={run} onOpen={show} />
+              <EvidenceImage file={c.after} label="After" run={run} onOpen={show} />
+              <EvidenceImage file={c.diff} label="Difference" run={run} onOpen={show} />
             </div>
           </li>
         ))}
       </ul>
-      <p style={{ fontSize: '11.5px', color: 'var(--ink-3)', marginTop: '6px' }}>
-        El recuadro rojo en Después marca la zona que cambió. En Diferencia, lo rojo son los píxeles distintos y lo amarillo, bordes suavizados que no cuentan.
+      <p style={{ fontSize: '12px', color: 'var(--ink-3)', marginTop: '6px' }}>
+        The red box in After marks what changed. In Difference, red is the pixels that differ and yellow is smoothed edges that do not count.
       </p>
       {open && (
         <div
           role="dialog"
+          aria-modal="true"
           aria-label={open.label}
           onClick={() => setOpen(null)}
           class="cursor-zoom-out"
@@ -218,7 +219,7 @@ function Detail({ pr, run, onDone }: {
   const [view, setView] = useState<Load<PrView>>({ state: 'loading' })
   const [asking, setAsking] = useState(false)
   const [msg, setMsg] = useState('')
-  const [status, setStatus] = useState('Esperando tu decisión.')
+  const [status, setStatus] = useState('Waiting for your decision.')
 
   const load = useCallback(async () => {
     setView({ state: 'loading' })
@@ -229,7 +230,7 @@ function Detail({ pr, run, onDone }: {
   useEffect(() => {
     setAsking(false)
     setMsg('')
-    setStatus('Esperando tu decisión.')
+    setStatus('Waiting for your decision.')
     void load()
   }, [load])
 
@@ -245,43 +246,43 @@ function Detail({ pr, run, onDone }: {
 
   const approve = async () => {
     const r = readGhRun(await run('approve', { PR: String(pr.number) }))
-    setStatus(r.ok ? 'Aprobado: qa-pilot pone el status en verde y activa el auto-merge.' : `No se pudo aprobar: ${r.message}`)
+    setStatus(r.ok ? 'Approved. qa-pilot turns the status green and switches auto-merge on.' : `It could not be approved: ${r.message}`)
     if (r.ok) onDone()
   }
 
   const requestChanges = async () => {
     const r = readGhRun(await run('request-changes', { PR: String(pr.number), MSG: msg.trim() }))
     if (r.ok) {
-      setStatus('Comentario publicado en el PR.')
+      setStatus('Comment posted on the pull request.')
       setAsking(false)
       setMsg('')
     } else {
       setStatus(r.message.startsWith('Param MSG')
-        ? 'El mensaje admite letras, números, espacios y puntuación básica, en una línea y sin < > $ ` \\ [ ].'
-        : `No se pudo comentar: ${r.message}`)
+        ? 'The message takes letters, numbers, spaces and basic punctuation, on one line and without < > $ ` \\ [ ].'
+        : `The comment could not be posted: ${r.message}`)
     }
   }
 
   return (
-    <div class="flex flex-col gap-3.5" style={{ ...card, padding: '16px 18px', minWidth: 0 }}>
+    <div class="flex flex-col gap-3.5" style={{ ...card, flex: '3 1 min(100%, 400px)', padding: '16px 18px', minWidth: 0 }}>
       <div>
-        <h3 style={{ fontSize: '15px', fontWeight: 700, letterSpacing: '-0.01em' }}>#{data.number} · {data.title}</h3>
+        <h3 style={{ fontSize: '15px', fontWeight: 600, letterSpacing: '-0.01em' }}>#{data.number} · {data.title}</h3>
         <div style={{ fontSize: '12px', color: 'var(--ink-2)', marginTop: '2px' }}>
-          {data.author?.login ? `abierto por ${data.author.login} en ` : 'rama '}
-          <code style={{ fontFamily: 'var(--mono)' }}>{data.headRefName}</code>
-          {` · ${diff.files} archivos, +${diff.added} −${diff.removed}`}
+          {data.author?.login ? `opened by ${data.author.login} on ` : 'branch '}
+          <code style={{ fontFamily: 'var(--mono)', overflowWrap: 'anywhere' }}>{data.headRefName}</code>
+          {` · ${diff.files} files, +${diff.added} −${diff.removed}`}
         </div>
       </div>
 
       {decision === null ? (
         <p style={{ fontSize: '13px', color: 'var(--ink-2)' }}>
-          Este PR no tiene un comentario de decisión de qa-pilot legible. Revisa el workflow antes de aprobar.
+          This pull request has no qa-pilot decision that can be read. Check the workflow before approving.
         </p>
       ) : (
         <>
           {stale && (
-            <p style={{ fontSize: '12.5px', padding: '8px 10px', borderRadius: '8px', background: soft('--orange'), color: 'var(--orange)' }}>
-              La decisión es del commit <code>{decision.sha.slice(0, 7)}</code> y el PR ya está en <code>{data.headRefOid.slice(0, 7)}</code>. Espera la nueva corrida.
+            <p style={{ fontSize: '13px', padding: '8px 10px', borderRadius: '8px', background: soft('--orange'), color: 'var(--orange)' }}>
+              The decision is about commit <code>{decision.sha.slice(0, 7)}</code> and the pull request is now at <code>{data.headRefOid.slice(0, 7)}</code>. Wait for the new run.
             </p>
           )}
           <DecisionView decision={decision} />
@@ -295,34 +296,35 @@ function Detail({ pr, run, onDone }: {
             value={msg}
             maxLength={500}
             rows={3}
-            placeholder="Qué debe cambiar (una línea, sin < > $ ni comillas invertidas)"
+            placeholder="What should change, on one line, without < > $ or backticks"
             onInput={(e) => setMsg((e.target as HTMLTextAreaElement).value.replace(/\s*\n\s*/g, ' '))}
-            style={{ ...card, borderRadius: '8px', padding: '8px 10px', fontSize: '13px', color: 'var(--ink)', fontFamily: 'var(--font)', resize: 'vertical' }}
+            class="field"
+            style={{ resize: 'vertical' }}
           />
           <div class="flex gap-2">
-            <ActionButton label="Enviar comentario" size="sm" disabled={msg.trim() === ''} onClick={requestChanges} />
-            <ActionButton label="Cancelar" variant="secondary" size="sm" onClick={() => setAsking(false)} />
+            <ActionButton label="Send comment" size="sm" disabled={msg.trim() === ''} onClick={requestChanges} />
+            <ActionButton label="Cancel" variant="secondary" size="sm" onClick={() => setAsking(false)} />
           </div>
         </div>
       )}
 
       <div class="flex flex-wrap gap-2">
-        {!asking && <ActionButton label="Pedir cambios" variant="secondary" icon="i-lucide-message-square" onClick={() => setAsking(true)} />}
+        {!asking && <ActionButton label="Ask for changes" variant="secondary" icon="i-lucide-message-square" onClick={() => setAsking(true)} />}
         <ActionButton
-          label="Aprobar"
+          label="Approve"
           icon="i-lucide-check"
           disabled={!canApprove}
-          title={canApprove ? 'Añade qa:approved al PR' : 'Solo se aprueba una decisión escalada y vigente'}
+          title={canApprove ? 'Adds qa:approved to the pull request' : 'Only a current decision left to a person can be approved'}
           onClick={approve}
         />
         <a
           href={data.url}
           target="_blank"
           rel="noreferrer"
-          class="inline-flex items-center gap-1.5"
-          style={{ ...card, borderRadius: '9px', padding: '7px 13px', fontSize: '13px', color: 'var(--ink)', textDecoration: 'none' }}
+          class="ui-btn"
+          style={{ textDecoration: 'none' }}
         >
-          <span class="i-lucide-external-link" /> Abrir PR
+          <span class="i-lucide-external-link" /> Open pull request
         </a>
       </div>
       <p style={{ fontSize: '12px', color: 'var(--ink-3)' }} aria-live="polite">{status}</p>
@@ -353,7 +355,7 @@ function EscalationsPanel({ moduleId, projectId, cwProject }: PanelProps) {
   }, [hasProject, refresh])
 
   if (!hasProject) {
-    return <EmptyState icon="i-lucide-folder-search" title="Elige un proyecto" description="Los escalamientos se leen del repositorio de GitHub del proyecto." />
+    return <EmptyState icon="i-lucide-folder-search" title="Pick a project" description="What needs a person is read from the project's GitHub repository." />
   }
 
   const current = list.state === 'ok' ? list.data.find((p) => p.number === selected) : undefined
@@ -361,8 +363,8 @@ function EscalationsPanel({ moduleId, projectId, cwProject }: PanelProps) {
   return (
     <div>
       <div class="flex items-center justify-between mb-3.5">
-        <h2 style={{ fontSize: '15px', fontWeight: 700 }}>Escalamientos</h2>
-        <ActionButton label="Actualizar" variant="secondary" size="sm" icon="i-lucide-refresh-cw" loading={list.state === 'loading'} onClick={refresh} />
+        <h2 style={{ fontSize: '15px', fontWeight: 600 }}>Needs a person</h2>
+        <ActionButton label="Refresh" variant="secondary" size="sm" icon="i-lucide-refresh-cw" loading={list.state === 'loading'} onClick={refresh} />
       </div>
       <Kpis stats={stats} />
 
@@ -371,10 +373,10 @@ function EscalationsPanel({ moduleId, projectId, cwProject }: PanelProps) {
       ) : list.state === 'error' ? (
         <GhError message={list.message} onRetry={refresh} />
       ) : list.data.length === 0 ? (
-        <EmptyState icon="i-lucide-inbox" title="Nada te necesita" description="No hay PRs abiertos con qa:needs-human. Lo que pasó los checks y las reglas se aprobó solo." />
+        <EmptyState icon="i-lucide-inbox" title="Nothing needs you" description="No open pull request carries qa:needs-human. What passed the checks and the rules was approved on its own." />
       ) : (
-        <div class="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', alignItems: 'start' }}>
-          <div class="flex flex-col gap-2" role="listbox" aria-label="PRs escalados">
+        <div class="flex flex-wrap items-start gap-3.5">
+          <div class="flex flex-col gap-2" style={{ flex: '1 1 250px' }} role="listbox" aria-label="Pull requests that need a person">
             {list.data.map((pr) => (
               <button
                 key={pr.number}
@@ -384,12 +386,11 @@ function EscalationsPanel({ moduleId, projectId, cwProject }: PanelProps) {
                 onClick={() => setSelected(pr.number)}
                 class="text-left cursor-pointer"
                 style={{
-                  ...card, borderRadius: '10px', padding: '10px 12px', color: 'var(--ink)',
-                  borderColor: pr.number === selected ? 'var(--blue)' : 'var(--hair)',
-                  background: pr.number === selected ? soft('--blue', 10) : 'var(--card)',
+                  ...card, borderRadius: '14px', border: 0, padding: '12px 14px', color: 'var(--ink)',
+                  boxShadow: pr.number === selected ? '0 0 0 2px var(--focus)' : 'var(--sh-back)',
                 }}
               >
-                <div class="flex justify-between gap-2" style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>
+                <div class="flex justify-between gap-2" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
                   <span>#{pr.number} · {timeAgo(pr.updatedAt)}</span>
                   {pr.author?.login && <span>{pr.author.login}</span>}
                 </div>
@@ -404,4 +405,4 @@ function EscalationsPanel({ moduleId, projectId, cwProject }: PanelProps) {
   )
 }
 
-export default definePanel<PanelProps>({ id: 'escalations', title: 'Escalamientos', component: EscalationsPanel })
+export default definePanel<PanelProps>({ id: 'escalations', title: 'Needs a person', component: EscalationsPanel })

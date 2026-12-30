@@ -147,7 +147,7 @@ describe('visualChanges', () => {
     expect(v).toEqual({
       name: 'admin-desktop · notas-light', journey: 'J1',
       ai: 'Los botones «Borrar» pasaron de rojo a verde.',
-      summary: 'botón «Borrar» ×3 · 0,1 % de la captura · arriba a la derecha',
+      summary: 'botón «Borrar» ×3 · 0.1% of the picture · arriba a la derecha',
       before: { ref: 'a'.repeat(40), path: 'pr-12/88fc2b1/artifacts/e.png' },
       after: { ref: 'a'.repeat(40), path: 'pr-12/88fc2b1/artifacts/m.png' },
       diff: { ref: 'a'.repeat(40), path: 'pr-12/88fc2b1/artifacts/d.png' },
@@ -156,7 +156,7 @@ describe('visualChanges', () => {
 
   it('without elements the summary is the amount and the zone; under 0.1 % it does not say 0', () => {
     const [v] = visualChanges(withImages([{ name: 'n', actual: 'artifacts/a.png', change: { pixels: 3, percent: 0, zone: 'en el centro' } }]))
-    expect(v!.summary).toBe('menos de 0,1 % de la captura · en el centro')
+    expect(v!.summary).toBe('less than 0.1% of the picture · en el centro')
     expect(v!.after).toEqual({ ref: 'a'.repeat(40), path: 'pr-12/88fc2b1/artifacts/a.png' })
     expect(v!.before).toBeUndefined()
   })

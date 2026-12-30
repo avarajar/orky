@@ -42,9 +42,9 @@ describe('timeAgo', () => {
   const now = Date.parse('2026-10-02T12:00:00Z')
   it('speaks Spanish', () => {
     expect(timeAgo('2026-10-02T11:59:40Z', now)).toBe('ahora')
-    expect(timeAgo('2026-10-02T11:59:00Z', now)).toBe('hace 1 min')
-    expect(timeAgo('2026-10-02T09:00:00Z', now)).toBe('hace 3 h')
-    expect(timeAgo('2026-09-29T12:00:00Z', now)).toBe('hace 3 d')
+    expect(timeAgo('2026-10-02T11:59:00Z', now)).toBe('1 min ago')
+    expect(timeAgo('2026-10-02T09:00:00Z', now)).toBe('3 h ago')
+    expect(timeAgo('2026-09-29T12:00:00Z', now)).toBe('3 d ago')
   })
 
   it('is empty for an unreadable date', () => {

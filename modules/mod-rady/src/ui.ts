@@ -1,18 +1,19 @@
 // Shared styles, all from the console's theme.css tokens
 import { h } from 'preact'
 
+const button = { font: 'inherit', fontSize: '13px', fontWeight: 500, lineHeight: '18px', padding: '5px 10px', borderRadius: '99px', border: 0, cursor: 'pointer', whiteSpace: 'nowrap' } as const
+
 export const S = {
-  card: { background: 'var(--card)', borderRadius: 'var(--r-lg)', boxShadow: 'var(--shadow-card)' },
-  led: { background: 'var(--led-bg)', borderRadius: '10px', padding: '8px 10px', display: 'flex', flexDirection: 'column', boxShadow: 'inset 0 1px 2px var(--led-inset)' },
-  ledNum: { fontFamily: 'var(--pixel)', fontSize: '22px', lineHeight: '26px', color: 'var(--led-ink)' },
-  meta: { fontSize: 'var(--fs-meta)', color: 'var(--ink-3)' },
+  card: { background: 'var(--raise)', borderRadius: 'var(--r-lg)', boxShadow: 'var(--sh-back)' },
+  meta: { fontSize: '13px', color: 'var(--ink-3)' },
   mono: { fontFamily: 'var(--mono)', fontSize: '12px' },
-  h2: { margin: 0, fontFamily: 'var(--serif)', fontSize: 'var(--fs-head)', fontWeight: 700 },
-  primary: { font: 'inherit', fontSize: '12px', fontWeight: 600, padding: '6px 14px', borderRadius: 'var(--r-sm)', border: 0, background: 'var(--blue)', color: 'var(--on-accent)', cursor: 'pointer', boxShadow: '0 2px 0 var(--blue-edge)' },
-  danger: { font: 'inherit', fontSize: '12px', fontWeight: 600, padding: '6px 14px', borderRadius: 'var(--r-sm)', border: 0, background: 'var(--red-fill)', color: '#fff', cursor: 'pointer' },
-  btn: { font: 'inherit', fontSize: '12px', padding: '3px 10px', borderRadius: '8px', border: '1px solid var(--hair-2)', background: 'transparent', color: 'var(--ink-2)', cursor: 'pointer' },
-  field: { font: 'inherit', fontSize: '13px', background: 'var(--well)', color: 'var(--ink)', border: '1px solid var(--hair-2)', borderRadius: 'var(--r-sm)', padding: '8px 10px' },
-  link: { background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--ink-3)', fontSize: '12px', textDecoration: 'underline' },
+  num: { fontWeight: 600, fontVariantNumeric: 'tabular-nums', letterSpacing: '-.012em' },
+  h2: { margin: 0, fontSize: '15px', fontWeight: 600, lineHeight: '20px' },
+  primary: { ...button, fontWeight: 600, padding: '8px 16px', background: 'var(--btn-b)', color: 'var(--btn-ink)' },
+  danger: { ...button, fontWeight: 600, padding: '8px 16px', background: 'var(--red-fill)', color: '#fff' },
+  btn: { ...button, background: 'var(--fill)', color: 'var(--ink)' },
+  field: { font: 'inherit', fontSize: '14px', background: 'var(--well)', color: 'var(--ink)', border: 0, boxShadow: 'var(--well-in)', borderRadius: '10px', padding: '8px 12px' },
+  link: { background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--accent)', fontSize: '13px', fontWeight: 500 },
 } as const
 
 export const COLUMN_COLOR = {
