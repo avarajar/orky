@@ -36,22 +36,23 @@ npx orky-cw
 
 Every task runs in its own git worktree, on the account and harness you pick. From one web dashboard you get:
 
-- **Start from anything** — paste a pull request, a Linear or Notion link, or type a name; Orky picks review or dev and starts it
-- **Task list** — most recently opened first, or grouped by project, with type, harness and done filters
-- **Need-you lane** — sessions waiting for you, asking for approval or stopped on an error line up beside the task list, oldest first, answered with J/K, Enter and R
-- **Top bar** — open session tabs with their state, need/working/idle counters and the tightest usage limit as a budget pill
-- **Know which agent needs you** — each live session reads as working, waiting for you, asking for approval or stopped on an error; the ones that need you go to the lane, the top bar and the page title count them, and a browser notification can tell you (Claude Code has its own rules; other harnesses report activity)
-- **Usage limits** — each account's 5-hour and weekly windows for Claude Code, and the Codex plan's windows, with when they reset, on the Accounts screen and in the top bar's budget pill
-- **Any harness** — run a task on Claude Code, Codex, Pi or OpenCode and see which one each session uses (needs CW 0.3.0)
-- **Task detail** — the agent's terminal with context used, tokens and cost read from its status line, the task's changes against its base branch, its pull request with checks and review, MCPs, plugins and stack, plus GitHub and Open in editor (VS Code, Cursor, Windsurf, Zed)
-- **Safe close** — Done asks first when a task has uncommitted changes, unpushed commits or an open pull request
-- **Multi-tab sessions** — keep several agents open; tabs stay connected while you browse the list
-- **Command palette** — ⌘K or `/` to jump to a session, a task, a project or a command
-- **Accounts** — one card per account with each harness's status and one-click Connect; Codex logs in with a device code, no terminal
-- **Skills** — browse and edit global, account and project skills side by side, install from skills.sh, or start a session that writes one; see the skills your Claude Code plugins bring, update a plugin per account, and propose a new skill to a plugin's repository as a pull request
+- **What waits on you** — Home puts the most urgent session that needs you in front, permissions first, with the exact command or question; answer it there with 1, 2 or 3 and the next one takes its place
+- **Know which agent needs you** — each live session reads as working, asking permission, asking a question, ready for you or stopped on an error; the page title counts them and a browser notification can tell you (Claude Code has its own rules; other harnesses report activity)
+- **Start from anything** — paste a pull request, a Linear or Notion link, or say what you need; Orky picks the project and the kind of session, and you can change the agent, model, base branch and MCPs before it starts
+- **A page for each project** — its goal, brief, decisions and material next to its sessions, pull requests, account, base branch and start instructions
+- **The session** — read the conversation and reply, answer permissions and menus, or open the agent's own screen; beside it are the changes against the base branch, the pull requests with checks, review and merge, a plain terminal in the same folder, the context, tokens and cost, the MCPs, the plugins and the subagents at work
+- **Updates from your sources** — new comments and edits on the Linear issue, the Notion page or the pull request arrive in the session they belong to, and can be sent to its agent
+- **All sessions** — search and filter by state, project, account, kind and agent
+- **Move fast** — ⌘K searches everything, ⌘← and ⌘→ go through your open sessions, Space goes to the next one that waits, and holding ⌥ shows every key
+- **Usage limits** — each account's 5-hour and weekly windows for Claude Code and Codex, with when they reset and whether you are ahead of pace
+- **Any harness** — run a session on Claude Code, Codex, Pi or OpenCode (needs CW 0.3.0)
+- **Safe close** — Mark as done asks first when there are uncommitted changes, unpushed commits or an open pull request
+- **From your phone** — pair it once and answer, reply, dictate or start a session over your own Tailscale network
+- **Accounts** — each harness's status per account and one-click Connect; Codex logs in with a device code, no terminal
+- **Skills and plugins** — browse and edit global, account and project skills, install from skills.sh, update a plugin per account, and propose a new skill to a plugin's repository as a pull request
 - **Prototypes** — launches [Liveframe](https://liveframe.monokulabs.com): create or pull a frame, open an agent in it, push a version
-- **Projects** — create, register, move and delete projects without leaving the dashboard
-- **Night and Day themes** — the Aurora+ look (type colour blocks, state stickers, LED counters), reduced-motion aware, and a layout that folds into an icon rail or an overlay on narrow windows
+- **Memory and Infra** — the Kioku brains each project reads, and the Docker stacks your sessions left running
+- **Night and Day** — a quiet, neutral look where colour means something, reduced-motion aware, down to phone width
 
 ### Under the hood
 
@@ -61,33 +62,33 @@ Orky runs on [CW (Coding Workspace)](https://github.com/avarajar/cw), an open-so
 
 ## Screenshots
 
-> **[See it moving on the landing page →](https://avarajar.github.io/orky/)** Each feature has a short video there. The images below are frames from those videos, made with Remotion from sample data (`site/video`).
+> **[See it moving on the website →](https://avarajar.github.io/orky/)** The pictures here and the recordings there are the real console over invented data; `site/capture` takes them.
 
-### Tasks
-Paste a pull request, a ticket or a name into the start card: Orky detects the type and starts it on the right project and harness. Sessions that need you line up in the lane on the left, oldest first; the top bar counts them.
+### Home
+The most urgent session that needs you is in front, with exactly what it asks. Answer it and the next one takes its place.
 
-![Task list with the need-you lane](docs/screenshots/task-list.jpg)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png" /><img src="docs/screenshots/home-light.png" alt="Home, with a permission request in front and five sessions behind it" /></picture>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/start-card.jpg" alt="Start card detecting a task type" /><br /><sub><b>Start from anything</b> — a ticket, a pull request or a name; the card takes the type's colour</sub></td>
-    <td width="50%"><img src="docs/screenshots/need-you.jpg" alt="Need-you lane with state stickers" /><br /><sub><b>Who needs you</b> — waiting, asking for approval or stopped on an error, answered from the keyboard</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/start-dark.png" /><img src="docs/screenshots/start-light.png" alt="The start box with a Linear link, its kind, agent, model, branch and MCPs" /></picture><br /><sub><b>Start from anything</b>: a link or your own words, on the right project</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.png" /><img src="docs/screenshots/search-light.png" alt="Search over a session, listing sessions, projects and pages" /></picture><br /><sub><b>⌘K</b>: sessions, projects, pages and commands</sub></td>
   </tr>
 </table>
 
-### Task Detail
-The agent's terminal in the browser, with the context ring, tokens, cost and diff from its status line, and permission prompts you can answer right there.
+### A session
+The conversation, and everything around it: context, tokens and cost, the subagents at work, MCPs, plugins and memory.
 
-![Task detail](docs/screenshots/task-detail.jpg)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/session-dark.png" /><img src="docs/screenshots/session-light.png" alt="A session with its conversation and, beside it, two subagents working" /></picture>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/command-palette.jpg" alt="Command palette" /><br /><sub><b>⌘K palette</b> — live sessions, projects and commands, all from the keyboard</sub></td>
-    <td width="50%"><img src="docs/screenshots/harnesses.jpg" alt="Harness picker and usage limits" /><br /><sub><b>Every harness, every account</b> — Claude Code, Codex, Pi and OpenCode, with each account's limits</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/changes-dark.png" /><img src="docs/screenshots/changes-light.png" alt="The changes of a session against its base branch, and its pull request" /></picture><br /><sub><b>Changes</b>: files, commits and the pull request with its checks and review</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-dark.png" /><img src="docs/screenshots/project-light.png" alt="A project page with its goal, brief, decisions, sessions and pull requests" /></picture><br /><sub><b>Project</b>: the goal, the brief and the decisions next to the work</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/narrow.jpg" alt="Narrow window with the overlay sidebar" /><br /><sub><b>It folds</b> — icon rail on narrow windows, overlay sidebar at phone width; local by default</sub></td>
-    <td width="50%" valign="top"><sub>Also in the console: <b>Accounts</b> (every harness per account, logins and usage windows), <b>Skills</b> and <b>Plugins</b> (edit, install, propose), <b>Prototypes</b> (Liveframe frames), <b>Memory</b> (Kioku brains) and <b>Modules</b>.</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/accounts-dark.png" /><img src="docs/screenshots/accounts-light.png" alt="Accounts with every harness and its usage limits" /></picture><br /><sub><b>Accounts</b>: every harness and how much of each limit is left</sub></td>
+    <td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png" /><img src="docs/screenshots/phone-light.png" alt="The phone, with what waits on you" width="240" /></picture><br /><sub><b>Phone</b>: answer from anywhere, over your own network</sub></td>
   </tr>
 </table>
 
@@ -101,9 +102,9 @@ npx orky-cw               # or: npm install -g orky-cw && orky
 
 It opens `http://localhost:3000` (`--port` and `--no-open` change that). Then:
 
-1. **Connect an account** — open Accounts, add one and connect Claude Code, Codex, Pi or OpenCode. Codex logs in with a device code, no terminal.
-2. **Add a project** — register a repository from the sidebar, or create a new one.
-3. **Start a task** — paste a pull request, a Linear or Notion link, or type a name into the start card.
+1. **Connect an account** — open Pages, then Accounts, add one and connect Claude Code, Codex, Pi or OpenCode. Codex logs in with a device code, no terminal.
+2. **Add a project** — press + beside Projects to add a folder or start one from an idea.
+3. **Start a session** — press N and paste a pull request, a Linear or Notion link, or say what you need.
 
 ### Prerequisites
 
@@ -135,7 +136,7 @@ The only native module is `node-pty`, for the terminals. It ships ready to use f
 
 ```bash
 git clone https://github.com/avarajar/orky.git
-cd forge
+cd orky
 pnpm start
 ```
 
@@ -231,43 +232,35 @@ modules/
 The dashboard is a Preact SPA with this component structure:
 
 ```
-App → Shell (sidebar + main column, theme)
-├── TopBar (page pill, session tabs with state, need/working/idle counters, budget pill)
-├── useTabManager (tab state, sessionStorage, ⌘1–5 / ⌘W / ⌘L)
-├── useTaskFilters (project/type/harness filters, derived data)
-├── useHarnesses (shared `cw doctor` store, 3 s polling)
-├── useSessionStates (live session states, 2 s polling, notifications)
-├── useTerminalMetrics (context, tokens and cost from each tab's status line)
-│
-├── Sidebar → nav, modules, projects by account (filter, fold), appearance
-├── Views
-│   ├── TaskList → Lane (sessions that need you) beside the board: StartCard (type inference), filters, Recent / By project, ProjectBanner
-│   ├── Accounts → account cards, device login, API key
-│   ├── Skills → list + editor, create, skills.sh search
-│   ├── Prototypes → Liveframe frames: create, pull, push, open an agent
-│   ├── Memory → Kioku brains and project chains
-│   └── ModuleView → a module's page
-├── Tabs (kept mounted while the list is shown)
-│   └── TaskDetail → state sticker, title, figures with context ring, side panel, terminal
-├── NewTask drawer → HarnessPicker
-├── CommandPalette (⌘K, /)
-└── CreateProjectModal → DirectoryPicker
+App → one view per address
+├── Sidebar → Home, All sessions, projects with their open sessions, limits, pages, theme
+├── Home → what waits on you, news from your tickets, what runs, the start box
+├── All sessions → search and filters
+├── Project → goal, brief, decisions, material, sessions, pull requests, settings
+├── Session → conversation and reply, or the agent's screen; updates, changes, terminal and details beside it
+├── Pages → Accounts, Agents, Skills, Prototypes, QA, Memory, Infra, Phone and each module's
+├── Dock → open sessions, then the ones that wait
+└── Dialogs → search, limits, add project, project settings, mark as done
 ```
 
-Design tokens (colors, shadows, motion) live in `styles/theme.css` for both themes; type colors and helpers live in `config/types.ts`.
+Design tokens (colours, shadows, motion) live in `styles/theme.css` for both themes. `node packages/console/scripts/demo/server.mjs` serves the built dashboard over invented data on port 4870.
 
 ### Keyboard
 
 | Keys | Action |
 |------|--------|
-| `⌘K` or `/` | Command palette |
-| `N` | New task |
+| `⌘K` or `/` | Search everything |
+| `Space` | Next session that waits |
+| `1` `2` `3` | Answer what is asked |
+| `N` | New session |
 | `P` | Add a project |
+| `M` | Pages |
+| `⌘←` `⌘→` | Previous or next open session |
+| `⌘1`–`⌘9` | Go to an open session |
+| `⌘W` | Close the session's tab |
+| `⌘L` | Home |
 | `⌘J` | Switch light and dark |
-| `⌘1`–`⌘5` | Go to a tab |
-| `⌘←` `⌘→` | Previous or next tab |
-| `⌘W` | Close the tab |
-| `⌘L` | Back to the task list |
+| Hold `⌥` | Show each key where it works |
 
 <br />
 

@@ -211,9 +211,9 @@ export default definePanel({ id: 'main', title: 'Harvey', component: View })
   `forge.action(id, input, { onOutput })` runs an action, going through the confirmation for `external` ones; it
   resolves `undefined` when the user cancels. `forge.settings` and `forge.status` are signals; `forge.openSettings()`
   opens the settings form.
-  `forge.openSession(project, sessionDir)` opens that session's tab in the console, like clicking a task row,
-  `forge.startTask(project, task)` (SDK 1.2) starts a task session the way the task list's start card does (or opens
-  New task filled in when it needs a choice, such as a harness that is not logged in), and `forge.openPage()`
+  `forge.openSession(project, sessionDir)` opens that session in the console,
+  `forge.startTask(project, task)` (SDK 1.2) starts a task session the way Home's start box does (or opens
+  the box filled in when it needs a choice, such as a harness that is not logged in), and `forge.openPage()`
   switches the console to your module's page (a banner uses it to link to the full view). `ctx.sessions.list()`
   carries each session's CW `status` (SDK 1.2), so a view can offer Resume instead of starting a duplicate.
 - `preact`, `preact/hooks`, `preact/jsx-runtime`, `preact/compat`, `@preact/signals`, `@forge-dev/ui` and
@@ -229,9 +229,9 @@ Module views run only in the built console that Orky serves (port 3000), not und
 ### Banner
 
 Set `view.banner` to a second bundle (`"view": { "entry": "./dist/view.js", "banner": "./dist/banner.js" }`) that
-default-exports `definePanel({...})` like the view. Orky renders it at the top of the task list, above the start card,
+default-exports `definePanel({...})` like the view. Orky renders it on Home,
 in its own error boundary. A bundled module's banner is on by default; any other module's is off until the person turns
-on **Show on task list** in the module's settings. The choice is kept in `<dataDir>/module-banners.json`.
+on **Show on Home** in the module's settings. The choice is kept in `<dataDir>/module-banners.json`.
 
 ---
 
