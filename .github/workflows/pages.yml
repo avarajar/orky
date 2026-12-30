@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # the newest one Playwright 1.57 has a browser for
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       # the recordings only change with the console and the scenes, so a hit skips them
