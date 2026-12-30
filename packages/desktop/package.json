@@ -12,6 +12,7 @@
     "clean": "rm -rf dist out",
     "icon": "node scripts/ensure-electron.mjs && electron scripts/make-icon.mjs",
     "app": "node scripts/ensure-electron.mjs && node scripts/pack.mjs",
+    "app:dmg": "node scripts/ensure-electron.mjs && node scripts/pack.mjs --dmg",
     "app:install": "node scripts/ensure-electron.mjs && node scripts/pack.mjs --install",
     "signing-cert": "node scripts/signing-cert.mjs"
   },

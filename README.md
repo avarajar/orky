@@ -22,6 +22,8 @@
 npx orky-cw
 ```
 
+or [**download the Mac app**](https://github.com/avarajar/orky/releases/latest/download/Orky-mac-arm64.dmg) (Apple silicon)
+
 [Website](https://avarajar.github.io/orky/) &bull; [Getting Started](#getting-started) &bull; [Screenshots](#screenshots) &bull; [Architecture](#architecture) &bull; [Modules](#modules) &bull; [Roadmap](#roadmap)
 
 <br />
@@ -43,7 +45,7 @@ Every task runs in its own git worktree, on the account and harness you pick. Fr
 - **The session** — read the conversation and reply, answer permissions and menus, or open the agent's own screen; beside it are the changes against the base branch, the pull requests with checks, review and merge, a plain terminal in the same folder, the context, tokens and cost, the MCPs, the plugins and the subagents at work
 - **Updates from your sources** — new comments and edits on the Linear issue, the Notion page or the pull request arrive in the session they belong to, and can be sent to its agent
 - **All sessions** — search and filter by state, project, account, kind and agent
-- **Move fast** — ⌘K searches everything, ⌘← and ⌘→ go through your open sessions, Space goes to the next one that waits, and holding ⌥ shows every key
+- **Move fast** — ⌘K searches everything, ⌘← and ⌘→ go through the sessions on the bar, Space goes to the next one that waits, and holding ⌥ shows every key
 - **Usage limits** — each account's 5-hour and weekly windows for Claude Code and Codex, with when they reset and whether you are ahead of pace
 - **Any harness** — run a session on Claude Code, Codex, Pi or OpenCode (needs CW 0.3.0)
 - **Safe close** — Mark as done asks first when there are uncommitted changes, unpushed commits or an open pull request
@@ -56,7 +58,7 @@ Every task runs in its own git worktree, on the account and harness you pick. Fr
 
 ### Under the hood
 
-Orky runs on [CW (Coding Workspace)](https://github.com/avarajar/cw), an open-source command line tool that creates a git worktree per task and starts the agent on the right account and harness. The npm package installs it for you, and you can also use it from a terminal (`~/.cw/bin/cw`). Orky reads `~/.cw/` (sessions, projects, accounts, skills) and `~/.claude/` (MCPs, plugins, settings).
+Orky runs on [CW (Coding Workspace)](https://github.com/avarajar/cw), an open-source command line tool that creates a git worktree per task and starts the agent on the right account and harness. The npm package and the Mac app install it for you, and you can also use it from a terminal (`~/.cw/bin/cw`). Orky reads `~/.cw/` (sessions, projects, accounts, skills) and `~/.claude/` (MCPs, plugins, settings).
 
 <br />
 
@@ -96,11 +98,23 @@ The conversation, and everything around it: context, tokens and cost, the subage
 
 ## Getting Started
 
+### Mac app
+
+1. **[Download Orky-mac-arm64.dmg](https://github.com/avarajar/orky/releases/latest/download/Orky-mac-arm64.dmg)**, for Macs with Apple silicon. Older versions are in [Releases](https://github.com/avarajar/orky/releases).
+2. Open it and drag Orky to Applications.
+3. Open Orky. Apple has not notarized it, so macOS blocks it the first time: open System Settings, then Privacy & Security, and choose **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Orky.app` once.
+
+It needs no Node.js. The menu bar shows how many sessions wait on you; closing the window keeps them running, and Quit stops them. The app does not update itself: download it again for a new version.
+
+### Terminal
+
 ```bash
 npx orky-cw               # or: npm install -g orky-cw && orky
 ```
 
-It opens `http://localhost:3000` (`--port` and `--no-open` change that). Then:
+It opens `http://localhost:3000` (`--port` and `--no-open` change that).
+
+### First steps
 
 1. **Connect an account** — open Pages, then Accounts, add one and connect Claude Code, Codex, Pi or OpenCode. Codex logs in with a device code, no terminal.
 2. **Add a project** — press + beside Projects to add a folder or start one from an idea.
@@ -112,17 +126,17 @@ Orky runs on macOS and Linux. On Windows, run it inside WSL.
 
 | Requirement | Version | Install |
 |-------------|---------|---------|
-| **Node.js** | >= 22.13 | [nodejs.org](https://nodejs.org) |
+| **Node.js** | >= 22.13 | [nodejs.org](https://nodejs.org). Not for the Mac app |
 | **Bash** | >= 4 | macOS ships 3.2: `brew install bash` |
 | **Python 3** | >= 3.9 | Used for session management |
 | **Git** | any recent | Worktree support required |
 | **A harness** | latest | At least one of Claude Code (`npm i -g @anthropic-ai/claude-code`), Codex, Pi or OpenCode |
-| **[CW](https://github.com/avarajar/cw)** | >= 0.3.0 | Installed by the npm package. From source: `git clone https://github.com/avarajar/cw.git && cd cw && ./install.sh` |
+| **[CW](https://github.com/avarajar/cw)** | >= 0.3.0 | Installed by the npm package and the Mac app. From source: `git clone https://github.com/avarajar/cw.git && cd cw && ./install.sh` |
 | **pnpm** | >= 11 | Only to run Orky from source: `corepack enable && corepack prepare pnpm@latest --activate` |
 
 ### How Orky installs CW
 
-The package carries CW, so you don't install it separately. With CW on your PATH, `cw forge` starts Orky too. Each time Orky starts it checks `~/.cw`:
+The npm package and the Mac app carry CW, so you don't install it separately. With CW on your PATH, `cw forge` starts Orky too. Each time Orky starts it checks `~/.cw`:
 
 - No CW: it installs the one it carries.
 - A CW it installed: it updates it when this Orky carries a newer one, so updating Orky updates CW.
@@ -239,7 +253,7 @@ App → one view per address
 ├── Project → goal, brief, decisions, material, sessions, pull requests, settings
 ├── Session → conversation and reply, or the agent's screen; updates, changes, terminal and details beside it
 ├── Pages → Accounts, Agents, Skills, Prototypes, QA, Memory, Infra, Phone and each module's
-├── Dock → open sessions, then the ones that wait
+├── Dock → over the page: open sessions, then the ones that wait
 └── Dialogs → search, limits, add project, project settings, mark as done
 ```
 
@@ -255,7 +269,7 @@ Design tokens (colours, shadows, motion) live in `styles/theme.css` for both the
 | `N` | New session |
 | `P` | Add a project |
 | `M` | Pages |
-| `⌘←` `⌘→` | Previous or next open session |
+| `⌘←` `⌘→` | Previous or next session on the bar, with the caret in its reply |
 | `⌘1`–`⌘9` | Go to an open session |
 | `⌘W` | Close the session's tab |
 | `⌘L` | Home |
@@ -324,7 +338,7 @@ cd packages/console && pnpm vite       # Dashboard dev server
 | `FORGE_DB_URL` | — | PostgreSQL URL for team mode |
 | `FORGE_AUTH_TOKEN` | — | Required when Orky is reachable from other machines (`FORGE_HOST` or team mode), 16+ characters; browsers sign in at `/auth?token=…` |
 | `FORGE_NO_OPEN` | — | `1` skips opening the browser |
-| `FORGE_SKIP_CW_INSTALL` | — | `1` stops the npm package from installing or updating CW |
+| `FORGE_SKIP_CW_INSTALL` | — | `1` stops the npm package and the Mac app from installing or updating CW |
 
 <br />
 

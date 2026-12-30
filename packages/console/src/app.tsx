@@ -16,7 +16,7 @@ import { Dock } from './shell/Dock.js'
 import { PageView } from './shell/PageView.js'
 import { Sidebar } from './shell/Sidebar.js'
 import { watchKeys } from './shell/keys.js'
-import { go, hashOf, route, sideOpen, slim, toPage, toggleSide, type Route } from './state/nav.js'
+import { go, hashOf, route, sideOpen, slim, small, toPage, toggleSide, type Route } from './state/nav.js'
 import { watchEverything } from './state/watchers.js'
 import './styles/theme.css'
 import './styles/shell.css'
@@ -55,8 +55,9 @@ const App: FunctionComponent = () => {
       <Sidebar />
       <div class="o-scrim" onClick={toggleSide} />
       <div class="o-stage">
-        <View r={r} />
-        <Dock />
+        {!small.value && <Dock key="top" />}
+        <View key="view" r={r} />
+        {small.value && <Dock key="foot" />}
       </div>
       <Dialogs />
       <ConfirmActionHost />

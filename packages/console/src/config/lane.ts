@@ -30,3 +30,9 @@ export function isTypingTarget(el: EventTarget | null): boolean {
   if ((node as { isContentEditable?: boolean }).isContentEditable) return true
   return Boolean(node.closest?.('.xterm'))
 }
+
+// the caret has nothing left to cross that way on its line, so the arrow can mean something else
+export function caretAtEdge(text: string, start: number, end: number, by: 1 | -1): boolean {
+  if (start !== end) return false
+  return by > 0 ? end === text.length || text[end] === '\n' : start === 0 || text[start - 1] === '\n'
+}

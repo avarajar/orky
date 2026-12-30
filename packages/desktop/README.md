@@ -1,9 +1,10 @@
 # @forge-dev/desktop
 
-Orky as a macOS app: an Electron shell that runs the Orky server inside its main process and shows the console in a window. For personal use for now: self-signed (or ad hoc), not notarized, no auto-update.
+Orky as a macOS app: an Electron shell that runs the Orky server inside its main process and shows the console in a window. Self-signed (or ad hoc), not notarized, no auto-update.
 
 ```bash
 pnpm --filter @forge-dev/desktop app:install   # build Orky.app and copy it to ~/Applications
+pnpm --filter @forge-dev/desktop app:dmg       # build and make out/Orky-mac-<arch>.dmg
 pnpm --filter @forge-dev/desktop app           # build only: out/Orky-darwin-<arch>/Orky.app
 pnpm --filter @forge-dev/desktop start         # run from the checkout (needs pnpm build first)
 FORGE_PORT=3417 pnpm --filter @forge-dev/desktop start   # next to an Orky already on 3000
@@ -25,19 +26,19 @@ It is a self-signed certificate (no Apple account), kept in `~/.forge/signing` (
 
 ## Download instead of building
 
-Every version `release.yml` publishes to npm also gets a GitHub Release (`v<version>`) with `Orky-<version>-mac-arm64.zip`, built and started on a macOS runner. It is self-signed (ad hoc without the signing secrets) and not notarized, so a downloaded copy is quarantined: unzip it, move `Orky.app` to Applications and run once
+Every version `release.yml` publishes to npm also gets a GitHub Release (`v<version>`) with `Orky-mac-arm64.dmg` and `Orky-<version>-mac-arm64.zip`, built and started on a macOS runner. The DMG keeps its name so [the latest one](https://github.com/avarajar/orky/releases/latest/download/Orky-mac-arm64.dmg) has a fixed address, which the website and the README use. The app is self-signed (ad hoc without the signing secrets) and not notarized, so a downloaded copy is quarantined: drag it to Applications, open it, and choose Open Anyway in System Settings, Privacy & Security; or run once
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Orky.app
 ```
 
-Changes only under `packages/desktop` do not publish a version. To rebuild the app for the current version, run the Release workflow by hand (Actions → Release → Run workflow); it replaces the zip on that version's Release.
+Changes only under `packages/desktop` do not publish a version. To rebuild the app for the current version, run the Release workflow by hand (Actions → Release → Run workflow); it replaces the DMG and the zip on that version's Release.
 
 ## Packaging
 
 `scripts/pack.mjs` runs `pnpm build`, bundles `src/main.ts` with esbuild (core inlined, `electron` and `node-pty` external), copies the console, the bundled modules' manifests and node-pty's `lib` plus the prebuild for this Mac's architecture, packages it with `@electron/packager` (no asar) and signs it with the certificate above (`scripts/signing.mjs`; `FORGE_SIGN_IDENTITY` and `FORGE_SIGN_KEYCHAIN` choose another one), or ad hoc with `codesign --sign -` without it. Neither is a Developer ID signature: another Mac needs the quarantine removed, and a wider release needs Developer ID and notarization.
 
-The app does not install CW: it uses the one in `~/.cw` (or on the login shell's PATH).
+The app carries CW at the commit pinned in `packages/platform/cw.lock.json` and installs or updates it on start with the same rules as the npm package (`ensureCw` in core). When that fails (no git, Python 3 or bash 4) it says why in a dialog. A checkout (`start`) never installs it.
 
 ## What it does
 

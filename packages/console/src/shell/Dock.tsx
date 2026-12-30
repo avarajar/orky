@@ -1,16 +1,16 @@
 import { type FunctionComponent } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import { groupOf, waits, type SessionView } from '../state/live.js'
-import { back, dialog, dropTab, go, goBack, jump, jumpNext, openId, othersWait, strays, tabs, toSession } from '../state/nav.js'
+import { back, dialog, dropTab, focusKey, go, goBack, jump, jumpNext, openId, othersWait, strays, tabs, toSession } from '../state/nav.js'
 import { Icon } from './Icon.js'
 import { Glyph, Kbd, KindIcon, Tile, kindLabel, stateWords, tileOf } from './pieces.js'
 
-// The bar at the foot: the sessions you have open, in the order you opened them, then the ones that wait.
+// The bar over the page, at the foot on a small window: the sessions you have open, in the order you opened them, then the ones that wait.
 
 const Tab: FunctionComponent<{ s: SessionView; at: number; on: boolean }> = ({ s, at, on }) => (
   <div class={`o-tb ${on ? 'o-on' : ''} ${waits(s) ? 'o-needy' : ''}`}>
     <button type="button" class="o-tg" title={`${s.title}\n${kindLabel(s.kind)} in ${s.project}, ${stateWords(s)}`} aria-current={on ? 'page' : undefined} aria-label={`${s.title}, ${s.project}, ${stateWords(s)}`}
-      onClick={() => { if (!on) go(toSession(s.id)) }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); dropTab(s.id) } }}>
+      onClick={() => { if (on) focusKey('reply'); else go(toSession(s.id)) }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); dropTab(s.id) } }}>
       <Tile project={tileOf(s.project)} /><KindIcon kind={s.kind} /><span class="o-nm">{s.title}</span>
       {groupOf(s) !== 'quiet' && <Glyph state={s.state} />}
       {s.fresh > 0 && <i class="o-dotn" aria-hidden="true" />}

@@ -113,7 +113,8 @@ export const TermBox: FunctionComponent<{ id: string; kind: TermKind; label: str
     box.current!.append(t.host)
     const view = viewport(t)
     if (view) view.scrollTop = t.scrollTop
-    t.shown.value = true
+    // it never takes the keys from a reply being written
+    t.shown.value = (document.activeElement as HTMLElement | null)?.dataset.k !== 'reply'
     return () => {
       t.scrollTop = viewport(t)?.scrollTop ?? 0
       t.shown.value = false

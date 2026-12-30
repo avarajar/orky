@@ -234,8 +234,8 @@ h1 { font: 600 34px/1.176 var(--font); letter-spacing: -.022em; text-wrap: balan
 .o-comp.o-open .o-more .o-in { padding-block: 2px 10px; }
 .o-hint { font-size: 13px; color: var(--ink-2); display: flex; gap: 6px; }
 .o-hint .o-txt { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-/* the dock lives on the desk, under the sheets, so it can never cover them */
-.o-dockbar { flex: none; height: 60px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 12px; align-items: center; position: relative; z-index: 6; }
+/* the dock lives on the desk, over the sheets, so it can never cover them */
+.o-dockbar { flex: none; height: 50px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 12px; align-items: center; position: relative; z-index: 6; }
 .o-dock { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%); box-shadow: var(--sh-float); }
 .o-dk { height: 34px; min-width: 46px; padding: 0 10px; border-radius: 17px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink-2); }
 @media (hover: hover) {
@@ -524,7 +524,6 @@ input.o-sw:checked::after { transform: translateX(13px); }
   .o-stack { margin-top: 18px; }
   .o-work { margin-top: 24px; }
   .o-quiet { margin-top: 12px; }
-  .o-dockbar { height: 54px; }
   .o-doc { padding-top: 52px; }
 }
 @media (max-width: 760px) {
@@ -1036,9 +1035,11 @@ button, select, summary { -webkit-tap-highlight-color: transparent; }
 .o-gone .o-field { margin-top: 6px; }
 /* the bar sits in the middle of the window, and gives that up only when the tabs need the room */
 @media (min-width: 761px) {
+  :root { --toast-top: 60px; }
+  .o-stage { padding: 0 var(--gap) var(--gap) 0; }
   .o-dockbar { display: flex; }
   .o-dockbar > .o-dockl { flex: 1 0 0; min-width: max-content; }
-  .o-dockbar > .o-dock { flex: 0 1 auto; }
+  .o-dockbar > .o-dock { flex: 0 1 auto; box-shadow: var(--sh-sheet); }
   .o-dockbar > :last-child { flex: 1 1000 calc(var(--side) - var(--gap)); min-width: 0; }
 }
 @media (max-width: 400px) {

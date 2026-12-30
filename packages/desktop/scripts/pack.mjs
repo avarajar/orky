@@ -3,9 +3,10 @@
 // bundled modules (v1 ones with package.json and dist) and node-pty, packaged with @electron/packager and signed with the certificate from signing-cert.mjs, or ad hoc without it (no Apple account).
 //   pnpm app            → out/Orky-darwin-<arch>/Orky.app
 //   pnpm app:install    → also copies it to ~/Applications
+//   --dmg               → also makes out/Orky-mac-<arch>.dmg, to drag it to Applications
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -19,6 +20,7 @@ const out = join(root, 'out')
 const stage = join(out, 'stage')
 const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
 const install = process.argv.includes('--install')
+const dmg = process.argv.includes('--dmg')
 
 const require = createRequire(import.meta.url)
 const electronVersion = JSON.parse(readFileSync(require.resolve('electron/package.json'), 'utf-8')).version
@@ -68,7 +70,11 @@ const ptyOut = join(stage, 'node_modules', 'node-pty')
 for (const entry of ['package.json', 'LICENSE', 'lib', `prebuilds/darwin-${arch}`]) {
   cpSync(join(ptyDir, entry), join(ptyOut, entry), { recursive: true })
 }
-console.log('Copied the console, modules and node-pty')
+
+// CW, at the commit the npm package pins; the app installs it when it starts
+execFileSync(process.execPath, [join(repo, 'packages', 'platform', 'scripts', 'bundle-cw.mjs')], { stdio: 'inherit' })
+cpSync(join(repo, 'packages', 'platform', 'cw'), join(stage, 'cw'), { recursive: true })
+console.log('Copied the console, modules, node-pty and CW')
 
 const [appDir] = await packager({
   dir: stage,
@@ -96,6 +102,18 @@ const appPath = join(appDir, 'Orky.app')
 const signer = signingIdentity()
 execFileSync('codesign', codesignArgs(appPath, signer), { stdio: 'inherit' })
 console.log(`Built ${appPath} (${signer ? `signed with ${CERT_NAME}` : `signed ad hoc: run pnpm signing-cert so macOS stops asking for permissions after each update`})`)
+
+if (dmg) {
+  const folder = join(out, 'dmg')
+  mkdirSync(folder)
+  execFileSync('ditto', [appPath, join(folder, 'Orky.app')])
+  symlinkSync('/Applications', join(folder, 'Applications'))
+  // the same name in every version, so a link to the latest release always finds it
+  const image = join(out, `Orky-mac-${arch}.dmg`)
+  execFileSync('hdiutil', ['create', '-volname', 'Orky', '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO', '-ov', image], { stdio: 'inherit' })
+  rmSync(folder, { recursive: true, force: true })
+  console.log(`Made ${image}`)
+}
 
 if (install) {
   const target = join(homedir(), 'Applications', 'Orky.app')

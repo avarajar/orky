@@ -241,16 +241,27 @@
     </section>
 
     <section id="start" class="wrap start">
-      <div class="start-head">
-        <h2>Install Orky</h2>
-        <div class="cmd"><code>npx orky-cw</code><button type="button" class="btn" data-copy>Copy</button></div>
+      <h2>Install Orky</h2>
+      <div class="ways">
+        <div class="way">
+          <h3>Mac app</h3>
+          <p>Open the DMG and drag Orky to Applications. It shows in the menu bar how many sessions wait on you. For Macs with Apple silicon.</p>
+          <a class="btn btn-main" href="https://github.com/avarajar/orky/releases/latest/download/Orky-mac-arm64.dmg">Download for Mac</a>
+          <p class="quiet">Apple has not notarized it, so macOS blocks it the first time. Open System Settings, then Privacy &amp; Security, and choose Open Anyway. To update it, download it again.</p>
+        </div>
+        <div class="way">
+          <h3>Terminal</h3>
+          <p>One command on macOS or Linux, and on Windows inside WSL. It opens <code>localhost:3000</code> in your browser. Needs Node 22.13+.</p>
+          <div class="cmd"><code>npx orky-cw</code><button type="button" class="btn" data-copy>Copy</button></div>
+          <p class="quiet">To keep it, run <code>npm i -g orky-cw</code>, then <code>orky</code>.</p>
+        </div>
       </div>
       <ol class="install">
-        <li><h3>Run it</h3><p>It sets up what it needs and opens <code>localhost:3000</code>. To keep it, run <code>npm i -g orky-cw</code>, then <code>orky</code>.</p></li>
+        <li><h3>Open it</h3><p>It sets up CW, the tool that runs your sessions, on its first start.</p></li>
         <li><h3>Connect an account</h3><p>Open Pages, then Accounts. Codex signs in with a code, without a terminal.</p></li>
         <li><h3>Add a project</h3><p>Choose a repository or create one, and start your first session.</p></li>
       </ol>
-      <p class="quiet">macOS or Linux, with Node 22.13+, Python 3.9+, bash 4+ (<code>brew install bash</code> on macOS), git and one agent. On Windows, use WSL.</p>
+      <p class="quiet">Both need git, Python 3.9+, bash 4+ (<code>brew install bash</code> on macOS) and one agent.</p>
     </section>
   </main>
 

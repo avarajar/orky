@@ -1,5 +1,5 @@
 import { NO_PROJECT, sessionOf } from '../state/live.js'
-import { isTypingTarget } from '../config/lane.js'
+import { caretAtEdge, isTypingTarget } from '../config/lane.js'
 import { toggleTheme } from '../shell.js'
 import {
   back, dialog, dropTab, focusComposer, focusKey, go, goBack, HOME, jumpNext, nthTab, openId, paneOf, route, setPane, showPane, sideOpen, stepTab, toggleSide, toProject,
@@ -8,8 +8,13 @@ import {
 // Every shortcut of the shell. Pages add their own on top of these.
 
 const typing = (t: EventTarget | null) => isTypingTarget(t)
-// a field with text in it keeps the arrows, for its caret
-const writing = (t: EventTarget | null) => typing(t) && !inTerminal(t) && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t.value !== '' : true)
+// a field you are writing in keeps the arrows while its caret can still move; a draft you only passed by does not
+function keepsArrow(t: EventTarget | null, by: 1 | -1): boolean {
+  if (!typing(t) || inTerminal(t)) return false
+  if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return true
+  if (t.value === '' || t.dataset.arrived !== undefined) return false
+  return t.selectionStart === null || t.selectionEnd === null || !caretAtEdge(t.value, t.selectionStart, t.selectionEnd, by)
+}
 const inTerminal = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest('.xterm'))
 const modal = () => dialog.value !== null || document.querySelector('[aria-modal="true"], dialog[open]') !== null
 
@@ -41,7 +46,10 @@ function anywhere(e: KeyboardEvent): void {
   if (key === 'k' && (e.metaKey || !inTerminal(e.target))) run = () => { dialog.value = dialog.value?.type === 'palette' ? null : { type: 'palette' } }
   else if (modal()) return
   else if (digit) { if (nthTab(Number(digit[1]))) run = () => {} }
-  else if (key === 'arrowright' || key === 'arrowleft') { if (!writing(e.target)) run = () => stepTab(key === 'arrowright' ? 1 : -1) }
+  else if (key === 'arrowright' || key === 'arrowleft') {
+    const by = key === 'arrowright' ? 1 : -1
+    if (!keepsArrow(e.target, by)) run = () => stepTab(by)
+  }
   else if (key === 'w') { if (id && !(e.ctrlKey && inTerminal(e.target))) run = () => dropTab(id) }
   else if (key === 'l') { if (id && !(e.ctrlKey && inTerminal(e.target))) run = () => go(HOME) }
   else if (key === 'j') { if (!(e.ctrlKey && inTerminal(e.target))) run = toggleTheme }

@@ -19,6 +19,7 @@ let tray: Tray | null = null
 let baseUrl = ''
 let stopServer: (() => void) | null = null
 let quitting = false
+let cwProblem = ''
 
 // the data folder keeps its pre-rename name, so storage and the single-instance lock carry over
 app.setPath('userData', join(app.getPath('appData'), 'Forge'))
@@ -30,7 +31,13 @@ async function startForge(): Promise<string> {
   const core = await import('@forge-dev/core')
   core.quietSqliteWarning()
   const cwHome = join(process.env.HOME ?? homedir(), '.cw')
-  process.env.PATH = core.pathWithCw(cwHome, mergePath(shellPath, process.env.PATH))
+  process.env.PATH = mergePath(shellPath, process.env.PATH)
+  // the packaged app carries CW as the npm package does, so a Mac without it can start sessions
+  if (app.isPackaged) {
+    const cw = await core.ensureCw({ cwHome, bundleDir: join(appRoot, 'cw') })
+    if (cw.action === 'failed') cwProblem = cw.message
+  }
+  process.env.PATH = core.pathWithCw(cwHome, process.env.PATH)
 
   if (!existsSync(join(consoleDist, 'index.html'))) throw new Error(`No console build in ${consoleDist}; run pnpm build first`)
   const port = parseInt(process.env.FORGE_PORT ?? String(DEFAULT_PORT), 10)
@@ -202,6 +209,11 @@ app.whenReady().then(async () => {
   }
   createTray()
   showWindow()
+  if (cwProblem && window) {
+    const { dialog } = await import('electron')
+    // attached to the window: a free-standing alert stops the server until it is answered
+    void dialog.showMessageBox(window, { type: 'warning', message: 'Orky could not set up CW', detail: `Sessions need it. ${cwProblem}\n\nFix that, then quit and open Orky again.` })
+  }
 }).catch((err) => {
   console.error(err)
   app.exit(1)

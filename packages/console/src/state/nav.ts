@@ -124,8 +124,11 @@ export function dropTab(id: string, quiet = false): void {
 }
 
 export function stepTab(by: 1 | -1): void {
-  const list = tabs.value
-  if (!list.length) return
+  // the whole bar: the open ones, then the ones that wait; with no other there, whatever runs
+  const bar = [...tabs.value, ...strays.value]
+  const others = (list: SessionView[]) => list.some(s => s.id !== openId.value)
+  const list = others(bar) ? bar : [...bar, ...sessions.value.filter(s => s.live && !s.archived && !bar.includes(s))]
+  if (!others(list)) { showToast('No other session is open'); return }
   const i = list.findIndex(s => s.id === openId.value)
   go(toSession(list[i < 0 ? (by > 0 ? 0 : list.length - 1) : (i + by + list.length) % list.length].id))
 }

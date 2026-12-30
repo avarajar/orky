@@ -1,5 +1,5 @@
 import { type FunctionComponent } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { VoiceButton } from '../components/VoiceButton.js'
 import { plural } from '../config/words.js'
 import { AgentScreenButton } from '../shell/Ask.js'
@@ -7,7 +7,7 @@ import { Icon } from '../shell/Icon.js'
 import { Growing } from '../shell/pieces.js'
 import { act, draftOf, isBusy, pasted, replyKey, say, setDraft } from '../state/actions.js'
 import type { SessionView } from '../state/live.js'
-import { focusKey } from '../state/nav.js'
+import { back, focusKey, paneOf, small } from '../state/nav.js'
 import { commandsOf, loadCommands } from './commands.js'
 import { addToReply } from './run.js'
 import { contextNote, matchCommands } from './conversation.js'
@@ -25,6 +25,19 @@ export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
   // Enter never swaps a typed command for one that only contains it
   const completes = Boolean(picked) && picked.name !== text.trim() && (at > 0 || picked.name.startsWith(text.trim()))
   const list = `commands-${s.dir}`
+
+  const box = useRef<HTMLDivElement>(null)
+  // opening a session puts the caret in its reply, unless keys 1 to 3, Space or its agent's screen need them
+  useLayoutEffect(() => {
+    const pane = paneOf(s.id)
+    if (small.value || s.ask || back.value || (pane.open && pane.name === 'agent')) return
+    const field = box.current?.querySelector('textarea')
+    if (!field) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(field.value.length, field.value.length)
+    field.dataset.arrived = ''
+  }, [])
+  const settle = (e: Event) => { delete (e.currentTarget as HTMLElement).querySelector('textarea')?.dataset.arrived }
 
   const write = (value: string) => { setDraft(key, { text: value }); setAt(0); setShut(false) }
   const complete = (name: string) => { write(`${name} `); focusKey('reply') }
@@ -68,7 +81,7 @@ export const Reply: FunctionComponent<{ s: SessionView }> = ({ s }) => {
         </div>
       )}
       {note && <div class="o-rnote"><span>{note}</span></div>}
-      <div class="o-comp o-reply">
+      <div class="o-comp o-reply" ref={box} onInput={settle} onPointerDown={settle} onKeyDown={(e) => { if (!['Meta', 'Control', 'Alt', 'Shift'].includes(e.key) && !e.metaKey && !e.ctrlKey) settle(e) }}>
         {picked && (
           <ul class="o-cmds" id={list} role="listbox" aria-label="Commands">
             {found.map((c, i) => (
