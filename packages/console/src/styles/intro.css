@@ -1,20 +1,23 @@
-/* the opening: a fin crosses the water, Orky surfaces and looks */
+/* the opening: a fin crosses the water, Orky surfaces and looks; the page shows through */
 .o-intro { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; }
-.o-iback { position: absolute; inset: 0; background: var(--desk); background-color: var(--bg); }
-.o-intro svg { position: relative; width: 208px; height: 208px; animation: o-iin .32s var(--ease) both; }
-.o-iswim { animation: o-iswim .95s cubic-bezier(.22,.7,.3,1) .1s both; }
-.o-irise { animation: o-irise .5s cubic-bezier(.2,.8,.2,1) .95s both; }
-.o-iwater { animation: o-isink .6s cubic-bezier(.5,0,.3,1) 1.05s both; }
-.o-iwave { animation: o-iwave 1.5s linear infinite; }
-.o-inear { animation-duration: 1.1s; animation-direction: reverse; }
-.o-ieye { transform-box: fill-box; transform-origin: center; animation: o-ieye .62s ease-out 1.25s both; }
-.o-idrops circle { animation: o-idrop .5s cubic-bezier(.2,.7,.4,1) 1s both; }
-.o-idrops circle:nth-child(2) { animation-delay: 1.04s; }
-.o-idrops circle:nth-child(3) { animation-delay: 1.09s; }
-@keyframes o-iin { from { opacity: 0; transform: scale(.96); } }
-@keyframes o-iswim { from { transform: translate(-46px, 0) rotate(-5deg); } }
-@keyframes o-irise { from { transform: translateY(24px); } }
-@keyframes o-isink { to { transform: translateY(30px); } }
-@keyframes o-iwave { to { transform: translateX(32px); } }
-@keyframes o-ieye { 0% { transform: scaleY(0); } 40%, 66% { transform: scaleY(1); } 82% { transform: scaleY(.1); } 100% { transform: scaleY(1); } }
-@keyframes o-idrop { 0% { opacity: 0; transform: translateY(4px); } 45% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(2px); } }
+.o-iback { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 36%, transparent); -webkit-backdrop-filter: blur(28px) saturate(1.3); backdrop-filter: blur(28px) saturate(1.3); }
+.o-iicon { position: relative; width: 208px; height: 208px; border-radius: 45.5px; overflow: hidden; will-change: transform; animation: o-iin .36s var(--ease) both; }
+.o-itile { position: absolute; inset: 0; background: linear-gradient(#1C2049, #0B0D22); opacity: .66; will-change: opacity; }
+[data-theme="light"] .o-itile { opacity: .84; }
+.o-ilayer, .o-iswim, .o-irise { position: absolute; inset: 0; will-change: transform; }
+.o-ilayer svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.o-iswim { animation: o-iswim 1.05s cubic-bezier(.3,.1,.2,1) both; }
+.o-irise { animation: o-irise .72s cubic-bezier(.35,0,.15,1) .5s both; }
+/* the waves run and sink in one movement each */
+.o-iwave { animation: o-iwave 1.5s linear infinite, o-isink .75s cubic-bezier(.45,0,.2,1) .66s both; }
+.o-inear { animation: o-iwave 1.1s linear infinite reverse, o-isink .75s cubic-bezier(.45,0,.2,1) .6s both; }
+.o-ieye { transform-origin: 54% 55.5%; animation: o-ieye .52s ease-in-out .86s both; }
+.o-idrop { animation: o-idrop .52s cubic-bezier(.2,.7,.4,1) .7s both; }
+.o-idrop + .o-idrop { animation-delay: .75s; }
+@keyframes o-iin { from { opacity: 0; transform: scale(.94); } }
+@keyframes o-iswim { from { transform: translateX(-72%) rotate(-6deg); } }
+@keyframes o-irise { from { transform: translateY(37.5%); } }
+@keyframes o-iwave { to { transform: translateX(50%); } }
+@keyframes o-isink { to { translate: 0 48%; } }
+@keyframes o-ieye { 0% { transform: scaleY(0); } 42%, 58% { transform: scaleY(1); } 78% { transform: scaleY(.1); } 100% { transform: scaleY(1); } }
+@keyframes o-idrop { 0% { opacity: 0; transform: translateY(6%); } 45% { opacity: 1; transform: translateY(-16%); } 100% { opacity: 0; transform: translateY(3%); } }
