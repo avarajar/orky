@@ -8,7 +8,7 @@ import { Icon, type IconName } from './Icon.js'
 
 // Small shared pieces of the shell; their looks are in styles/shell.css.
 
-export { Glyph, kindIcon, KindIcon, kindLabel, KindTag, Tag, Tile } from './marks.js'
+export { Glyph, kindIcon, KindIcon, kindLabel, KindTag, SessionName, Tag, Tile } from './marks.js'
 
 export const tileOf = (project: string): Pick<ProjectView, 'id' | 'hue'> => projectOfId(project) ?? { id: project, hue: 1 }
 export const ProjectName: FunctionComponent<{ project: string }> = ({ project }) => <span class={`o-pj o-hue-${tileOf(project).hue}`}>{project}</span>

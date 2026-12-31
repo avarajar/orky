@@ -4,7 +4,7 @@ import { requestJson } from '../config/api.js'
 import { prStatus } from '../config/review.js'
 import { getHarnessStyle, sessionDirOf, keyOf } from '../config/types.js'
 import type { ProjectMap } from '../config/quickStart.js'
-import { ago, dialogOf, gist, nameWords, toolWords, taskTitle, type ViewState } from '../config/words.js'
+import { ago, dialogOf, gist, nameWords, toolWords, taskTitle, ticketIdOf, type ViewState } from '../config/words.js'
 import { lastAgentText, mergeConversation, stillSending, type ConversationItem, type PromptInfo } from '../config/conversation.js'
 import { formatCost, formatTokens, parseMetrics, type TerminalMetrics } from '../config/metrics.js'
 import { loadReviewState, reviewEntries } from '../hooks/useTaskReview.js'
@@ -117,7 +117,6 @@ const forget = <T>(s: Signal<Record<string, T>>, key: string): void => {
 
 /* ── Sessions ── */
 
-const TICKET = /^[a-z][a-z0-9]*-\d+$/i
 export const splitKey = (id: string): [string, string] => {
   const i = id.indexOf('::')
   return [id.slice(0, i), id.slice(i + 2)]
@@ -192,7 +191,7 @@ export const sessions = computed<SessionView[]>(() => {
       kind: cw.type as SessionKind, harness: cw.harness ?? 'claude', harnessName: getHarnessStyle(cw.harness).label, model: cw.model ?? '', account: cw.account,
       live, archived, ...stateOf(id, entry, archived, pr, helping),
       title: titleOf(cw, id),
-      ticket: cw.type === 'review' ? `PR #${cw.pr}` : TICKET.test(name) ? name.toUpperCase() : '',
+      ticket: cw.type === 'review' ? `PR #${cw.pr}` : cw.type === 'task' || cw.type === 'loop' ? ticketIdOf(name, cw.source_url) : '',
       at, since: ago(at, now),
       branch: cw.type === 'general' || cw.type === 'login' ? null : review?.branch ?? (cw.type === 'task' ? `task/${name.split('/').pop()}` : null),
       base: review?.base ?? cw.base_branch ?? '',

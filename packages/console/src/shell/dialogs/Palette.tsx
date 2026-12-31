@@ -9,15 +9,17 @@ import { groupOf, projects, sessions, STATE_WORD, type SessionView } from '../..
 import { dialog, focusComposer, go, HOME, toPage, toProject, toSession, type Dialog } from '../../state/nav.js'
 import { Dlg } from '../Dlg.js'
 import { Icon, type IconName } from '../Icon.js'
+import { fullTitle } from '../../config/words.js'
 import { kindIcon, kindLabel } from '../pieces.js'
 
 const SCOPES: Array<[PaletteScope, string]> = [['all', 'All'], ['sessions', 'Sessions'], ['projects', 'Projects'], ['pages', 'Pages']]
 
 const sessionEntry = (s: SessionView): PaletteEntry => {
   const quiet = s.archived || groupOf(s) === 'quiet'
-  const facts = quiet ? [s.ticket, s.says.toLowerCase(), s.since] : [s.ticket, STATE_WORD[s.state].toLowerCase()]
+  const pr = s.kind === 'review' ? s.ticket : ''
+  const facts = quiet ? [pr, s.says.toLowerCase(), s.since] : [pr, STATE_WORD[s.state].toLowerCase()]
   return {
-    id: s.id, scope: 'sessions', icon: kindIcon(s.kind), label: s.title, later: quiet,
+    id: s.id, scope: 'sessions', icon: kindIcon(s.kind), label: fullTitle(s), later: quiet,
     hint: [kindLabel(s.kind), s.project, ...facts].filter(Boolean).join(', '), run: () => go(toSession(s.id)),
   }
 }

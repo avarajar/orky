@@ -7,11 +7,11 @@ import { ModuleBanners } from '../components/ModuleBanners.js'
 import { SourceMark } from '../components/SessionUpdates.js'
 import { mergeBlocker, prStatus } from '../config/review.js'
 import { newsOf, newsWords, type News } from '../config/sessionList.js'
-import { ago, plural, type ViewState } from '../config/words.js'
+import { ago, fullTitle, plural, type ViewState } from '../config/words.js'
 import { AgentScreenButton, AnswerButtons, askTitle } from '../shell/Ask.js'
 import { Composer } from '../shell/Composer.js'
 import { openActions, sessionItems } from '../shell/menus.js'
-import { Glyph, KindIcon, KindTag, ProjectName, Sheet, Tag, tileOf } from '../shell/pieces.js'
+import { Glyph, KindIcon, KindTag, ProjectName, SessionName, Sheet, Tag, tileOf } from '../shell/pieces.js'
 import { noteAsk } from '../shell/keys.js'
 import { act, draftOf, HOME_DRAFT, isBusy, replyKey, say, setDraft } from '../state/actions.js'
 import { groupOf, hasGit, showReview, lost, markRead, needs, projectOfId, projects, ready, sessions, updateViews, waiting, type SessionView, clock } from '../state/live.js'
@@ -31,7 +31,7 @@ const front = signal<string | null>(null)
 const own = signal<string | null>(null)
 
 const moves = (s: SessionView) => ({ viewTransitionName: `it-${s.id.replace(/[^\w-]/g, '_')}` })
-const menuOf = (s: SessionView) => (e: MouseEvent) => openActions(e, s.title, sessionItems(s))
+const menuOf = (s: SessionView) => (e: MouseEvent) => openActions(e, fullTitle(s), sessionItems(s))
 
 function openUpdates(s: SessionView): void {
   go(toSession(s.id))
@@ -60,7 +60,7 @@ const OwnWords: FunctionComponent<{ s: SessionView }> = ({ s }) => {
   }
   return (
     <div class="o-acts">
-      <input class="o-field" data-k="own" value={text} placeholder="Answer in your own words" aria-label={`Answer ${s.title}`} onInput={e => setDraft(key, { text: e.currentTarget.value })}
+      <input class="o-field" data-k="own" value={text} placeholder="Answer in your own words" aria-label={`Answer ${fullTitle(s)}`} onInput={e => setDraft(key, { text: e.currentTarget.value })}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
@@ -88,7 +88,7 @@ const Card: FunctionComponent<{ s: SessionView }> = ({ s }) => {
       </div>
       <button type="button" class="o-big" data-row data-k={`say-${s.id}`} title="Open the session" onClick={() => go(toSession(s.id), { move: true })}>{askTitle(s)}</button>
       {asks ? <pre class="o-well" tabIndex={0} aria-label="What it wants to run">{asks.detail || asks.command || s.says}</pre> : null}
-      <p class="o-ctx">{[s.ticket && !s.title.includes(s.ticket) ? s.ticket : '', s.title].filter(Boolean).join(', ')}</p>
+      <p class="o-ctx">{s.kind === 'review' && !s.title.includes(s.ticket.replace('PR ', '')) && `${s.ticket}, `}<SessionName s={s} /></p>
       {own.value === s.id && !s.ask ? <OwnWords s={s} /> : (
         <div class="o-acts">
           <AnswerButtons s={s} brief />
@@ -139,9 +139,9 @@ const Stack: FunctionComponent<{ list: SessionView[] }> = ({ list }) => {
   )
 }
 
-const Row: FunctionComponent<{ s: SessionView; says: string }> = ({ s, says }) => (
-  <button type="button" class={`o-w o-hue-${tileOf(s.project).hue}`} data-row data-k={`w-${s.id}`} style={s.state === 'working' ? moves(s) : undefined} title={s.title} onClick={() => go(toSession(s.id))} onContextMenu={menuOf(s)}>
-    <Glyph state={s.state} said /><ProjectName project={s.project} /><KindIcon kind={s.kind} /><span class="o-t">{says}</span>
+const Row: FunctionComponent<{ s: SessionView; says?: string }> = ({ s, says }) => (
+  <button type="button" class={`o-w o-hue-${tileOf(s.project).hue}`} data-row data-k={`w-${s.id}`} style={s.state === 'working' ? moves(s) : undefined} title={fullTitle(s)} onClick={() => go(toSession(s.id))} onContextMenu={menuOf(s)}>
+    <Glyph state={s.state} said /><ProjectName project={s.project} /><KindIcon kind={s.kind} /><span class="o-t"><SessionName s={s} />{says && `. ${says}`}</span>
     {s.state !== 'working' && s.pr && <Tag token={prStatus(s.pr).token}>{prStatus(s.pr).label}</Tag>}
     <span class="o-age">{s.since}</span>
   </button>
@@ -150,7 +150,7 @@ const Row: FunctionComponent<{ s: SessionView; says: string }> = ({ s, says }) =
 const NewsRow: FunctionComponent<{ news: News }> = ({ news }) => {
   const { s, update } = news
   return (
-    <button type="button" class="o-w" data-row title={update?.body ? update.body.slice(0, 300) : s.title} onClick={() => openUpdates(s)} onContextMenu={menuOf(s)}>
+    <button type="button" class="o-w" data-row title={update?.body ? update.body.slice(0, 300) : fullTitle(s)} onClick={() => openUpdates(s)} onContextMenu={menuOf(s)}>
       <span class={`o-src o-m-${update?.source ?? 'any'}`}>{update ? <SourceMark source={update.source} /> : <Glyph state="unread" />}</span>
       <ProjectName project={s.project} /><span class="o-t">{newsWords(news)}</span><span class="o-age">{update ? ago(Date.parse(update.at), clock.value) : ''}</span>
     </button>
@@ -195,12 +195,12 @@ export const Home: FunctionComponent = () => {
             </section>
           )}
           {work.length > 0 && (
-            <section class="o-work"><h2>Working</h2>{work.map(s => <Row key={s.id} s={s} says={`${s.title}. ${s.says}`} />)}</section>
+            <section class="o-work"><h2>Working</h2>{work.map(s => <Row key={s.id} s={s} says={s.says} />)}</section>
           )}
           {left.length > 0 && (
             <section class="o-work">
               <h2>Where you left off</h2>
-              {left.map(s => <Row key={s.id} s={s} says={s.title} />)}
+              {left.map(s => <Row key={s.id} s={s} />)}
               <p class="o-quiet"><button type="button" onClick={() => go({ v: 'sessions' })}>All sessions</button></p>
             </section>
           )}

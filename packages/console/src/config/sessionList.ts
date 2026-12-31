@@ -1,3 +1,4 @@
+import { fullTitle } from './words.js'
 import type { AutoApproveView, StoredUpdate, UpdatesView } from '@forge-dev/core'
 import type { Group, SessionView } from '../state/live.js'
 import type { SessionFilters, SessionSort } from '../state/filters.js'
@@ -75,7 +76,7 @@ export function newsOf(sessions: SessionView[], views: Record<string, UpdatesVie
 }
 
 export function newsWords({ s, update }: News): string {
-  if (!update) return `${s.fresh === 1 ? '1 new update' : `${s.fresh} new updates`} on ${s.title}`
+  if (!update) return `${s.fresh === 1 ? '1 new update' : `${s.fresh} new updates`} on ${fullTitle(s)}`
   // a change is told by what changed, a comment by who wrote it
   if (update.kind && update.kind !== 'comment') return `${updateTitle(update)} in ${update.where}`
   return `${update.author} ${update.edited ? 'changed a comment' : update.excerpt ? 'commented on the code' : 'commented'} in ${update.where}`

@@ -244,6 +244,7 @@ h1 { font: 600 34px/1.176 var(--font); letter-spacing: -.022em; text-wrap: balan
   .o-dk:hover { background: var(--fill); color: var(--ink); }
 }
 .o-dk.o-on { background: var(--fill-2); color: var(--ink); box-shadow: inset 0 .5px 0 rgba(255,255,255,.14); }
+.o-id { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .o-dk .o-nm { font-size: 13px; font-weight: 500; white-space: nowrap; }
 .o-dk.o-needy .o-nm, .o-dk.o-on .o-nm { color: var(--ink); }
 .o-dk .o-st-working { color: var(--ink-2); }

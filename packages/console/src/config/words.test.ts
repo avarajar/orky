@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, dialogOf, gist, isUrl, nameWords, toolWords } from './words.js'
+import { ago, dialogOf, fullTitle, gist, isUrl, nameWords, ticketIdOf, toolWords } from './words.js'
 
 describe('gist', () => {
   it('takes the question a message ends on', () => {
@@ -33,4 +33,18 @@ describe('small words', () => {
     expect(toolWords({ name: 'mcp__claude_ai_Linear__get_issue' })).toBe('Using Linear get issue')
   })
   it('knows a link without https', () => expect([isUrl('figma.com/file/x'), isUrl('a note')]).toEqual([true, false]))
+})
+
+describe('ticket ids', () => {
+  it('reads the id from the name, else from the Linear link', () => {
+    expect(ticketIdOf('acn-214')).toBe('ACN-214')
+    expect(ticketIdOf('fix-login', 'https://linear.app/tidewater/issue/ACN-12/fix-login')).toBe('ACN-12')
+    expect(ticketIdOf('fix-login', 'https://github.com/tidewater/acorn/issues/12')).toBe('')
+  })
+  it('puts it before the title once, and never a pull request', () => {
+    expect(fullTitle({ ticket: 'ACN-21', title: 'Save a cart' })).toBe('ACN-21 Save a cart')
+    expect(fullTitle({ ticket: 'ACN-21', title: 'ACN-21' })).toBe('ACN-21')
+    expect(fullTitle({ ticket: 'ACN-21', title: 'Follow up of ACN-214' })).toBe('ACN-21 Follow up of ACN-214')
+    expect(fullTitle({ ticket: 'PR #431', title: 'Group cart lines' })).toBe('Group cart lines')
+  })
 })

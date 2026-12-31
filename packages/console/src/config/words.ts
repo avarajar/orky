@@ -46,6 +46,16 @@ export function gist(text: string | undefined): { text: string; asks: boolean } 
 }
 
 const TICKET = /^[a-z][a-z0-9]*-\d+$/i
+const LINEAR_ISSUE = /^https:\/\/linear\.app\/[^/]+\/issue\/([a-z][a-z0-9]*-\d+)/i
+// a task's ticket id: its name, or the Linear issue it was started from
+export const ticketIdOf = (name: string, url?: string | null): string =>
+  (TICKET.test(name) ? name : LINEAR_ISSUE.exec(url ?? '')?.[1] ?? '').toUpperCase()
+
+// the id to show before a title; none for a pull request, nor when the title already says it
+export const idBefore = (s: { ticket: string; title: string }): string =>
+  TICKET.test(s.ticket) && !new RegExp(`(^|[^a-z0-9])${s.ticket}(?![0-9])`, 'i').test(s.title) ? s.ticket : ''
+export const fullTitle = (s: { ticket: string; title: string }): string => [idBefore(s), s.title].filter(Boolean).join(' ')
+
 // a ticket keeps its id, any other name reads as words
 export const taskTitle = (name: string): string => TICKET.test(name) ? name.toUpperCase() : nameWords(name)
 

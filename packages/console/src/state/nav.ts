@@ -1,3 +1,4 @@
+import { fullTitle } from '../config/words.js'
 import { computed, effect, signal, untracked } from '@preact/signals'
 import { showToast } from '@forge-dev/ui'
 import { isTypingTarget } from '../config/lane.js'
@@ -155,7 +156,10 @@ export function placeName(r: Route): string {
   if (r.v === 'home') return 'Home'
   if (r.v === 'sessions') return 'All sessions'
   if (r.v === 'project') return projectOfId(r.id)?.title ?? r.id
-  if (r.v === 'session') return sessionOf(r.id)?.title ?? 'Session'
+  if (r.v === 'session') {
+    const s = sessionOf(r.id)
+    return s ? fullTitle(s) : 'Session'
+  }
   return r.id
 }
 

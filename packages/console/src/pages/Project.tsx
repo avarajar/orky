@@ -6,14 +6,14 @@ import { copyText } from '../config/api.js'
 import { isTypingTarget } from '../config/lane.js'
 import { isLink, LIMIT } from '../config/projectPage.js'
 import { prStatus } from '../config/review.js'
-import { ago, nameWords, plural } from '../config/words.js'
+import { ago, fullTitle, nameWords, plural } from '../config/words.js'
 import { brainName, useKiokuChain } from '../hooks/useKioku.js'
 import { stackParts, useProjectStack } from '../hooks/useProjectStack.js'
 import { askTitle } from '../shell/Ask.js'
 import { Composer } from '../shell/Composer.js'
 import { Icon } from '../shell/Icon.js'
 import { openActions, projectItems, repositoryOf } from '../shell/menus.js'
-import { Fresh, Glyph, Growing, IconButton, KindIcon, Sheet, stateWords, Tag } from '../shell/pieces.js'
+import { Fresh, Glyph, Growing, IconButton, KindIcon, SessionName, Sheet, stateWords, Tag } from '../shell/pieces.js'
 import { showSessionsOf } from '../state/filters.js'
 import { byUrgency, hasGit, showReview, needs, NO_PROJECT, projectOfId, sessionOf, sessionsIn, waits, type ProjectView, type SessionView, clock } from '../state/live.js'
 import { dialog, focusKey, glide, go, lastProject, toPage, toSession } from '../state/nav.js'
@@ -47,7 +47,7 @@ const Asks: FunctionComponent<{ list: SessionView[] }> = ({ list }) => list.leng
     {list.map(s => (
       <div key={s.id} class="o-askrow">
         <Glyph state={s.state} said />
-        <div><b>{askTitle(s)}</b><small>{s.title}, {s.since}</small></div>
+        <div><b>{askTitle(s)}</b><small><SessionName s={s} />, {s.since}</small></div>
         <button type="button" class="o-btn o-main" aria-label={`${s.state === 'permission' ? 'Review' : 'Answer'}: ${askTitle(s)}`} onClick={() => go(toSession(s.id), { move: true })}>{s.state === 'permission' ? 'Review' : 'Answer'}</button>
       </div>
     ))}
@@ -187,9 +187,9 @@ function useDrops(project: string, ready: boolean): boolean {
 
 const SessionRow: FunctionComponent<{ s: SessionView }> = ({ s }) => (
   <li>
-    <button type="button" class="o-prow" title={`${s.title}. ${s.says}`} onClick={() => go(toSession(s.id))}>
+    <button type="button" class="o-prow" title={`${fullTitle(s)}. ${s.says}`} onClick={() => go(toSession(s.id))}>
       <Glyph state={s.state} />
-      <span class="o-pt"><span class="o-cut">{s.title}</span><small class="o-cut">{stateWords(s)}{s.ticket && `, ${s.ticket}`}</small></span>
+      <span class="o-pt"><span class="o-cut"><SessionName s={s} /></span><small class="o-cut">{stateWords(s)}{s.kind === 'review' && `, ${s.ticket}`}</small></span>
       <Fresh s={s} />
       <span class="o-age">{s.since}</span>
     </button>
@@ -318,7 +318,7 @@ const Loose: FunctionComponent<{ list: SessionView[] }> = ({ list }) => (
             <li key={s.id}>
               <button type="button" class="o-prow" onClick={() => go(toSession(s.id))}>
                 <KindIcon kind={s.kind} />
-                <span class="o-pt"><span class="o-cut">{s.title}</span><small class="o-cut">{s.says}</small></span>
+                <span class="o-pt"><span class="o-cut"><SessionName s={s} /></span><small class="o-cut">{s.says}</small></span>
                 <Fresh s={s} /><Glyph state={s.state} said /><span class="o-age">{s.since}</span>
               </button>
             </li>

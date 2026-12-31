@@ -1,3 +1,5 @@
+import { fullTitle } from '../../config/words.js'
+import { SessionName } from '../pieces.js'
 import { type FunctionComponent } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { TaskReviewState } from '@forge-dev/core'
@@ -21,7 +23,7 @@ export const Done: FunctionComponent<{ d: Extract<Dialog, { type: 'done' }> }> =
   const losing = warnings.includes('uncommitted')
   const key = `done ${s.id}`
   const run = async () => {
-    const ok = await act(key, async () => { await finish(s); return true }, `${s.title} is done`)
+    const ok = await act(key, async () => { await finish(s); return true }, `${fullTitle(s)} is done`)
     if (!ok) return
     close()
     dropTab(s.id, true)
@@ -30,7 +32,7 @@ export const Done: FunctionComponent<{ d: Extract<Dialog, { type: 'done' }> }> =
     <Dlg title="Mark as done" onClose={close}>
       <div class="o-dl">
         <h2>{losing ? 'This deletes work you have not saved' : 'Mark this session as done?'}</h2>
-        <p>{s.title}</p>
+        <p><SessionName s={s} /></p>
         {!read && <p class="o-sub" role="status">Checking what it still has</p>}
         {read && !warnings.length && <p class="o-sub">{git ? 'Its work is safe. The worktree goes away and the branch stays.' : 'It leaves the list and its agent stops.'}</p>}
         {warnings.length > 0 && <ul class="o-warns">{warnings.map(w => <li key={w} class={w === 'uncommitted' ? 'o-bad' : ''}>{closeWarningText(w, read?.state ?? null)}</li>)}</ul>}
