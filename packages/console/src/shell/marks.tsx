@@ -1,5 +1,5 @@
 import { type ComponentChildren, type FunctionComponent, type JSX } from 'preact'
-import { STATE_WORD, type ViewState } from '../config/words.js'
+import { STATE_WORD, idBefore, type ViewState } from '../config/words.js'
 import type { ProjectView, SessionKind } from '../state/live.js'
 import { Icon, type IconName } from './Icon.js'
 
@@ -33,6 +33,12 @@ export const KindIcon: FunctionComponent<{ kind: SessionKind }> = ({ kind }) => 
   <span class={`o-ty o-k-${KIND[kind].look}`} title={KIND[kind].label}><Icon name={KIND[kind].icon} /><span class="o-sr">{KIND[kind].label}. </span></span>
 )
 export const KindTag: FunctionComponent<{ kind: SessionKind }> = ({ kind }) => <span class={`o-tag o-k-${KIND[kind].look}`}>{KIND[kind].label}</span>
+
+// a session's title after its ticket id, so a cut title keeps the id
+export const SessionName: FunctionComponent<{ s: { ticket: string; title: string } }> = ({ s }) => {
+  const id = idBefore(s)
+  return <>{id && <><span class="o-id">{id}</span>{' '}</>}{s.title}</>
+}
 
 // a tag in the tone a helper gives as a token, such as prStatus
 const TONES: Record<string, string> = { '--green': 'green', '--red': 'red', '--orange': 'orange', '--blue': 'blue', '--purple': 'purple' }

@@ -1,3 +1,4 @@
+import { fullTitle } from '../config/words.js'
 import { type FunctionComponent } from 'preact'
 import { signal } from '@preact/signals'
 import { setTheme, theme } from '../shell.js'
@@ -13,7 +14,7 @@ import { dialog, focusComposer, go, HOME, route, slim, toggleSide, toPage, toPro
 import { kept } from '../state/storage.js'
 import { Icon, type IconName } from './Icon.js'
 import { openActions, projectItems, sessionItems } from './menus.js'
-import { Fresh, Glyph, IconButton, Kbd, KindIcon, Ring, Tile } from './pieces.js'
+import { Fresh, Glyph, IconButton, Kbd, KindIcon, SessionName, Ring, Tile } from './pieces.js'
 import { ModuleMarks, moduleNote, moduleOff } from './ModuleMarks.js'
 
 const query = signal('')
@@ -34,17 +35,17 @@ const NavButton: FunctionComponent<{ k: string; icon: IconName; label: string; o
 
 const SessionRow: FunctionComponent<{ s: SessionView; on: boolean }> = ({ s, on }) => {
   const quiet = groupOf(s) === 'quiet'
-  const menu = (e: MouseEvent) => openActions(e, s.title, sessionItems(s))
+  const menu = (e: MouseEvent) => openActions(e, fullTitle(s), sessionItems(s))
   return (
     <div class="o-sw">
       <button type="button" class={`o-s ${quiet ? 'o-q' : ''} ${on ? 'o-on' : ''}`} data-row data-k={`row-${s.id}`} aria-current={on ? 'page' : undefined}
-        title={`${s.title}. ${s.says}, ${s.since}`} onContextMenu={menu} onClick={() => go(toSession(s.id))}>
-        <KindIcon kind={s.kind} /><span class="o-t">{s.title}</span>
+        title={`${fullTitle(s)}. ${s.says}, ${s.since}`} onContextMenu={menu} onClick={() => go(toSession(s.id))}>
+        <KindIcon kind={s.kind} /><span class="o-t"><SessionName s={s} /></span>
         {quiet
           ? <><span class="o-r o-age">{s.since}</span><span class="o-r o-out">{s.says}</span></>
           : <span class="o-r"><Fresh s={s} /><Glyph state={s.state} said /></span>}
       </button>
-      <IconButton class="o-dots" icon="dots" label={`More for ${s.title}`} hint="More" aria-haspopup="menu" onClick={menu} />
+      <IconButton class="o-dots" icon="dots" label={`More for ${fullTitle(s)}`} hint="More" aria-haspopup="menu" onClick={menu} />
     </div>
   )
 }

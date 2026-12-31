@@ -1,3 +1,4 @@
+import { fullTitle } from '../config/words.js'
 import { effect } from '@preact/signals'
 import type { CWSession } from '@forge-dev/core'
 import { showToast } from '@forge-dev/ui'
@@ -33,7 +34,7 @@ async function notifyAbout(id: string, says: string, tag: string, open = () => g
   // one started elsewhere while this window was hidden
   if (!sessionOf(id)) await loadSpaces()
   const s = sessionOf(id)
-  if (s) notify(`${s.title}: ${says}`, s.project, tag, open)
+  if (s) notify(`${fullTitle(s)}: ${says}`, s.project, tag, open)
 }
 
 async function openRequested(project: string, sessionDir: string): Promise<void> {
@@ -83,7 +84,7 @@ export function watchEverything(): void {
     const s = sessionOf(id)
     if (!s) return
     if (view.state === 'approved') void loadReviewState(s.cw, true)
-    if (document.visibilityState === 'visible') showToast(`${s.title}: ${settledText(view)}`, view.state === 'approved' ? 'success' : 'info')
+    if (document.visibilityState === 'visible') showToast(`${fullTitle(s)}: ${settledText(view)}`, view.state === 'approved' ? 'success' : 'info')
     else void notifyAbout(id, settledText(view), `auto-approve:${id}`)
   })
   watchModuleNotifications((n) => {
