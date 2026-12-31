@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.91 (2026-12-31)
+
 ### Changed
 
 - A task's Linear id comes before its title everywhere: the sidebar, the bar of open sessions, the session page, Home, projects, search and notifications.
